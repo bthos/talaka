@@ -384,16 +384,17 @@ for repo in . */; do
   [ -n "$name" ] || continue
   kit=$(git -C "$repo" config -f .gitmodules "submodule.$name.path")
   git -C "$repo" submodule update --init --recursive -- "$kit"
-  bash "$repo/$kit/shared/lifecycle/tools/init.sh" -n --sync=personal --sync-remote=git@github.com:me/talaka-state.git
+  bash "$repo/$kit/shared/lifecycle/tools/init.sh" -n --sync=personal --sync-remote=https://github.com/me/talaka-state
 done
 ```
 
-`init.sh --sync=personal` connects sync and pulls your `.tlk/` down **before** it writes anything, so `PROJECT.md`, memory and features arrive instead of the templates. `--sync=project` uses branch `tlk/<you>` in the project's origin instead. Without a `--sync` flag the state is lost with the container.
+`init.sh --sync=personal` connects sync and pulls your `.tlk/` down **before** it writes anything, so `PROJECT.md`, memory and features arrive instead of the templates. The branch is the project's `origin` as `owner/repo` (e.g. `acme/app`) — the same name your other devices use, so nothing to pass. Without a `--sync` flag the state is lost with the container.
 
 - **It finds the project itself.** The loop looks at the directory it starts in and at each checkout below it, and acts only on one whose `.gitmodules` lists the kit; repos without it are skipped, whatever they are called. If your kit's URL doesn't end in `/talaka` or `/talaka.git` (a mirror or fork under another name), change the `awk` pattern.
 - **No committed submodule?** Add it to the project once (`git submodule add https://github.com/bthos/talaka talaka`) and commit `.gitmodules` and the pointer; the setup script has nothing to find until then.
-- **Network.** The environment's allowed hosts need `github.com` (the submodule clone and the sync remote).
-- **Credentials.** The setup script cannot read the environment's saved secrets, so git access to the sync remote has to come from somewhere else; check this before relying on it.
+- **HTTPS, not SSH.** A cloud container has no SSH key; git reaches GitHub over HTTPS through the session's proxy. Use the `https://github.com/…` form of the sync repo there, even if your other devices use `git@github.com:…` — the remote URL may differ per device, the branch is what matters.
+- **The sync repo must be attached to the session.** The proxy gives git access only to the repositories the session was started with; a saved secret or token does not help, and the setup script cannot read them anyway. Add `talaka-state` under **Repositories** in the environment's settings (the Default environment has no such list — use an environment of your own) and start sessions with it selected. Without that, `init.sh` reports `sync not set up`, goes on with the templates (exit 0), and the session still starts. `github.com` must be reachable (it is by default for the attached repositories).
+- **`--sync=project` in the cloud:** the branch is `tlk/<you>`, and `<you>` comes from git's `user.email`/`user.name`, which in a container are not yours. Pass the branch explicitly (`--sync-branch=tlk/<you>`, the name your other devices use). Whether a cloud session may push to a branch other than its own working branch depends on the environment; check `tlk sync status --fetch` after the first turn.
 - **A failing setup script stops the session from starting**, hence the skips for checkouts without the kit. Other `init.sh` flags work as usual — see [Flags reference](#flags-reference).
 - **`PROJECT.md`** still needs its test and build commands; `init.sh` prints an `[AGENT ACTION REQUIRED]` block for that.
 
