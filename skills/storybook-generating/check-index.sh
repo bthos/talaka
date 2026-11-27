@@ -24,7 +24,7 @@ done
 if command -v jq >/dev/null 2>&1; then
   rows=$(jq -r '(.entries // .stories) | [.[] | select((.type // "story") == "story") | (.title // .kind)]
                 | group_by(.) | .[] | "\(.[0])\t\(length)"' "$idx")
-elif command -v python3 >/dev/null 2>&1; then
+elif python3 -c '' >/dev/null 2>&1; then
   rows=$(python3 - "$idx" <<'PY'
 import json, sys, collections
 d = json.load(open(sys.argv[1], encoding="utf-8"))

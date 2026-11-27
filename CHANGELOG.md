@@ -10,6 +10,27 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — field reports #59, #65, #67, #68, #69, #71, #72, #73, #74, #75
+
+- **PROJECT.md values are read verbatim** (`bump-version.sh`, `validate-config.sh`,
+  `check-coverage.sh`). One `md_field` parser replaces `tr -d '`*' | xargs`: a CRLF `PROJECT.md`
+  no longer makes `Version files:` end in a CR (`SKIP package.json — file not found`, #69/#71), a
+  `*` survives (`chrome.*`, `tests/*.test.js`, #59), an apostrophe no longer aborts the check
+  (#59), and nothing execs `xargs` with a large Git Bash environment (#68).
+- **`check-coverage.sh` progress entries** carry `YYYY-MM-DD HH:MM` and only the runner's count
+  lines — no stack frames or assertion dumps (#65).
+- **`tlk sync` breaks a lock left by a dead run.** The lock holds its pid; when that process is gone
+  the next sync takes over at once instead of reporting `another sync is running` for 10 minutes.
+  INT/TERM/HUP now run the EXIT trap too (#72).
+- **Sync branch names from a local-path `origin`** (`D:\Repo\teach-me`, `/d/Repo/teach-me`,
+  `file:///…`) or no `origin` at all are the folder's name, not the whole path (#73).
+- **`init.sh` summary** prints component text with `%s`; a `C:\Users\…` path no longer hits
+  `printf: missing unicode digit for \U` (#74).
+- **`doctor.sh` and the python3 callers** treat the Windows Store `python3` alias as missing: they
+  check `python3 -c ''`, not `command -v` (#75).
+- **PIPELINE.md template**: the large-JSON row no longer shows a literal pipe into `curl`, which LLM
+  gateway content filters refuse (#67); a lint test keeps such pipes out of shipped prompts.
+
 ### Fixed — synced `.tlk/` is LF on every device, whatever `core.autocrlf` says
 
 - **`tlk sync` keeps a managed `.gitattributes` (`* text=auto eol=lf`) in the artefacts repo.** Git for

@@ -136,6 +136,16 @@ test_progress_entry_format_has_no_arrow_or_recommend() {
   done
 }
 
+test_shipped_prompts_have_no_pipe_into_an_http_client() {
+  # Issue #67: LLM gateway content filters refuse a whole session whose system
+  # prompt pipes text into curl/wget. Describe the case in words instead.
+  local hits
+  hits=$(grep -rnE '\|[[:space:]]*(curl|wget)\b' "$KIT_ROOT"/agents "$KIT_ROOT"/templates \
+           --include='*.md' --include='*.template' 2>/dev/null; \
+         grep -nE '\|[[:space:]]*(curl|wget)\b' "$KIT_ROOT"/skills/*/SKILL.md 2>/dev/null || true)
+  [ -z "$hits" ] || fail "a pipe into curl/wget in a shipped prompt: $hits"
+}
+
 test_cmok_does_not_run_full_regression() {
   # Full regression is Bagnik's gate. Cmok running it on every build and every
   # fix-loop iteration is the pipeline's largest avoidable cost.

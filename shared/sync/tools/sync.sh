@@ -109,8 +109,10 @@ project_origin() { pg remote get-url origin 2>/dev/null || true; }
 
 # owner/repo from a remote URL (https://host/owner/repo.git, git@host:owner/repo).
 url_slug() {
-  local u="${1%/}"; u="${u%.git}"
+  local u="${1%/}"; u="${u%.git}"; u="${u%/}"
   case "$u" in
+    # A path on this disk, as a URL or plain: the repo folder's name.
+    file://*|/*|./*|../*|'~'*|\\*|[A-Za-z]:[/\\]*) u="${u##*[/\\]}" ;;
     *://*) u="${u#*://}"; u="${u#*@}"; u="${u#*/}" ;;
     *@*:*) u="${u#*:}" ;;
     *:*)   u="${u#*:}" ;;
@@ -141,7 +143,7 @@ default_branch() {   # default_branch MODE
     project) printf 'tlk/%s' "$(me)" ;;
     *)
       slug=$(url_slug "$(project_origin)")
-      [ -n "$slug" ] || slug="${PROJECT_ROOT##*/}"
+      [ -n "$slug" ] || slug="${PROJECT_ROOT##*[/\\]}"    # no origin: the folder's name
       sanitize_ref "$slug"
       ;;
   esac
@@ -320,17 +322,24 @@ check_secrets() {
 # Locking — the Stop hook may fire while a sync is still running.
 # ---------------------------------------------------------------------------
 LOCK_DIR="$SYNC_DIR/lock"
+# A lock is left over when its run was killed: a signal bash does not trap, or
+# Windows ending the process outright, skips the EXIT trap. It is stale when
+# the pid it holds is gone, or — no pid yet, or a pid this shell cannot see —
+# when it is older than 10 minutes. (.tlk/ is one user's: kill -0 sees them all.)
+lock_stale() {
+  local pid; pid=$(cat "$LOCK_DIR/pid" 2>/dev/null || true)
+  [ -n "$pid" ] && [ "$pid" != "$$" ] && ! kill -0 "$pid" 2>/dev/null && return 0
+  [ -n "$(find "$LOCK_DIR" -maxdepth 0 -mmin +10 2>/dev/null)" ]
+}
 lock() {
   mkdir -p "$SYNC_DIR"
   if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    # A lock older than 10 minutes is left over from a killed run.
-    if [ -n "$(find "$LOCK_DIR" -maxdepth 0 -mmin +10 2>/dev/null)" ]; then
-      rm -rf "$LOCK_DIR"; mkdir "$LOCK_DIR" 2>/dev/null || return 1
-    else
-      return 1
-    fi
+    lock_stale || return 1
+    rm -rf "$LOCK_DIR"; mkdir "$LOCK_DIR" 2>/dev/null || return 1
   fi
+  printf '%s\n' "$$" > "$LOCK_DIR/pid"
   trap 'rm -rf "$LOCK_DIR"; _kit_cleanup_temps' EXIT
+  trap 'exit 130' INT TERM HUP     # so the EXIT trap runs when a hook is cut short
 }
 
 # ---------------------------------------------------------------------------

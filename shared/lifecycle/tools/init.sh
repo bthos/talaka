@@ -993,7 +993,7 @@ fi
 _on()  { printf "${GREEN}on${RESET}   %s" "$1"; }
 _off() { printf "${DIM}off${RESET}  %s" "$1"; }
 printf "\n  ${BOLD}Optional components${RESET}  ${DIM}(change any time: ${SUBMODULE_DIR}/kit.sh components)${RESET}\n"
-_comp() { printf "  ${DIM}%-38s${RESET} %b\n" "$1" "$2"; }
+_comp() { printf "  ${DIM}%-38s${RESET} %s\n" "$1" "$2"; }
 # _off_why KEY HINT [opted-out] → why a component is off: the user's own flag
 # first, then missing tools, else how to enable it.
 _off_why() {

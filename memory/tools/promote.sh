@@ -287,7 +287,7 @@ if [ "${#PENDING_FILES[@]}" -gt 0 ]; then
     for pending_file in "${PENDING_FILES[@]}"; do
       echo "  (dry-run) would hash pending ids in $pending_file"
     done
-  elif command -v python3 >/dev/null 2>&1; then
+  elif python3 -c '' >/dev/null 2>&1; then
     python3 - "${PENDING_FILES[@]}" <<'PY' 2>/dev/null || true
 import re, sys, hashlib, pathlib
 

@@ -36,6 +36,16 @@ test_reports_ok_and_missing_recommended() {
   assert_eq "1" "$rc" "--strict fails on a missing recommended tool"
 }
 
+test_windows_store_python_alias_counts_as_missing() {
+  # The WindowsApps stub is on PATH and answers, but only with an install hint.
+  local d bin out; d=$(make_tmp_project); bin=$(_sandbox_path "$d")
+  printf '#!%s\necho "Python was not found; run without arguments to install from the Microsoft Store" >&2\nexit 9009\n' "$BASH" > "$bin/python3"
+  chmod +x "$bin/python3"
+  out=$(_doctor "$bin" 2>&1) || true
+  assert_contains "$out" "python3       missing (or only the Windows Store alias)"
+  assert_not_contains "$out" "✓ python3"
+}
+
 test_install_uses_brew_on_macos() {
   local d bin out; d=$(make_tmp_project); bin=$(_sandbox_path "$d")
   _stub "$bin" brew
