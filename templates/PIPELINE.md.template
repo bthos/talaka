@@ -532,7 +532,7 @@ It appends to `.tlk/kit-issues.md`. The same title again bumps that entry's `See
 | `git commit -m "$(cat <<'EOF'…EOF)"` | Write message to `.tlk/scratch/commit-msg.txt`, then `git commit -F .tlk/scratch/commit-msg.txt` |
 | `gh pr create --body "<long body>"` | Write body to `.tlk/scratch/pr-body.md`, then `gh pr create --body-file .tlk/scratch/pr-body.md` |
 | `gh issue create --body "<long>"` | `--body-file` with a temp file under `.tlk/scratch/` |
-| `echo "<large json>" \| curl -d @-` | Write to `.tlk/scratch/payload.json`, then `curl -d @.tlk/scratch/payload.json` |
+| A large JSON body inlined in an HTTP client's `-d` / `--data` argument | Write it to `.tlk/scratch/payload.json`, then pass `--data @.tlk/scratch/payload.json` |
 
 Use the **Write** tool to produce the temp file (it does not go through the shell). The `.tlk/scratch/` directory is git-ignored by `.tlk/.gitignore`. Clean files up after the command succeeds, but do not block on cleanup failures.
 

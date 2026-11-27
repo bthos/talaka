@@ -18,7 +18,7 @@ if [ ! -f "$SEARCH_PY" ]; then
   echo "[skip] search.py not present"
   exit 0
 fi
-if ! command -v python3 >/dev/null 2>&1 || ! python3 -c "import sklearn" 2>/dev/null; then
+if ! python3 -c '' >/dev/null 2>&1 || ! python3 -c "import sklearn" 2>/dev/null; then
   echo "[skip] python3 + sklearn not available — bash backend is sole impl"
   exit 0
 fi

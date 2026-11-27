@@ -55,6 +55,50 @@ test_branch_is_named_after_the_project_origin() {
   assert_contains "$(_remote_files Some-Org/My.App)" "x.md"
 }
 
+test_branch_from_a_local_path_origin_is_the_folder_name() {
+  # An origin that is a path on this disk (Windows or POSIX form) names no
+  # owner: the branch is the repo folder's name, not the whole path.
+  _world; local a o b; a=$(_device A)
+  for o in 'D:\Repo\teach-me' 'D:/Repo/teach-me.git' '/d/Repo/teach-me' 'file:///D:/Repo/teach-me.git' '../teach-me/'; do
+    ( cd "$a" && git remote set-url origin "$o" )
+    b=$( cd "$a" && eval "$(sed -n '/^url_slug()/,/^}/p;/^sanitize_ref()/,/^}/p' talaka/shared/sync/tools/sync.sh)" \
+         && sanitize_ref "$(url_slug "$(git remote get-url origin)")" )
+    assert_eq "teach-me" "$b" "origin $o"
+  done
+}
+
+test_branch_without_origin_is_the_folder_name() {
+  _world; local a; a=$(_device teach-me)
+  ( cd "$a" && git remote remove origin )
+  mkdir -p "$a/.tlk"; echo n > "$a/.tlk/x.md"
+  _sync "$a" enable --mode=personal --remote="$W/state.git" --no-auto -y >/dev/null 2>&1 || fail "enable"
+  assert_contains "$(_remote_files teach-me)" "x.md"
+}
+
+test_stale_lock_of_a_dead_run_is_broken() {
+  _world; local a out; a=$(_device A)
+  mkdir -p "$a/.tlk"; echo n > "$a/.tlk/x.md"
+  _sync "$a" enable --mode=personal --remote="$W/state.git" --no-auto -y >/dev/null 2>&1 || fail "enable"
+  # A run that died without its EXIT trap: the lock holds a pid that is gone.
+  local dead; bash -c 'exit 0' & dead=$!; wait "$dead"
+  mkdir -p "$a/.tlk/.sync/lock"; echo "$dead" > "$a/.tlk/.sync/lock/pid"
+  echo m > "$a/.tlk/y.md"
+  out=$(_sync "$a" run 2>&1) || fail "run after a dead lock: $out"
+  assert_not_contains "$out" "another sync is running"
+  assert_contains "$(_remote_files acme/app)" "y.md"
+  assert_file_absent "$a/.tlk/.sync/lock" "released on exit"
+}
+
+test_lock_of_a_live_run_is_kept() {
+  _world; local a out; a=$(_device A)
+  mkdir -p "$a/.tlk"; echo n > "$a/.tlk/x.md"
+  _sync "$a" enable --mode=personal --remote="$W/state.git" --no-auto -y >/dev/null 2>&1 || fail "enable"
+  mkdir -p "$a/.tlk/.sync/lock"; echo "$$" > "$a/.tlk/.sync/lock/pid"
+  out=$(_sync "$a" run 2>&1) || true
+  assert_contains "$out" "another sync is running"
+  rm -rf "$a/.tlk/.sync/lock"
+}
+
 test_second_device_gets_the_files_and_both_sync() {
   _world; local a b; a=$(_device A); b=$(_device B)
   mkdir -p "$a/.tlk/memory"; echo "from A" > "$a/.tlk/memory/a.md"

@@ -45,7 +45,7 @@ fi
 # Python fast-path (TF-IDF cosine via sklearn)
 # ---------------------------------------------------------------------------
 PY_HELPER="$(cd "$(dirname "$0")" && pwd)/search.py"
-if [ -f "$PY_HELPER" ] && command -v python3 &>/dev/null \
+if [ -f "$PY_HELPER" ] && python3 -c '' &>/dev/null \
    && python3 -c "import sklearn" 2>/dev/null; then
   py_args=(--query "$QUERY" --top-k "$TOP_K")
   [ -n "$LAYER" ] && py_args+=(--layer "$LAYER")
