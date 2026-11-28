@@ -430,6 +430,7 @@ function isText(p){const b=p.split("/").pop();if(!b.includes("."))return true;
 const Snap={kind:"snapshot",
   async list(){TLK._m=null;await loadScript("manifest.js?t="+Date.now());const m=TLK._m;if(!m||!Array.isArray(m.files))throw new Error("manifest.js is not a dashboard manifest");
     META={root:m.root,project:m.project,art:m.artefacts||".tlk",wiki:m.wiki||"wiki",kit:m.kit||"talaka",generated:m.generated};
+    OWNER={root:m.root||"",project:m.project||"",art:m.artefacts||".tlk"};
     return m.files.map(([path,size,mtime,id])=>({path,size,mtime,id,text:id!=null}))},
   read(f){return new Promise((res,rej)=>{TLK._w.set(f.path,res);
     loadScript(`data/c${f.id}.js?v=${f.mtime}-${f.size}`).then(()=>{if(TLK._w.has(f.path)){TLK._w.delete(f.path);rej(new Error("chunk does not match the manifest; run the snapshot again"))}},e=>{TLK._w.delete(f.path);rej(e)})})}};
@@ -463,6 +464,21 @@ const IDB={db:undefined,
     entries.forEach(([k,v])=>os.put(v,k));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}};
 
 let SRC=null,META={art:".tlk",wiki:"wiki",kit:"talaka"},FILES=new Map(),TEXT=new Map(),M=null,LIVE_HANDLE=null;
+/* Live mode is per project: dashboards of different projects opened from one origin (file://) share IndexedDB and
+   localStorage, so the saved folder handle, the picker id and the "live" flag are keyed by the project the snapshot
+   names, and a folder whose name is not that project's is never attached silently. */
+let OWNER=null;
+const ownerKey=()=>OWNER?(OWNER.root||OWNER.project||""):"";
+const handleKey=()=>"handle:"+ownerKey();
+const liveKey=()=>"live:"+ownerKey();
+function pickerId(){let x=0x811c9dc5;for(const c of ownerKey())x=Math.imul(x^c.charCodeAt(0),16777619)>>>0;return "tlk-"+x.toString(36)}
+function folderMismatch(h){if(!OWNER||!OWNER.project)return null;const n=h.name.toLowerCase();
+  if(n===OWNER.project.toLowerCase()||n===OWNER.art.split("/").pop().toLowerCase())return null;
+  return `“${h.name}” is not this dashboard's project. Pick the “${OWNER.project}” folder.`}
+async function savedHandle(){const h=(await IDB.get("kv",[handleKey()]))[0];return h&&!folderMismatch(h)?h:null}
+async function restoreLive(){if(!("showDirectoryPicker" in window))return false;const h=await savedHandle();
+  if(!h||(await h.queryPermission({mode:"read"}))!=="granted")return false;
+  await Live.attach(h);LIVE_HANDLE=h;SRC=Live;await loadFrom(await Live.list());schedule();route();return true}
 const sig=f=>f.size+":"+f.mtime;
 const cacheKey=f=>(META.root||META.project||META.art)+"|"+f.path;
 const txt=p=>{const t=TEXT.get(p);return t&&t.sig===sig(FILES.get(p)||{})?t.text:null};
@@ -1252,18 +1268,18 @@ function landing(msg){main.className="main";renderRail();
     ${fsa?`<p>Or read the project folder directly. Chrome and Edge only; the page asks for read access once.</p><button class="btn" id="pickDir">Open project folder…</button>`:`<p class="note">Reading a folder directly needs Chrome or Edge.</p>`}</div>`;
   const b=$("#pickDir");if(b)b.onclick=()=>startLive()}
 async function startLive(){if(!("showDirectoryPicker" in window)){toast("Live mode needs Chrome or Edge. The snapshot refreshes after every session.");return}
-  try{let h=LIVE_HANDLE;if(!h){const st=await IDB.get("kv",["handle"]);h=st[0]}
+  try{let h=LIVE_HANDLE||await savedHandle();
     if(h&&(await h.queryPermission({mode:"read"}))!=="granted"&&(await h.requestPermission({mode:"read"}))!=="granted")h=null;
-    if(!h)h=await showDirectoryPicker({id:"talaka-project",mode:"read"});
-    await Live.attach(h);LIVE_HANDLE=h;IDB.put("kv",[["handle",h]]);SRC=Live;await loadFrom(await Live.list());store.set("live","1");schedule();route();toast("Live: reading "+META.art+"/ every 5 s")}
+    if(!h){h=await showDirectoryPicker({id:pickerId(),mode:"read"});const bad=folderMismatch(h);if(bad){toast(bad);return}}
+    await Live.attach(h);LIVE_HANDLE=h;IDB.put("kv",[[handleKey(),h]]);SRC=Live;await loadFrom(await Live.list());store.set(liveKey(),"1");schedule();route();toast("Live: reading "+META.art+"/ every 5 s")}
   catch(e){if(e&&e.name==="AbortError")return;toast(String(e.message||e))}}
-async function stopLive(){store.set("live","0");try{SRC=Snap;await loadFrom(await Snap.list());schedule();route();toast("Back to the snapshot")}catch(e){SRC=null;M=null;landing("No snapshot found.")}}
+async function stopLive(){store.set(liveKey(),"0");try{SRC=Snap;await loadFrom(await Snap.list());schedule();route();toast("Back to the snapshot")}catch(e){SRC=null;M=null;landing("No snapshot found.")}}
 async function boot(){renderTop();
-  try{SRC=Snap;const list=await Snap.list();
-    if(store.get("live","0")==="1"&&"showDirectoryPicker" in window){const st=await IDB.get("kv",["handle"]);const h=st[0];if(h&&(await h.queryPermission({mode:"read"}))==="granted"){try{await Live.attach(h);LIVE_HANDLE=h;SRC=Live;await loadFrom(await Live.list());schedule();route();return}catch(e){SRC=Snap}}}
+  try{SRC=Snap;let list=await Snap.list();
+    if(store.get(liveKey(),"0")==="1"){try{if(await restoreLive())return}catch(e){}SRC=Snap;list=await Snap.list()}
     await loadFrom(list);schedule();route()}
   catch(e){SRC=null;
-    if("showDirectoryPicker" in window){try{const st=await IDB.get("kv",["handle"]);const h=st[0];if(h&&(await h.queryPermission({mode:"read"}))==="granted"){await Live.attach(h);LIVE_HANDLE=h;SRC=Live;await loadFrom(await Live.list());schedule();route();return}}catch(_){}}
+    try{if(await restoreLive())return}catch(_){}
     landing()}}
 boot();
 </script>

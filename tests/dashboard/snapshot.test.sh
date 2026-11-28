@@ -292,4 +292,17 @@ test_viewer_has_a_settings_view() {
   assert_file_contains "$KIT_ROOT/dashboard/viewer.html" 'settings:vSettings'
 }
 
+test_viewer_live_mode_is_keyed_per_project() {
+  # Issue #77: dashboards of different projects opened from one origin shared a
+  # single saved folder handle, picker id and "live" flag, so Live mode read the
+  # first project's .tlk/ everywhere.
+  local v="$KIT_ROOT/dashboard/viewer.html"
+  assert_file_not_contains "$v" '[["handle",' "no fixed IndexedDB key for the folder handle"
+  assert_file_not_contains "$v" 'id:"talaka-project"' "no fixed picker id"
+  assert_file_not_contains "$v" 'store.set("live",' "no fixed live flag"
+  assert_file_contains "$v" 'IDB.put("kv",[[handleKey(),h]])' "the handle is saved under the project's key"
+  assert_file_contains "$v" 'id:pickerId()' "the picker id is per project"
+  assert_file_contains "$v" 'folderMismatch(h)' "a picked folder is checked against the snapshot's project"
+}
+
 run_tests "$@"
