@@ -117,7 +117,7 @@ trap 'rm -f "$gen_in" "$gen_err"' EXIT
 printf '%s\n' "$prompt" > "$gen_in"
 
 set +e
-raw=$(eval "$GEN_CMD" <"$gen_in" 2>"$gen_err")
+raw=$(TALAKA_SYNC_HOOKS=off eval "$GEN_CMD" <"$gen_in" 2>"$gen_err")
 rc=$?
 set -e
 

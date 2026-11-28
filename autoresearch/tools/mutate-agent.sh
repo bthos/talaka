@@ -130,7 +130,7 @@ Do NOT:
 CRITICAL: Your entire response must be the raw file content only — the complete text of the modified file, starting from line 1. No markdown fences, no explanation, no preamble, no diff. Just the file. If you add ANY commentary before or after the file content, the output will be unusable."
 
 mkdir -p "$prop_dir/$(dirname "$rel")"
-printf '%s\n' "$mutate_prompt" | claude -p --allowedTools 'none' > "$prop_dir/$rel" 2>/dev/null || true
+printf '%s\n' "$mutate_prompt" | TALAKA_SYNC_HOOKS=off claude -p --allowedTools 'none' > "$prop_dir/$rel" 2>/dev/null || true
 
 if [ ! -s "$prop_dir/$rel" ]; then
   echo "Mutation produced empty output — aborting round." >&2

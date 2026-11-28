@@ -209,7 +209,7 @@ printf '%s\n' "$prompt" > "$judge_in"
 judge_once() {
   local raw_verdict judge_rc err_tail
   set +e
-  raw_verdict=$(eval "$JUDGE_CMD" <"$judge_in" 2>"$judge_err")
+  raw_verdict=$(TALAKA_SYNC_HOOKS=off eval "$JUDGE_CMD" <"$judge_in" 2>"$judge_err")
   judge_rc=$?
   set -e
 
