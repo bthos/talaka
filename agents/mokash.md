@@ -58,6 +58,8 @@ Recommend: END — docs are consumed; nothing routes from here.
 
 You run in parallel with a build, so the log is where the rest of the pipeline sees what you have produced. Append a **progress entry** at each checkpoint — no `→ Coordinator` arrow (you have not returned), no `Recommend:` line:
 
+**First, before any other work:** a start entry — the progress header below with `Result: started — <what this run is for>` — so the log and the dashboard show your phase at once (PIPELINE.md → *Log entries*).
+
 ```
 ## YYYY-MM-DD HH:MM Mokash [docs] progress
 Result: [what is now written]

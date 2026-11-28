@@ -32,11 +32,19 @@ fi
 
 errors=0
 
-# field_value LABEL → the field's value with backticks/asterisks stripped, or
-# empty when the line is absent (grep finding nothing is not an error here).
-field_value() {
-  { grep -m1 -F "$1" "$PROJECT_MD" || true; } | sed "s/.*${1}[[:space:]]*//" | tr -d '`*' | xargs
+# md_field LABEL FILE → the value after "LABEL" on its first line in FILE:
+# CR, backticks and the label's closing ** removed, outer blanks trimmed.
+# Everything else verbatim — a * in a glob, a quote in prose.
+md_field() {
+  local line v
+  line=$(grep -m1 -F -- "$1" "$2" 2>/dev/null) || return 0
+  v=${line#*"$1"}; v=${v//$'\r'/}; v=${v//\`/}
+  v="${v#"${v%%[![:space:]]*}"}"; v=${v#\*\*}
+  v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+  printf '%s' "$v"
 }
+# field_value LABEL → the field's value, or empty when the line is absent.
+field_value() { md_field "$1" "$PROJECT_MD"; }
 
 check_field() {
   local label="$1"

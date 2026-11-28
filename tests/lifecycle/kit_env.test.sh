@@ -89,10 +89,10 @@ test_dry_run_writes_nothing() {
 }
 
 test_every_default_is_documented() {
-  # A setting written into users' settings must be explained somewhere.
+  # A setting written into users' settings must be explained in the reference.
   local name
   for name in $(grep -oE '"TALAKA_[A-Z_]+=' "$KIT_ROOT/shared/lifecycle/tools/install-env.sh" | tr -d '"='); do
-    grep -q "$name" "$KIT_ROOT/README.md" || fail "README.md does not document $name"
+    grep -q "$name" "$KIT_ROOT/docs/reference.md" || fail "docs/reference.md does not document $name"
   done
 }
 

@@ -83,6 +83,8 @@ Recommend: END — report only; no chain forward.
 
 Rounds are long and each one mutates Явь — the files other agents actually run. Append a **progress entry** per round rather than one summary at the end (no `→ Coordinator` arrow, no `Recommend:` line):
 
+**First, before any other work:** a start entry — the progress header below with `Result: started — <what this run is for>` — so the log and the dashboard show your phase at once (PIPELINE.md → *Log entries*).
+
 ```
 ## YYYY-MM-DD HH:MM Veles [autoresearch] progress
 Result: Round <id> on <target file>: composite <baseline> → <proposal> — accepted|rejected. [one-line rationale]

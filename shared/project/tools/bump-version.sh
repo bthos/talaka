@@ -22,7 +22,19 @@ if [ ! -f "$PROJECT_MD" ]; then
   exit 1
 fi
 
-VERSION_LINE=$(grep -m1 'Version files:' "$PROJECT_MD" | sed 's/.*Version files:[[:space:]]*//' | tr -d '`*')
+# md_field LABEL FILE → the value after "LABEL" on its first line in FILE:
+# CR, backticks and the label's closing ** removed, outer blanks trimmed.
+# Everything else verbatim — a * in a glob, a quote in prose.
+md_field() {
+  local line v
+  line=$(grep -m1 -F -- "$1" "$2" 2>/dev/null) || return 0
+  v=${line#*"$1"}; v=${v//$'\r'/}; v=${v//\`/}
+  v="${v#"${v%%[![:space:]]*}"}"; v=${v#\*\*}
+  v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+  printf '%s' "$v"
+}
+
+VERSION_LINE=$(md_field "Version files:" "$PROJECT_MD")
 
 if [ -z "$VERSION_LINE" ]; then
   echo "Error: 'Version files:' not found in $PROJECT_MD." >&2

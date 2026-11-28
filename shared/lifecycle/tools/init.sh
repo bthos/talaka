@@ -892,7 +892,7 @@ elif ! feature_ready memhook "Memory Stop hook"; then
   _do_hook=false    # not asked for, and could not be — don't offer it
 else
   if $NON_INTERACTIVE; then
-    info "Memory maintenance hook not installed (pass --with-hook to enable, or see README scheduling)"
+    info "Memory maintenance hook not installed (pass --with-hook to enable, or see docs/self-improvement.md → Scheduling)"
   elif [ -t 0 ]; then
     printf '\n'
     printf "  Install a Claude Code ${BOLD}Stop hook${RESET} to auto-run memory promote + rollover? [y/${BOLD}N${RESET}] "
@@ -924,7 +924,7 @@ fi
 
 # ---------------------------------------------------------------------------
 # Output style: the kit is chatty by construction (a coordinator plus six
-# agents and eighteen skills, all narrating). "Concise" is the harness-level
+# agents and nineteen skills, all narrating). "Concise" is the harness-level
 # lever; the Голас block in every worker prompt is the prompt-level one.
 # Only ever set when unset — a style the user picked is kept.
 # ---------------------------------------------------------------------------
@@ -993,7 +993,7 @@ fi
 _on()  { printf "${GREEN}on${RESET}   %s" "$1"; }
 _off() { printf "${DIM}off${RESET}  %s" "$1"; }
 printf "\n  ${BOLD}Optional components${RESET}  ${DIM}(change any time: ${SUBMODULE_DIR}/kit.sh components)${RESET}\n"
-_comp() { printf "  ${DIM}%-38s${RESET} %b\n" "$1" "$2"; }
+_comp() { printf "  ${DIM}%-38s${RESET} %s\n" "$1" "$2"; }
 # _off_why KEY HINT [opted-out] → why a component is off: the user's own flag
 # first, then missing tools, else how to enable it.
 _off_why() {

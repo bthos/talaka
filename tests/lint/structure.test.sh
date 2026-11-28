@@ -51,7 +51,7 @@ test_no_plugin_dependency_in_shipped_artifacts() {
   hits=$(grep -rIil --exclude-dir=tests --exclude-dir=.git \
            -e 'superpowers' \
            "$KIT_ROOT/agents" "$KIT_ROOT/skills" "$KIT_ROOT/templates" \
-           "$KIT_ROOT/autoresearch" "$KIT_ROOT/README.md" 2>/dev/null || true)
+           "$KIT_ROOT/autoresearch" "$KIT_ROOT/README.md" "$KIT_ROOT/docs" 2>/dev/null || true)
   if [ -n "$hits" ]; then
     fail "plugin reference found in shipped artifacts:"
     printf '        %s\n' $hits >&2
@@ -116,6 +116,18 @@ test_every_agent_documents_progress_entries() {
   done
 }
 
+test_every_phase_worker_writes_a_start_entry() {
+  # Issue #60: without an entry at the start of a run the dashboard shows the
+  # previous phase until the first checkpoint. Agents and the pipeline-phase
+  # skills say so in their own prompt; the invocation template restates it.
+  local f
+  for f in "$KIT_ROOT"/agents/*.md "$KIT_ROOT"/skills/{requirements-eliciting,ux-designing,mockups-creating,architecture-planning,e2e-testing}/SKILL.md; do
+    grep -q 'start entry' "$f" || fail "$(basename "$(dirname "$f")")/$(basename "$f"): no start-entry instruction"
+  done
+  grep -q 'Append a start entry to `handoff-log.md` first' "$KIT_ROOT/templates/PIPELINE.md.template" \
+    || fail "PIPELINE.md.template: the invocation template's On completion line lost the start entry"
+}
+
 test_progress_entry_format_has_no_arrow_or_recommend() {
   # The arrow means "I have returned" and Recommend: is routing data; a mid-run
   # entry has neither. Catch a template block that starts a progress header and
@@ -134,6 +146,16 @@ test_progress_entry_format_has_no_arrow_or_recommend() {
     ' "$f")
     [ -z "$hits" ] || fail "$hits"
   done
+}
+
+test_shipped_prompts_have_no_pipe_into_an_http_client() {
+  # Issue #67: LLM gateway content filters refuse a whole session whose system
+  # prompt pipes text into curl/wget. Describe the case in words instead.
+  local hits
+  hits=$(grep -rnE '\|[[:space:]]*(curl|wget)\b' "$KIT_ROOT"/agents "$KIT_ROOT"/templates \
+           --include='*.md' --include='*.template' 2>/dev/null; \
+         grep -nE '\|[[:space:]]*(curl|wget)\b' "$KIT_ROOT"/skills/*/SKILL.md 2>/dev/null || true)
+  [ -z "$hits" ] || fail "a pipe into curl/wget in a shipped prompt: $hits"
 }
 
 test_cmok_does_not_run_full_regression() {
@@ -186,7 +208,7 @@ test_no_legacy_ide_sweep() {
 }
 
 test_every_worker_carries_the_output_discipline_block() {
-  # The kit runs a coordinator plus six agents and eighteen skills, all of them
+  # The kit runs a coordinator plus six agents and nineteen skills, all of them
   # narrating. Concise output is a shipped rule, not a preference: a worker that
   # inherits it only from PIPELINE.md loses it on a trimmed context.
   local f
@@ -346,7 +368,7 @@ test_goal_loop_ships_without_shadowing_builtin_goal() {
   # /loop is given a prompt. The goal loop is started with a bare /loop.
   local hits
   hits=$(grep -rnE '/loop( [0-9]+[smhd])? /goal' "$KIT_ROOT/templates" "$KIT_ROOT/agents" \
-           "$KIT_ROOT/skills" "$KIT_ROOT/README.md" 2>/dev/null || true)
+           "$KIT_ROOT/skills" "$KIT_ROOT/README.md" "$KIT_ROOT/docs" 2>/dev/null || true)
   [ -z "$hits" ] || fail "shipped docs schedule /goal through /loop (it runs as plain text): $hits"
 }
 
