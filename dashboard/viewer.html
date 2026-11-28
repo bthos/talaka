@@ -186,11 +186,18 @@ svg text{font-family:var(--sans)}
 .estbar i{position:absolute;top:0;bottom:0;display:block}
 .estbar .band{background:var(--accent-soft)}
 .estbar .p50{width:2px;margin-left:-1px;background:var(--accent)}
-.estbar .p90{width:0;border-left:2px dashed var(--warn-ink)}
+.estbar .p90{width:2px;margin-left:-1px;background:repeating-linear-gradient(to bottom,var(--warn-ink) 0 3px,transparent 3px 5px)}
 .estbar .spent{left:0;top:8px;bottom:8px;background:var(--ink-2,var(--muted));border-radius:0 3px 3px 0;opacity:.85}
 .estbar .spent.over{background:var(--crit-ink)}
 .mh{font-size:13px;margin:14px 14px 6px;font-weight:600}
 .hint{border-bottom:1px dotted var(--muted);cursor:help}
+/* Legend swatches: the same marks as the bar, inline. */
+.sw{display:inline-block;vertical-align:-2px;width:14px;height:12px;margin:0 3px;border-radius:2px}
+.sw-band{background:var(--accent-soft)}
+.sw-p50{width:2px;height:14px;vertical-align:-3px;background:var(--accent);border-radius:0}
+.sw-p90{width:2px;height:14px;vertical-align:-3px;background:repeating-linear-gradient(to bottom,var(--warn-ink) 0 3px,transparent 3px 5px);border-radius:0}
+.sw-spent{height:6px;vertical-align:1px;background:var(--ink-2,var(--muted));opacity:.85}
+.sw-spent.over{background:var(--crit-ink)}
 .estlab{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;margin-top:4px}
 
 /* graph canvases */
@@ -855,7 +862,7 @@ function estBar(it){const e=it.est,spent=e.actual?e.actual.tokens:it.tokens;cons
   return `<div class="estbar" role="img" aria-label="Estimate: usually ${kfmt(e.tokens.p25)} to ${kfmt(e.tokens.p75)} tokens, typically ${kfmt(e.tokens.p50)}, bad case ${kfmt(e.tokens.p90)}; ${e.actual?"actual":"spent"} ${kfmt(spent)}">
     <i class="band" style="left:${x(e.tokens.p25)}%;width:${x(e.tokens.p75)-x(e.tokens.p25)}%"></i><i class="p50" style="left:${x(e.tokens.p50)}%"></i><i class="p90" style="left:${x(e.tokens.p90)}%"></i>
     <i class="spent${over?" over":""}" style="width:${x(spent)}%"></i></div>
-    <div class="estlab"><span>0</span><span class="muted">${hint("shaded: usual range","usual")} · ${hint("line: typical","typ")} · ${hint("dashed: bad case","bad")} · bar: ${e.actual?"actual":"spent so far"}</span><span>${kfmt(max)}</span></div>`}
+    <div class="estlab"><span>0</span><span class="muted">shaded (<i class="sw sw-band"></i>): ${hint("usual range","usual")} · line (<i class="sw sw-p50"></i>): ${hint("typical","typ")} · dashed (<i class="sw sw-p90"></i>): ${hint("bad case","bad")} · bar (<i class="sw sw-spent${spent>(e.tokens.p90||Infinity)?" over":""}"></i>): ${e.actual?"actual":"spent so far"}</span><span>${kfmt(max)}</span></div>`}
 function statusBadge(e){if(e.kind==="progress")return `<span class="badge b-info">${/^started\b/i.test(e.result||"")?"started":"progress"}</span>`;if(e.kind==="note")return `<span class="badge b-info">note</span>`;
   if(e.rec&&/^STOP\b/i.test(e.rec))return `<span class="badge b-crit">■ STOP</span>`;if(e.status==="fail")return `<span class="badge b-crit">✗ FAIL</span>`;if(e.status==="blocked")return `<span class="badge b-crit">⛔ blocked</span>`;if(e.status==="pass")return `<span class="badge b-good">✓ PASS</span>`;return `<span class="badge b-info">${esc(e.status||"done")}</span>`}
 const stageLabel=id=>(STAGES.find(s=>s.id===id)||{label:id}).label;
