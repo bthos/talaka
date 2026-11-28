@@ -161,15 +161,29 @@ Once `/architecture-planning` returns `done`, and before routing to the test gat
 ```bash
 bash .tlk/autoresearch/tools/estimate.sh <feature-path> --write --report
 # Estimate: L — 2026-11-20-billing (feature; 6 AC, 756 words, 6 files named)
-#   tokens  410k–890k (p50 610k, p90 1.1M)
-#   cost    $6.10–$13.40 (p50 $9.20, p90 $16.50) at today's prices
+#   tokens  typical 610k · usual 410k–890k · bad case 1.1M
+#   cost    typical $9.20 · usual $6.10–$13.40 · bad case $16.50, at today's prices
 ```
 
-Tell the user the size and the p50–p90 range in one line, and name two or three of the features it rests on. **Never produce an estimate yourself**: exit `3` means there is not enough measured history yet. Say so once and carry on. The estimate is saved as `estimate.json`. Re-running with `--write` updates it, but the first figures are kept for grading, and Zlydni closes it after the commit so the next estimate is calibrated against this one.
+Tell the user, in one line and in those words, the size, the typical cost and the bad case, and name two or three of the features it rests on. **Never produce an estimate yourself**: exit `3` means there is not enough measured history yet. Say so once and carry on. The estimate is saved as `estimate.json`. Re-running with `--write` updates it, but the first figures are kept for grading, and Zlydni closes it after the commit so the next estimate is calibrated against this one.
 
-- **Budget gate.** When `.tlk/PROJECT.md` sets `Estimate gate`, e.g. `` `cost=10 size=XL` ``, a feature whose p75 cost (in USD) is above `cost`, or whose size is `size` or larger, is a STOP: ask the user before `@cmok`.
+**Words, not percentiles.** Say *typical* (p50: half of similar features cost less, half more), *usual range* (p25–p75: where the middle half landed) and *bad case* (p90: only 1 in 10 cost more). Those are the words `--report` and the dashboard use. The p-numbers are only the JSON keys.
+
+- **Budget gate.** When `.tlk/PROJECT.md` sets `Estimate gate`, e.g. `` `cost=10 size=XL` ``, a feature whose cost at the top of the usual range (p75, in USD) is above `cost`, or whose size is `size` or larger, is a STOP: ask the user before `@cmok`.
 - **Overrun.** Before each `@cmok` or `@bagnik` re-run in a fix loop, run `estimate.sh <feature-path> --json` and read `overrun`. `true` means the feature has already spent more than the p90 of similar ones, which usually means a rabbit hole. Say so, and consider `@yaga` or `/assumptions-challenging` before another round.
-- **Next step's limit cost.** `estimate.sh <feature-path> --agent <next> --need` prints the limit points that step is expected to take (p75), e.g. `5h=12 7d=3`. It prints nothing until enough runs recorded their points. Pass it to pace, below.
+- **Next step's limit cost.** `estimate.sh <feature-path> --agent <next> --need` prints the limit points that step is expected to take (top of the usual range), e.g. `5h=12 7d=3`. It prints nothing until enough runs recorded their points. Pass it to pace, below.
+
+### Model trials — opt-in
+
+Comparing models on the work they happened to get is biased: a model picked for the hard features looks expensive. When `.tlk/PROJECT.md` sets `Model trials` (e.g. `` `cmok=sonnet rate=10` ``), let a coin decide instead. Before invoking a listed worker on a feature, ask:
+
+```bash
+bash .tlk/autoresearch/tools/model-trial.sh <feature-path> --agent cmok
+# model=sonnet     ← trial: invoke the worker with this model instead of its own
+#                  ← nothing: control, invoke it as usual
+```
+
+The coin is flipped once per feature and worker and the answer sticks (`<feature>/trials.json`), so every run of that worker on that feature uses the same model. Follow it: overriding it to suit the task brings back exactly the bias the trial removes. Mention a trial arm in the invocation's log line. Rows are tagged automatically (`variant model:<model>` / `trial-control`), and `analyze-metrics.sh --report --by-model` compares the two arms on cost per unit of expected work. Bagnik and Zlydni are never trialled, so the quality gate stays as it is. A model that needs more fix rounds shows up as more cost. Without the setting, the script prints nothing and writes nothing.
 
 ### Pace — usage-limit modes
 

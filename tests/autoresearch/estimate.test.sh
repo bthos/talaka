@@ -193,4 +193,29 @@ test_estimate_gate_from_project_md() {
   assert_eq "null" "$(_est "$proj" .tlk/features/2026-11-01-small --k 3 2>/dev/null | jq -r '.gate')" "the template placeholder is no gate"
 }
 
+test_close_records_each_workers_pair_and_size_adjusted_cost() {
+  _need_jq || return
+  local proj; proj=$(make_tmp_project); _history "$proj"
+  local d="$proj/.tlk/features/2026-11-01-new"
+  _feature "$d" 2 120 1
+  _est "$proj" "$d" --k 3 --write >/dev/null 2>&1
+  { _row cmok 200000; _row bagnik 10000 claude-sonnet-5; } > "$d/metrics.jsonl"
+  _est "$proj" --close "$d" >/dev/null 2>&1
+  local row; row=$(tail -n1 "$proj/.tlk/autoresearch/runs/estimates.jsonl")
+  # Cmok was expected to take 100k (median of 90k, 100k, 110k) and took 200k on Opus 5 ($25/MTok output).
+  assert_eq "anthropic/claude-opus-5 2 50" "$(printf '%s' "$row" | jq -r '.by_agent.cmok | "\(.pair) \(.work_ratio) \(.cost_per_unit)"')" \
+    "pair, tokens ÷ expected, and cost per 1M expected tokens"
+  assert_eq "anthropic/claude-sonnet-5" "$(printf '%s' "$row" | jq -r '.by_agent.bagnik.pair')" "each worker its own pair"
+
+  # A feature where model-trial.sh rolled for a worker carries the arm.
+  local d2="$proj/.tlk/features/2026-11-02-trial"
+  _feature "$d2" 2 120 1
+  _est "$proj" "$d2" --k 3 --write >/dev/null 2>&1
+  printf '{\n  "cmok": {"arm":"trial","model":"sonnet","rate":10,"rolled_at":"x"}\n}\n' > "$d2/trials.json"
+  _row cmok 100000 claude-sonnet-5 > "$d2/metrics.jsonl"
+  _est "$proj" --close "$d2" >/dev/null 2>&1
+  assert_eq "trial sonnet" "$(tail -n1 "$proj/.tlk/autoresearch/runs/estimates.jsonl" | jq -r '.by_agent.cmok.trial | "\(.arm) \(.model)"')" \
+    "the trial arm reaches the calibration log"
+}
+
 run_tests "$@"

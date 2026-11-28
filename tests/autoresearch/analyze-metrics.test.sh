@@ -68,4 +68,34 @@ test_rows_without_models_are_left_out() {
   assert_contains "$(_analyze "$proj" --report --by-model)" "No measured run records its provider/model yet" "and the report says so"
 }
 
+# _closed AGENT PAIR COST_PER_UNIT SIZE — one closed-estimate row for one worker
+_closed() {
+  printf '{"ts":"%s","feature":".tlk/archive/features/f%s","kind":"feature","size":"%s","ratio":1,"by_agent":{"%s":{"pair":"%s","tokens":1,"cost_usd":1,"expected_tokens":1,"work_ratio":1,"cost_per_unit":%s}}}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$RANDOM" "$4" "$1" "$2" "$3"
+}
+
+test_size_adjusted_comparison_uses_closed_estimates() {
+  _need_jq || return
+  local proj; proj=$(make_tmp_project)
+  _row cmok anthropic claude-opus-5 1 1 1 | _log "$proj"
+  # Opus did the big features and its raw cost per run would look high; per unit
+  # of expected work it is what decides.
+  { for i in 1 2 3 4; do _closed cmok anthropic/claude-opus-5 10 XL; done
+    for i in 1 2 3; do _closed cmok anthropic/claude-sonnet-5 15 S; done; } > "$proj/.tlk/autoresearch/runs/estimates.jsonl"
+  local out; out=$(_analyze "$proj" --json)
+  assert_eq "anthropic/claude-opus-5" "$(printf '%s' "$out" | jq -r '.by_model_adjusted[0].baseline')" "baseline has the most features"
+  assert_eq "1.5 costlier" "$(printf '%s' "$out" | jq -r '.by_model_adjusted[0].pairs[1].vs_baseline | "\(.cost_ratio) \(.verdict)"')" \
+    "sonnet costs ×1.5 per unit of expected work, whatever the feature sizes"
+  assert_contains "$(_analyze "$proj" --report --by-model)" "Adjusted for feature size" "the report leads with it"
+}
+
+test_size_adjusted_needs_enough_features() {
+  _need_jq || return
+  local proj; proj=$(make_tmp_project)
+  _row cmok anthropic claude-opus-5 1 1 1 | _log "$proj"
+  { for i in 1 2 3; do _closed cmok anthropic/claude-opus-5 10 M; done; _closed cmok anthropic/claude-sonnet-5 1 M; } \
+    > "$proj/.tlk/autoresearch/runs/estimates.jsonl"
+  assert_eq "too few features" "$(_analyze "$proj" --json | jq -r '.by_model_adjusted[0].pairs[1].vs_baseline.verdict')" "one feature is not evidence"
+}
+
 run_tests "$@"

@@ -14,16 +14,17 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 - **`estimate.sh` estimates a feature from what similar features in this project measurably
   cost.** It matches on acceptance criteria, spec and plan size, files named and kind of work,
-  then reports tokens and cost at p25–p90 (cost re-priced at today's prices), an S/M/L/XL size
+  then reports tokens and cost as typical, usual range and bad case (the 50th, 25th–75th and
+  90th percentiles; cost re-priced at today's prices), an S/M/L/XL size
   from this project's own quartiles, per-agent ranges, the provider/model mix, and the features
   it rests on. Below 5 measured past features it exits 3 instead of guessing. `--write` saves
   `estimate.json` in the feature folder; the coordinator runs it after `/architecture-planning`.
   `--agent NAME` alone estimates one run of that worker from the cost log.
 - **Calibration.** Zlydni runs `estimate.sh --close` before archiving: actual ÷ the first
   estimate goes to `runs/estimates.jsonl`. After three closed estimates, the median ratio scales
-  new estimates (per kind once a kind has three); the raw p50 is kept beside it.
+  new estimates (per kind once a kind has three); the unadjusted typical figure is kept beside it.
   `estimate.sh --calibration --report` shows the record.
-- **Overrun and budget gate.** `overrun` is set once a feature has spent more than the p90 of
+- **Overrun and budget gate.** `overrun` is set once a feature has spent more than the bad case of
   similar ones. `Estimate gate` in `.tlk/PROJECT.md` (`cost=10 size=XL`) makes a large estimate
   a stop for the user before `@cmok`.
 - **Limit points per model.** When the statusline keeps `.tlk/usage.env` fresh, measured rows
@@ -39,12 +40,26 @@ tags yet — entries are dated and grouped by submodule HEAD).
   `--variant model:<provider>/<model>`.
 - **Dashboard.** A feature with an estimate shows its size on the card and gets an *Estimate*
   tab: the range as a bar, with spent or actual against it, per-worker ranges, the provider/model
-  mix, and the past features it rests on (linked). A feature past its p90 gets an "over
+  mix, and the past features it rests on (linked). A feature past its bad case gets an "over
   estimate" badge and an Inbox item, as does one stopped by the estimate gate. The Cost view
   gains a *Models* table (per worker and provider/model: runs, tokens and $ per run, accuracy,
   verdict vs the most-used pair) and *Estimates vs actual* (median actual ÷ estimate, open
   estimates, the last closed ones).
-- New settings: `Estimate gate`, `TALAKA_ESTIMATE_K`, `TALAKA_ESTIMATE_MIN_HISTORY`,
+- **Fair model comparisons.** Comparing models on the work they happened to get is biased: a
+  model picked for the hard features looks expensive. Two fixes, shown before the raw table in
+  `analyze-metrics.sh --by-model`, the dashboard and Veles' reading order:
+  - *Adjusted for feature size*: `estimate.sh --close` records, per worker, its provider/model,
+    tokens ÷ what the estimate expected of it, and cost per 1M expected tokens. Models are
+    compared on that.
+  - *Model trials* (opt-in, `Model trials` in PROJECT.md, e.g. `cmok=sonnet rate=10`):
+    `model-trial.sh` flips a weighted coin once per feature and worker (sticky, in
+    `<feature>/trials.json`), and the coordinator runs the worker on the trial model when it
+    says so. Rows are tagged `model:<model>` / `trial-control`, and trial vs control is compared
+    on cost per unit of expected work. Bagnik and Zlydni are never trialled.
+- **Percentiles in words.** Reports and the dashboard say *typical* (p50), *usual range*
+  (p25–p75) and *bad case* (p90: only 1 in 10 cost more), with hover hints; the JSON keys are
+  unchanged.
+- New settings: `Model trials`, `Estimate gate`, `TALAKA_ESTIMATE_K`, `TALAKA_ESTIMATE_MIN_HISTORY`,
   `TALAKA_ESTIMATE_MIN_POINTS`, `TALAKA_MODEL_MIN_RUNS`, `TLK_PROVIDER`.
 
 ### Added — metrics rows record provider/model pairs

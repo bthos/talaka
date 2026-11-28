@@ -14,10 +14,20 @@
 #   --agent     Restrict to one agent/skill.
 #   --json      Machine-readable (default for Veles).
 #   --report    Human-readable table.
-#   --by-model  With --report: the model-efficiency table instead (always in --json
-#               as by_model).
+#   --by-model  With --report: the model-efficiency tables instead (always in --json
+#               as by_model_adjusted and by_model).
 #
-# MODEL EFFICIENCY (by_model). Per agent, per provider/model pair: runs whose
+# SIZE-ADJUSTED (by_model_adjusted), from runs/estimates.jsonl: per worker and
+# provider/model, the median cost per 1M tokens the estimate expected of it, over
+# features that were estimated and then closed. The estimate already reflects
+# how big each feature was, so this is the fair comparison; a verdict needs
+# TALAKA_MODEL_MIN_RUNS features on each side.
+#
+# TRIALS (trials): features where model-trial.sh let a coin choose the model.
+# Trial arm vs control arm per worker, on the same size-adjusted measure. The
+# only comparison not biased by who picked the model for what.
+#
+# RAW (by_model), from the cost log: per agent, per provider/model pair, runs whose
 # tokens were ≥ 90% on that pair, their median tokens and cost per run, and mean
 # accuracy. Each pair is compared with the agent's most-used pair; a verdict
 # ("cheaper", "costlier", "no clear difference") is given only when both have at
@@ -58,7 +68,7 @@ while [ $# -gt 0 ]; do
     --report) MODE="report"; shift ;;
     --by-model) BY_MODEL=true; shift ;;
     --log)    COST_LOG="$2"; shift 2 ;;
-    -h|--help) sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "analyze-metrics: unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -174,6 +184,77 @@ analysis=$(jq -s \
     }
 ' "$COST_LOG")
 
+# Size-adjusted comparison from closed estimates (estimate.sh --close). Each row
+# says, per worker, which provider/model it ran on and its cost per million
+# tokens the estimate EXPECTED of it. The estimate already reflects how big the
+# feature was, so this compares models on the same amount of work: a model
+# handed the hard features is not made to look expensive by them.
+EST_LOG="$(dirname "$COST_LOG")/estimates.jsonl"
+adjusted='[]'
+if [ -f "$EST_LOG" ]; then
+  adjusted=$(jq -R -s -c --argjson min_pair "$MIN_PAIR_RUNS" --argjson cutoff "$cutoff" --arg only "$ONLY_AGENT" '
+    def med: sort as $s | ($s | length) as $n
+      | if $n == 0 then null elif $n % 2 == 1 then $s[($n - 1) / 2]
+        else ($s[$n / 2 - 1] + $s[$n / 2]) / 2 end;
+    split("\n") | map(fromjson? // empty)
+    | map(select((.ts // "" | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601? // 0) >= $cutoff))
+    | [ .[] | . as $e | (.by_agent // {}) | to_entries[]
+        | select(.value.pair != null and .value.cost_per_unit != null)
+        | select($only == "" or .key == $only)
+        | { agent: .key, pair: .value.pair, feature: $e.feature, size: $e.size,
+            work_ratio: .value.work_ratio, cost_per_unit: .value.cost_per_unit,
+            trial: (.value.trial.arm // null) } ]
+    | group_by(.agent)
+    | map(. as $g
+        | ($g | group_by(.pair) | map({
+            pair: .[0].pair, features: length,
+            sizes: (map(.size // "?") | group_by(.) | map({ key: .[0], value: length }) | from_entries),
+            work_ratio: (map(.work_ratio) | med | . * 100 | round / 100),
+            cost_per_unit: (map(.cost_per_unit) | med | . * 1000 | round / 1000) })
+          | sort_by(-.features)) as $pairs
+        | ($pairs[0]) as $base
+        | { agent: $g[0].agent, baseline: $base.pair,
+            pairs: ($pairs | map(. + (
+              if .pair == $base.pair then { vs_baseline: null } else
+                (if $base.cost_per_unit > 0 then (.cost_per_unit / $base.cost_per_unit * 100 | round / 100) else null end) as $r
+                | { vs_baseline: { cost_ratio: $r,
+                    verdict: (if .features < $min_pair or $base.features < $min_pair or $r == null then "too few features"
+                              elif $r <= 0.8 then "cheaper" elif $r >= 1.25 then "costlier"
+                              else "no clear difference" end) } } end))) })' "$EST_LOG" 2>/dev/null) || adjusted='[]'
+  [ -n "$adjusted" ] || adjusted='[]'
+fi
+# Model trials (model-trial.sh): the coin decided which features a worker ran on
+# the trial model, so trial vs control is a fair comparison. Per worker: both
+# arms' features, median work ratio and cost per unit of expected work.
+trials='[]'
+if [ -f "$EST_LOG" ]; then
+  trials=$(jq -R -s -c --argjson min_pair "$MIN_PAIR_RUNS" --arg only "$ONLY_AGENT" '
+    def med: sort as $s | ($s | length) as $n
+      | if $n == 0 then null elif $n % 2 == 1 then $s[($n - 1) / 2]
+        else ($s[$n / 2 - 1] + $s[$n / 2]) / 2 end;
+    def arm: { features: length,
+               work_ratio: (map(.work_ratio) | med | if . == null then null else (. * 100 | round / 100) end),
+               cost_per_unit: (map(.cost_per_unit) | med | if . == null then null else (. * 1000 | round / 1000) end) };
+    split("\n") | map(fromjson? // empty)
+    | [ .[] | (.by_agent // {}) | to_entries[]
+        | select(.value.trial.arm != null and .value.cost_per_unit != null)
+        | select($only == "" or .key == $only)
+        | { agent: .key, arm: .value.trial.arm, model: .value.trial.model,
+            work_ratio: .value.work_ratio, cost_per_unit: .value.cost_per_unit } ]
+    | group_by(.agent + "|" + .model)
+    | map(. as $g
+        | ($g | map(select(.arm == "trial")) | arm) as $t
+        | ($g | map(select(.arm == "control")) | arm) as $c
+        | (if ($c.cost_per_unit // 0) > 0 and $t.cost_per_unit != null
+           then ($t.cost_per_unit / $c.cost_per_unit * 100 | round / 100) else null end) as $r
+        | { agent: $g[0].agent, model: $g[0].model, trial: $t, control: $c, cost_ratio: $r,
+            verdict: (if $t.features < $min_pair or $c.features < $min_pair or $r == null then "too few features"
+                      elif $r <= 0.8 then "cheaper" elif $r >= 1.25 then "costlier"
+                      else "no clear difference" end) })' "$EST_LOG" 2>/dev/null) || trials='[]'
+  [ -n "$trials" ] || trials='[]'
+fi
+analysis=$(printf '%s' "$analysis" | jq -c --argjson adj "$adjusted" --argjson tr "$trials" '. + {by_model_adjusted: $adj, trials: $tr}')
+
 rows=$(printf '%s' "$analysis" | jq -r '.rows_analysed')
 if [ "$rows" -eq 0 ]; then
   echo "analyze-metrics: no rows in the last $DAYS days" >&2
@@ -189,8 +270,24 @@ if $BY_MODEL; then
   printf '%s' "$analysis" | jq -r '
     def pad($n): (tostring) as $s | $s + (" " * ([$n - ($s|length), 0] | max));
     def lpad($n): (tostring) as $s | (" " * ([$n - ($s|length), 0] | max)) + $s;
-    "Model efficiency — measured runs, per agent and provider/model pair",
+    "Model efficiency",
     (if .price_note == null then empty else .price_note end),
+    "",
+    "Model trials — the coin chose the model, so this is the fair comparison",
+    (if (.trials | length) == 0 then "  None yet: set Model trials in .tlk/PROJECT.md to run some." else empty end),
+    (.trials[] | "  \(.agent) on \(.model): \(.trial.features) trial vs \(.control.features) control feature(s); work ×\(.trial.work_ratio // "?") vs ×\(.control.work_ratio // "?"); cost per unit ×\(.cost_ratio // "?") — \(.verdict)"),
+    "",
+    "Adjusted for feature size — cost per 1M tokens the estimate expected of the worker (closed estimates)",
+    (if (.by_model_adjusted | length) == 0 then "  None yet: needs features that were estimated, then closed by Zlydni." else empty end),
+    (.by_model_adjusted[]
+     | "", "\(.agent)  (baseline \(.baseline))",
+       ("  " + ("pair" | pad(40)) + ("feat" | lpad(5)) + ("work" | lpad(7)) + ("$/unit" | lpad(9)) + "  vs baseline"),
+       (.pairs[]
+        | "  " + (.pair | pad(40)) + (.features | lpad(5)) + ("×\(.work_ratio)" | lpad(7)) + (.cost_per_unit | lpad(9))
+          + "  " + (if .vs_baseline == null then "—" else "×\(.vs_baseline.cost_ratio // "?") cost — \(.vs_baseline.verdict)" end))),
+    "  work = tokens ÷ what the estimate expected (×1 = as expected). $/unit = cost per 1M expected tokens.",
+    "",
+    "Raw — every measured run, not adjusted for how hard the work was",
     (if (.by_model | length) == 0 then "No measured run records its provider/model yet (rows from before the \"models\" field)." else empty end),
     (.by_model[]
      | "", "\(.agent)  (baseline \(.baseline))",
@@ -201,7 +298,7 @@ if $BY_MODEL; then
           + "  " + (if .vs_baseline == null then "—"
                    else "×\(.vs_baseline.cost_ratio // "?") cost, \(if .vs_baseline.accuracy_delta == null then "acc ?" else "acc \(if .vs_baseline.accuracy_delta >= 0 then "+" else "" end)\(.vs_baseline.accuracy_delta)" end) — \(.vs_baseline.verdict)" end))),
     "",
-    "Runs were not randomised: a model picked for harder work looks costlier. Treat a verdict as a reason for a Veles model trial, not proof."'
+    "Raw numbers are not adjusted: a model picked for harder work looks costlier here. Prefer the trials and adjusted tables above; set Model trials in .tlk/PROJECT.md for a fair answer."'
   exit 0
 fi
 

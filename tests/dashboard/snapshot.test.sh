@@ -314,6 +314,8 @@ test_viewer_shows_estimates_and_models() {
   assert_file_contains "$v" 'models:Array.isArray(r.models)' "rows keep their provider/model pairs"
   assert_file_contains "$v" '["estimate",' "a feature with an estimate gets an Estimate tab"
   assert_file_contains "$v" 'is past its estimate' "an overrun reaches the inbox"
+  assert_file_contains "$v" 'function modelFair()' "trials and size-adjusted comparisons come from closed estimates"
+  assert_file_contains "$v" 'only 1 in 10 similar past features cost more' "percentiles are explained in words"
 }
 
 run_tests "$@"

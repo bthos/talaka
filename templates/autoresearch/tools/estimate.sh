@@ -30,11 +30,19 @@
 #   --k N          Similar features to use (default TALAKA_ESTIMATE_K, 7).
 #   --close        Compare <feature>/estimate.json with what the feature actually
 #                  spent; write "actual" into it and append a row to
-#                  runs/estimates.jsonl. Zlydni runs it before archiving.
+#                  runs/estimates.jsonl. Zlydni runs it before archiving. Per
+#                  worker the row keeps the provider/model it ran on and its
+#                  tokens ÷ what the estimate expected of it (work_ratio), and
+#                  cost per million expected tokens (cost_per_unit): model cost
+#                  adjusted for how big the feature was. analyze-metrics.sh
+#                  --by-model compares models on these.
 #   --calibration  How far off past estimates were (actual ÷ estimated p50).
 #
 # What it reports:
-#   tokens, cost_usd    p25 / p50 / p75 / p90 over the similar features. Cost is
+#   tokens, cost_usd    p25 / p50 / p75 / p90 (percentiles) over the similar
+#                       features. --report says them in words: typical = p50
+#                       (the middle), usual range = p25–p75 (the middle half),
+#                       bad case = p90 (only 1 in 10 cost more). Cost is
 #                       re-priced at TODAY's pricing.json from each run's
 #                       per-kind token counts, so a price change does not skew
 #                       it; rows recorded before those counts existed keep
@@ -97,7 +105,7 @@ while [ $# -gt 0 ]; do
     --close)       ACTION=close; FEATURE="${2:-}"; shift 2 ;;
     --calibration) ACTION=calibration; shift ;;
     --pricing)     PRICING="${2:-}"; shift 2 ;;
-    -h|--help)     sed -n '2,65p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)     sed -n '2,75p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*)            echo "estimate: unknown arg: $1" >&2; exit 2 ;;
     *)             [ -z "$FEATURE" ] || { echo "estimate: one feature at a time" >&2; exit 2; }
                    FEATURE="$1"; shift ;;
@@ -265,10 +273,10 @@ if [ "$ACTION" = calibration ]; then
     printf '%s' "$cal" | jq -r '
       "Estimate calibration — \(.n) closed estimate(s)",
       (if .factor == null then "Not enough closed estimates to calibrate (needs 3)."
-       else "Actual ÷ estimated p50, median: ×\(.factor)" end),
+       else "Actual ÷ the typical estimate, middle of all closed ones: ×\(.factor)" end),
       (.by_kind | to_entries[] | "  \(.key): ×\(.value)"),
       "",
-      (.recent[] | "  \(.feature | split("/") | last)  est \(.est_p50_tokens)  actual \(.actual_tokens)  ×\(.ratio)")'
+      (.recent[] | "  \(.feature | split("/") | last)  estimated \(.est_p50_tokens)  actual \(.actual_tokens)  ×\(.ratio)")'
   else
     printf '%s\n' "$cal"
   fi
@@ -283,9 +291,32 @@ if [ "$ACTION" = close ]; then
   [ -f "$est" ] || { echo "estimate: $dir has no estimate.json — nothing to close" >&2; exit 3; }
   rows=$(rows_of "$dir")
   now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  closed=$(jq -c --argjson rows "$rows" --arg now "$now" --slurpfile pr_arr "$PRICING" "$JQ_LIB"'
+  trials='null'
+  [ -f "$dir/trials.json" ] && trials=$(jq -c '.' "$dir/trials.json" 2>/dev/null || echo null)
+  [ -n "$trials" ] || trials=null
+  closed=$(jq -c --argjson rows "$rows" --arg now "$now" --argjson trials "$trials" --slurpfile pr_arr "$PRICING" "$JQ_LIB"'
     ($pr_arr[0] // null) as $pr
+    | (.first.by_agent // .by_agent // {}) as $exp
+    # Per worker: what it spent, on which provider/model, against what the
+    # estimate expected of it. tokens ÷ expected is a size-adjusted measure:
+    # the estimate already reflects how big this feature is, so a model handed
+    # the hard features is not made to look expensive by them.
+    | ([ $rows[].agent ] | unique | map(. as $a
+        | [ $rows[] | select(.agent == $a) ] as $ar
+        | ($ar | map(.tokens) | add // 0) as $t
+        | ($ar | map(row_cost($pr)) | add // 0) as $c
+        | ([ $ar[] | .models // [] | .[] | { k: ((.provider // "unknown") + "/" + .model), t: (.tokens // 0) } ]
+           | group_by(.k) | map({ k: .[0].k, t: (map(.t) | add) }) | max_by(.t)) as $top
+        | ($exp[$a].p50 // null) as $e
+        | { key: $a, value: {
+              tokens: $t, cost_usd: ($c | r3),
+              pair: (if $top != null and $t > 0 and $top.t >= 0.9 * $t then $top.k else null end),
+              expected_tokens: $e,
+              work_ratio: (if $e != null and $e > 0 then ($t / $e * 100 | round / 100) else null end),
+              cost_per_unit: (if $e != null and $e > 0 then ($c / ($e / 1000000) * 1000 | round / 1000) else null end),
+              trial: ($trials[$a] // null) } }) | from_entries) as $per_agent
     | . + { actual: {
+        by_agent: $per_agent,
         closed_at: $now,
         runs: ($rows | length),
         tokens: ($rows | map(.tokens) | add // 0),
@@ -301,8 +332,9 @@ if [ "$ACTION" = close ]; then
   printf '%s' "$closed" | jq -c --arg f "$rel" '{ts: .actual.closed_at, feature: $f, kind,
       est_p50_tokens: (.first.tokens.p50 // .tokens.p50), est_p90_tokens: (.first.tokens.p90 // .tokens.p90),
       est_p50_cost: (.first.cost_usd.p50 // .cost_usd.p50), size: (.first.size // .size),
-      actual_tokens: .actual.tokens, actual_cost: .actual.cost_usd, ratio: .actual.ratio, n: .n}' >> "$EST_LOG"
-  printf '%s' "$closed" | jq -r '"estimate: closed — estimated p50 \(.tokens.p50) tokens, actual \(.actual.tokens)" + (if .actual.ratio == null then "" else " (×\(.actual.ratio))" end)' >&2
+      actual_tokens: .actual.tokens, actual_cost: .actual.cost_usd, ratio: .actual.ratio, n: .n,
+      by_agent: .actual.by_agent}' >> "$EST_LOG"
+  printf '%s' "$closed" | jq -r '"estimate: closed — estimated typical \(.first.tokens.p50 // .tokens.p50) tokens, actual \(.actual.tokens)" + (if .actual.ratio == null then "" else " (×\(.actual.ratio))" end)' >&2
   exit 0
 fi
 
@@ -430,7 +462,7 @@ fi
 if [ -n "$gate_cost$gate_size" ] && [ -n "$FEATURE" ]; then
   result=$(printf '%s' "$result" | jq -c --arg c "$gate_cost" --arg z "$gate_size" '
     def rank: {"S":1,"M":2,"L":3,"XL":4}[.] // 0;
-    ([ (if $c != "" and (.cost_usd.p75 // 0) > ($c | tonumber) then "p75 cost $\(.cost_usd.p75) is above $\($c)" else empty end),
+    ([ (if $c != "" and (.cost_usd.p75 // 0) > ($c | tonumber) then "cost at the top of the usual range ($\(.cost_usd.p75)) is above $\($c)" else empty end),
        (if $z != "" and (.size | rank) >= ($z | rank) then "size \(.size) is \($z) or larger" else empty end) ]) as $why
     | . + { gate: { cost: (if $c == "" then null else ($c | tonumber) end), size: (if $z == "" then null else $z end),
                     stop: (($why | length) > 0), why: ($why | join("; ")) } }')
@@ -442,7 +474,7 @@ if $WRITE && [ -n "$target_dir" ]; then
   if [ -f "$target_dir/estimate.json" ] && jq -e '.actual == null and .first != null' "$target_dir/estimate.json" >/dev/null 2>&1; then
     first=$(jq -c '.first' "$target_dir/estimate.json")
   else
-    first=$(printf '%s' "$result" | jq -c '{estimated_at, tokens, cost_usd, size}')
+    first=$(printf '%s' "$result" | jq -c '{estimated_at, tokens, cost_usd, size, by_agent}')
   fi
   printf '%s' "$result" | jq --argjson first "$first" '. + {first: $first}' > "$target_dir/estimate.json.tmp.$$"
   mv -f "$target_dir/estimate.json.tmp.$$" "$target_dir/estimate.json"
@@ -458,29 +490,37 @@ case "$MODE" in
        else .remaining_points end) as $p
       | if $p == null then empty else ($p | to_entries | map("\(.key)=\(.value | ceil)") | join(" ")) end' ;;
   report)
+    # Plain words, not percentile codes. The JSON keeps p25/p50/p75/p90.
+    #   typical      p50: the middle of the similar features — half cost less, half more
+    #   usual range  p25–p75: where the middle half of them landed
+    #   bad case     p90: only 1 in 10 cost more than this
     printf '%s' "$result" | jq -r '
       def money: if . == null then "?" else (. * 100 | round) as $c
         | "$" + (($c / 100 | floor) | tostring) + "." + (($c % 100) | tostring | if length == 1 then "0" + . else . end) end;
       def kt: if . == null then "?" elif . >= 1000000 then ((. / 100000 | round) / 10 | tostring) + "M"
               else ((. / 1000 | round) | tostring) + "k" end;
-      def pts: if . == null then "not learned yet" else (to_entries | map("\(.key) ~\(.value) pts") | join(", ")) + " (p75)" end;
+      def pts: if . == null then "not learned yet" else (to_entries | map("\(.key) ~\(.value) pts") | join(", ")) + " (top of the usual range)" end;
+      def span(f): "typical \(.p50 | f) · usual \(.p25 | f)–\(.p75 | f) · bad case \(.p90 | f)";
+      def legend: "  typical = the middle of the similar features · usual = where the middle half landed · bad case = only 1 in 10 cost more";
       if .basis == "runs" then
         "Estimate for one \(.agent) run — from \(.n) measured run(s)",
-        "  tokens  \(.tokens.p25|kt)–\(.tokens.p75|kt) (p50 \(.tokens.p50|kt), p90 \(.tokens.p90|kt))",
-        "  cost    \(.cost_usd.p25|money)–\(.cost_usd.p75|money) (p50 \(.cost_usd.p50|money), p90 \(.cost_usd.p90|money)) at today'"'"'s prices",
-        "  limits  \(.window_points.p75 | pts)"
+        "  tokens  \(.tokens | span(kt))",
+        "  cost    \(.cost_usd | span(money)), at today'"'"'s prices",
+        "  limits  \(.window_points.p75 | pts)",
+        legend
       else
         "Estimate: \(.size) — \(.feature | split("/") | last) (\(.kind); \(.signals.ac) AC, \(.signals.words) words, \(.signals.files) files named)",
-        "  tokens  \(.tokens.p25|kt)–\(.tokens.p75|kt) (p50 \(.tokens.p50|kt), p90 \(.tokens.p90|kt))",
-        "  cost    \(.cost_usd.p25|money)–\(.cost_usd.p75|money) (p50 \(.cost_usd.p50|money), p90 \(.cost_usd.p90|money)) at today'"'"'s prices",
+        "  tokens  \(.tokens | span(kt))",
+        "  cost    \(.cost_usd | span(money)), at today'"'"'s prices",
         "  limits  \(.window_points.p75 | pts)",
-        (if .calibration.factor == null then empty else "  calibrated ×\(.calibration.factor) from \(.calibration.n) closed estimate(s); raw p50 \(.raw_p50_tokens|kt)" end),
+        (if .calibration.factor == null then empty else "  adjusted ×\(.calibration.factor) for how far off \(.calibration.n) earlier estimates were; unadjusted typical \(.raw_p50_tokens|kt)" end),
         (if (.pairs | length) == 0 then empty else "  models  " + (.pairs | to_entries | map("\(.key) \(.value * 100 | round)%") | join(", ")) end),
-        (if .step == null then empty else "  step    \(.step.agent): \(.step.tokens.p50|kt) p50, \(.step.tokens.p90|kt) p90; limits \(.step.window_points.p75 | pts)" end),
-        (if .spent.runs == 0 then empty else "  spent   \(.spent.tokens|kt) so far (\(.spent.cost_usd|money)); about \(.remaining.p50|kt) left at p50" end),
+        (if .step == null then empty else "  step    \(.step.agent): typical \(.step.tokens.p50|kt), bad case \(.step.tokens.p90|kt); limits \(.step.window_points.p75 | pts)" end),
+        (if .spent.runs == 0 then empty else "  spent   \(.spent.tokens|kt) so far (\(.spent.cost_usd|money)); \(if .remaining.p50 > 0 then "about \(.remaining.p50|kt) left if it turns out typical" else "already past typical" end)" end),
         (if (.gate.stop // false) then "  ⛔ GATE — \(.gate.why). Ask the user before the build (PROJECT.md → Estimate gate)." else empty end),
-        (if .overrun then "  ⚠ OVERRUN — already past the p90 of similar features. Worth a look before spending more." else empty end),
+        (if .overrun then "  ⚠ OVERRUN — already past the bad case of similar features. Worth a look before spending more." else empty end),
         "  based on \(.k) of \(.n) past features:",
-        (.neighbors[] | "    \(.slug)  \(.tokens|kt)  \(.cost_usd|money)  (\(.kind), distance \(.distance))")
+        (.neighbors[] | "    \(.slug)  \(.tokens|kt)  \(.cost_usd|money)  (\(.kind), distance \(.distance))"),
+        legend
       end' ;;
 esac

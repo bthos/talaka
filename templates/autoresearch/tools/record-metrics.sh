@@ -70,6 +70,10 @@
 # not reset during the run. Other sessions on the account spend from the same
 # windows, so it is an upper bound. Otherwise "limits" is null.
 #
+# MODEL TRIALS. When <feature>/trials.json (model-trial.sh) holds a roll for this
+# agent and --variant was not given, the row's variant is model:<model> (trial
+# arm) or trial-control (control arm).
+#
 # Anything missing is recorded as null. Run from project root.
 
 set -euo pipefail
@@ -136,7 +140,7 @@ while [ $# -gt 0 ]; do
     --cost-per-token) cost_per_tok="$2"; shift 2 ;;
     --log-file=*) LOG_FILE="${1#--log-file=}"; shift ;;
     --log-file) LOG_FILE="${2:-}"; shift 2 ;;
-    -h|--help)        sed -n '2,73p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)        sed -n '2,77p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -356,6 +360,17 @@ if [ "$source_kind" = measured ] && [ -f "$start_file.usage" ] && read_usage "$u
     fi
     [ -z "$parts" ] || limits="{$parts}"
   fi
+fi
+
+# Model trial (model-trial.sh): a worker the coin sent to the trial model is
+# tagged variant model:<model>; one it kept on its own model, trial-control. Only
+# when the caller left --variant at its default.
+if [ "$variant" = baseline ] && [ -f "$feature/trials.json" ]; then
+  trial_line=$(grep -E "\"$agent\":" "$feature/trials.json" 2>/dev/null | head -n1 || true)
+  case "$trial_line" in
+    *'"arm":"trial"'*)   variant="model:$(printf '%s' "$trial_line" | sed -n 's/.*"model":"\([^"]*\)".*/\1/p')" ;;
+    *'"arm":"control"'*) variant="trial-control" ;;
+  esac
 fi
 
 json_line=$(printf '{"ts":"%s","run_id":"%s","feature":"%s","agent":"%s","variant":"%s","tokens":%s,"wall_ms":%s,"cost_usd":%s,"accuracy":%s,"source":"%s","models":%s,"limits":%s}' \
