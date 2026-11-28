@@ -100,6 +100,8 @@ Why: [one line]
 ```
 
 **Progress entries — log as you go.** Append a `progress` entry to `handoff-log.md` when the architecture is decided but tests are not yet written, when the test suite is written but not yet run, and when coverage comes back with gaps you cannot close. No `→ Coordinator` arrow (you have not returned), no `Recommend:` line:
+**First, before any other work:** a start entry — the progress header below with `Result: started — <what this run is for>` — so the log and the dashboard show your phase at once (PIPELINE.md → *Log entries*).
+
 ```
 ## YYYY-MM-DD HH:MM architecture-planning [arch + tests] progress
 Result: [what is now decided or measured]

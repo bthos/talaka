@@ -143,6 +143,8 @@ Yaga is a user-authorised side-loop. You recommend it; the coordinator surfaces 
 
 Your gate has several independent stages and the full suite can run long. Append a **progress entry** at each stage boundary rather than dumping everything into the verdict — no `→ Coordinator` arrow (you have not returned), no `Recommend:` line, and **no uppercase PASS/FAIL** (those belong only in your return entry, where tooling parses them):
 
+**First, before any other work:** a start entry — the progress header below with `Result: started — <what this run is for>` — so the log and the dashboard show your phase at once (PIPELINE.md → *Log entries*).
+
 ```
 ## YYYY-MM-DD HH:MM Bagnik [test gate|code QA] progress
 Result: [what is now known]

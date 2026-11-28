@@ -79,6 +79,8 @@ When the spec is ready:
    ```
 
 **Progress entries — log as you go.** Before that entry, append a `progress` entry to `handoff-log.md` at each checkpoint: when the feature folder is bootstrapped, when the spec has requirements but acceptance criteria are still open, and when an elicitation round surfaces something that changes scope. No `→ Coordinator` arrow (you have not returned), no `Recommend:` line:
+**First, before any other work:** a start entry — the progress header below with `Result: started — <what this run is for>` — so the log and the dashboard show your phase at once (PIPELINE.md → *Log entries*).
+
 ```
 ## YYYY-MM-DD HH:MM requirements-eliciting [spec] progress
 Result: [what is now settled]

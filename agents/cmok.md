@@ -85,6 +85,8 @@ Why: [one line]
 
 Your context dies when you return. Anything you learned that did not fit the one-line `Result:` is lost unless you wrote it down, and a build that dies mid-way should still leave something useful behind. So append a **progress entry** to `handoff-log.md` at each checkpoint — no `→ Coordinator` arrow (you have not returned), no `Recommend:` line (you are not handing over):
 
+**First, before any other work:** a start entry — the progress header below with `Result: started — <what this run is for>` — so the log and the dashboard show your phase at once (PIPELINE.md → *Log entries*).
+
 ```
 ## YYYY-MM-DD HH:MM Cmok [build] progress
 Result: [what is now true]
