@@ -116,6 +116,18 @@ test_every_agent_documents_progress_entries() {
   done
 }
 
+test_every_phase_worker_writes_a_start_entry() {
+  # Issue #60: without an entry at the start of a run the dashboard shows the
+  # previous phase until the first checkpoint. Agents and the pipeline-phase
+  # skills say so in their own prompt; the invocation template restates it.
+  local f
+  for f in "$KIT_ROOT"/agents/*.md "$KIT_ROOT"/skills/{requirements-eliciting,ux-designing,mockups-creating,architecture-planning}/SKILL.md; do
+    grep -q 'start entry' "$f" || fail "$(basename "$(dirname "$f")")/$(basename "$f"): no start-entry instruction"
+  done
+  grep -q 'Append a start entry to `handoff-log.md` first' "$KIT_ROOT/templates/PIPELINE.md.template" \
+    || fail "PIPELINE.md.template: the invocation template's On completion line lost the start entry"
+}
+
 test_progress_entry_format_has_no_arrow_or_recommend() {
   # The arrow means "I have returned" and Recommend: is routing data; a mid-run
   # entry has neither. Catch a template block that starts a progress header and

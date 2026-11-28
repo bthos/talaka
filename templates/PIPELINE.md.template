@@ -185,10 +185,11 @@ Thresholds default to `slow5h=-15 slow7d=-10 push5h=20 push7d=10 stop5h=90 stop7
 
 Every agent and every skill, without exception:
 
-1. Does its task.
-2. Appends a **progress entry** to `handoff-log.md` at each meaningful checkpoint along the way.
-3. Appends exactly **one return entry** immediately before returning (format below).
-4. Returns to the coordinator with the same information in its final message.
+1. Appends a **start entry** to `handoff-log.md` before anything else (format below), so the log — and the dashboard — shows the new phase from its first minute, not from the first checkpoint.
+2. Does its task.
+3. Appends a **progress entry** at each meaningful checkpoint along the way.
+4. Appends exactly **one return entry** immediately before returning (format below).
+5. Returns to the coordinator with the same information in its final message.
 
 It does **not** invoke the next worker. See *The one routing rule* above.
 
@@ -209,6 +210,15 @@ Artifacts: [paths written or updated so far, or "none yet"]
 Next: [what you do next in this same run]
 ```
 
+**The start entry** is the first progress entry of every run, written before any other work. Its `Result:` begins with the word `started`:
+
+```markdown
+## YYYY-MM-DD HH:MM [Worker] [context] progress
+Result: started — [what this run is for, in a line: "UX for the spec's 3 flows"]
+Artifacts: none yet
+Next: [the first step]
+```
+
 **Write one whenever any of these fire** (not an exhaustive list — the test is "would someone reading the log later want to know this happened?"):
 
 - **A unit of work is complete but unverified** — the build compiles but no tests have run yet; the spec is drafted but open questions remain.
@@ -223,7 +233,7 @@ Rules for progress entries:
 - **No `Recommend:` line.** You are not handing anything over, so there is nothing to route. The coordinator does **not** act on a progress entry — it reads them when the user asks where things stand, when a run dies mid-way, or when it needs to see whether a fix loop is converging.
 - **No uppercase `PASS` / `FAIL`.** Those are reserved for Bagnik's return entry; downstream tooling parses them.
 - **Still write the return entry.** Progress entries are additive; they never replace the one that ends your run.
-- Two to four per run is normal. One per file touched is noise.
+- Two to four per run besides the start entry is normal. One per file touched is noise.
 
 #### Return entry — written once, immediately before returning
 
@@ -337,7 +347,7 @@ What the **coordinator** puts in the prompt when it launches a worker. The worke
 - **Prior attempts:** [for fix loops — what was already tried and failed]
 
 ### On completion
-Append progress entries to `handoff-log.md` as you hit checkpoints, then one return entry before returning to me. Do not invoke another agent.
+Append a start entry to `handoff-log.md` first, progress entries as you hit checkpoints, then one return entry before returning to me. Do not invoke another agent.
 ```
 
 That last line is not boilerplate — restate it in every invocation.

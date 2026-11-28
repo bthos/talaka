@@ -137,6 +137,8 @@ Why: stripping edits real files; the gate must confirm nothing broke.
 
 An investigation is a chain of evidence, and half of it is negative results that never reach the return entry. Append a **progress entry** at each step — no `→ Coordinator` arrow (you have not returned), no `Recommend:` line:
 
+**First, before any other work:** a start entry — the progress header below with `Result: started — <what this run is for>` — so the log and the dashboard show your phase at once (PIPELINE.md → *Log entries*).
+
 ```
 ## YYYY-MM-DD HH:MM Yaga [investigation|strip] progress
 Result: [what the evidence now says]

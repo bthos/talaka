@@ -10,6 +10,14 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — a start entry at the top of every run (#60)
+
+- **Workers log when they start**, not only at checkpoints and on return: the first progress entry of
+  a run has `Result: started — …`. The dashboard took the stage from the last entry with a context,
+  so a phase that had begun (UX after the spec) showed the previous one until its first checkpoint.
+  PIPELINE.md's worker contract and invocation template, every agent and the four phase skills say
+  so; the dashboard badges such an entry `started`. A lint test keeps the instruction in place.
+
 ### Changed — `claude -p --tools ""` for the kit's tool-less calls (#66)
 
 - The judge (`judge.sh`), `probe-project.sh` enrichment and `distill-lessons.sh` ran

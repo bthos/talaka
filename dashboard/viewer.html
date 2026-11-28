@@ -792,7 +792,7 @@ function flagBadges(it){let b="";if(it.stop)b+=`<span class="badge b-crit" data-
   else if(it.blocked)b+=`<span class="badge b-crit" data-tip="Last return reported a blocker">⛔ blocked</span>`;
   if(it.loops>1)b+=`<span class="badge b-crit" data-tip="Bagnik failed code QA ${it.loops} times">↻ ${it.loops}</span>`;else if(it.loops)b+=`<span class="badge b-warn" data-tip="1 Bagnik FAIL so far">↻ 1</span>`;
   if(it.deferred)b+=`<span class="badge b-warn" data-tip="${it.deferred} open deferred decision(s)">⚠ ${it.deferred} DD</span>`;return b}
-function statusBadge(e){if(e.kind==="progress")return `<span class="badge b-info">progress</span>`;if(e.kind==="note")return `<span class="badge b-info">note</span>`;
+function statusBadge(e){if(e.kind==="progress")return `<span class="badge b-info">${/^started\b/i.test(e.result||"")?"started":"progress"}</span>`;if(e.kind==="note")return `<span class="badge b-info">note</span>`;
   if(e.rec&&/^STOP\b/i.test(e.rec))return `<span class="badge b-crit">■ STOP</span>`;if(e.status==="fail")return `<span class="badge b-crit">✗ FAIL</span>`;if(e.status==="blocked")return `<span class="badge b-crit">⛔ blocked</span>`;if(e.status==="pass")return `<span class="badge b-good">✓ PASS</span>`;return `<span class="badge b-info">${esc(e.status||"done")}</span>`}
 const stageLabel=id=>(STAGES.find(s=>s.id===id)||{label:id}).label;
 const tAttr=e=>e.approx?` class="tm approx" data-tip="The log records only the time; the date is inferred from the file's modification time."`:` class="tm"`;
