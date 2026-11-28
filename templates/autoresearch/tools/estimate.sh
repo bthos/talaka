@@ -112,7 +112,14 @@ if [ "$ACTION" = estimate ] && [ -z "$FEATURE" ] && [ -z "$AGENT" ]; then
   echo "estimate: name a feature, an --agent, or both (see --help)" >&2; exit 2
 fi
 command -v jq >/dev/null 2>&1 || { echo "estimate: jq required — no estimate" >&2; exit 3; }
-[ -f "$PRICING" ] || PRICING=/dev/null
+# No price table: jq reads a literal null (not /dev/null, which a native Windows
+# jq cannot open), and costs fall back to what each row recorded.
+TMP_FILES=()
+cleanup() { [ ${#TMP_FILES[@]} -eq 0 ] || rm -f "${TMP_FILES[@]}"; return 0; }
+trap cleanup EXIT
+if [ ! -f "$PRICING" ]; then
+  PRICING=$(mktemp); TMP_FILES+=( "$PRICING" ); printf 'null\n' > "$PRICING"
+fi
 
 # --- Resolve a feature path or bare slug -------------------------------------------
 resolve() {
@@ -331,7 +338,7 @@ if [ -z "$FEATURE" ]; then
       end' "$COST_LOG")
 else
   # Every archived feature and side-task with measured rows.
-  hist_file=$(mktemp); trap 'rm -f "$hist_file"' EXIT
+  hist_file=$(mktemp); TMP_FILES+=( "$hist_file" )
   for d in "$ARTEFACTS"/archive/features/*/ "$ARTEFACTS"/archive/side-tasks/*/; do
     [ -d "$d" ] || continue
     d=${d%/}

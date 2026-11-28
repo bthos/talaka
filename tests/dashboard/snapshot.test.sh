@@ -305,4 +305,15 @@ test_viewer_live_mode_is_keyed_per_project() {
   assert_file_contains "$v" 'folderMismatch(h)' "a picked folder is checked against the snapshot's project"
 }
 
+test_viewer_shows_estimates_and_models() {
+  # estimate.sh writes <feature>/estimate.json and runs/estimates.jsonl; metrics
+  # rows carry "models". The viewer reads all three.
+  local v="$KIT_ROOT/dashboard/viewer.html"
+  assert_file_contains "$v" 'estimate\.json|LESSONS' "estimate.json is read eagerly with the other feature files"
+  assert_file_contains "$v" 'artText("autoresearch/runs/estimates.jsonl")' "closed estimates are read"
+  assert_file_contains "$v" 'models:Array.isArray(r.models)' "rows keep their provider/model pairs"
+  assert_file_contains "$v" '["estimate",' "a feature with an estimate gets an Estimate tab"
+  assert_file_contains "$v" 'is past its estimate' "an overrun reaches the inbox"
+}
+
 run_tests "$@"

@@ -37,6 +37,13 @@ tags yet — entries are dated and grouped by submodule HEAD).
   ran on: tokens and cost per run, accuracy, and a verdict against the agent's most-used pair,
   only with ≥ 3 runs on each side. Veles reads it to pick model-swap trials, recorded as
   `--variant model:<provider>/<model>`.
+- **Dashboard.** A feature with an estimate shows its size on the card and gets an *Estimate*
+  tab: the range as a bar, with spent or actual against it, per-worker ranges, the provider/model
+  mix, and the past features it rests on (linked). A feature past its p90 gets an "over
+  estimate" badge and an Inbox item, as does one stopped by the estimate gate. The Cost view
+  gains a *Models* table (per worker and provider/model: runs, tokens and $ per run, accuracy,
+  verdict vs the most-used pair) and *Estimates vs actual* (median actual ÷ estimate, open
+  estimates, the last closed ones).
 - New settings: `Estimate gate`, `TALAKA_ESTIMATE_K`, `TALAKA_ESTIMATE_MIN_HISTORY`,
   `TALAKA_ESTIMATE_MIN_POINTS`, `TALAKA_MODEL_MIN_RUNS`, `TLK_PROVIDER`.
 
