@@ -10,6 +10,13 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — `claude -p --tools ""` for the kit's tool-less calls (#66)
+
+- The judge (`judge.sh`), `probe-project.sh` enrichment and `distill-lessons.sh` ran
+  `claude -p --allowedTools none`. `--allowedTools` only pre-approves tools — `none` named a tool
+  that does not exist and restricted nothing. `--tools ""` is the CLI's way to offer no built-in
+  tools. A judge result cached under the old command is not reused (the command is part of the key).
+
 ### Fixed — field reports #59, #65, #67, #68, #69, #71, #72, #73, #74, #75
 
 - **PROJECT.md values are read verbatim** (`bump-version.sh`, `validate-config.sh`,

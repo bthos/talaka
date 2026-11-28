@@ -298,4 +298,16 @@ test_template_placeholder_falls_back_to_default() {
   assert_eq "1" "$v" "placeholder ignored; default claude CLI used"
 }
 
+test_default_judge_runs_claude_with_no_tools() {
+  # Issue #66: the default is `claude -p --tools ""` — an empty --tools means
+  # no built-in tools (--allowedTools only pre-approves them).
+  local proj; proj=$(make_tmp_project)
+  local art="$proj/.tlk" bin="$proj/bin"
+  mkdir -p "$art" "$bin"
+  printf '#!/usr/bin/env bash\ncat >/dev/null; printf "%%s|" "$@" > "%s/args"; printf 1\n' "$proj" > "$bin/claude"; chmod +x "$bin/claude"
+  local v; v=$(PATH="$bin:$PATH" ARTEFACTS_DIR="$art" bash "$JUDGE" --requirement "r" --output "o" --samples 1 --no-cache 2>/dev/null)
+  assert_eq "1" "$v"
+  assert_eq "-p|--tools||" "$(cat "$proj/args")" "argv: -p, --tools, an empty string"
+}
+
 run_tests "$@"

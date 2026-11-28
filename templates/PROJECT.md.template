@@ -12,7 +12,7 @@
 - **Version files:** `<comma-separated list of files to version-bump, or "none", e.g. package.json, manifest.json>`
 - **Artifacts directory:** `.tlk/`
 - **Design system directory:** `design-system/`
-- **Judge command:** `<optional: CLI for LLM-as-judge in autoresearch loop. Defaults to `claude -p --allowedTools none`. Set to e.g. `gemini -p` to swap providers.>`
+- **Judge command:** `<optional: CLI for LLM-as-judge in autoresearch loop. Defaults to `claude -p --tools ""` (no tools). Set to e.g. `gemini -p` to swap providers.>`
 - **Judge samples:** `3`
 - **Generator command:** `<optional: CLI the ratchet runs each variant with. Defaults to read-only `claude -p --output-format json`; plain-text output leaves the cost term unmeasured.>`
 - **Side-task promotion:** `files=5 areas=2 gaps=3`
