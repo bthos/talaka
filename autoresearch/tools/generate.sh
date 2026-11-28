@@ -127,11 +127,15 @@ broken() {
     echo "  command: $GEN_CMD"
     echo "  This is a broken generator pipeline, not an empty answer — the round must not be scored."
     echo "  --- last 200 chars of stdout ---"
-    echo "  ${raw: -200}"
+    # ${raw: -200} is empty when raw is shorter than 200 chars — tail instead.
+    echo "  $(printf '%s' "$raw" | tail -c 200)"
     if [ -s "$gen_err" ]; then
       echo "  --- last 200 chars of stderr ---"
       echo "  $(tail -c 200 "$gen_err")"
     fi
+    case "$raw$(cat "$gen_err" 2>/dev/null)" in *"Not logged in"*|*"/login"*|*"authentication method"*|*"API key"*)
+      echo "  claude is not logged in for this shell: run \`claude\` and /login, or set ANTHROPIC_API_KEY." ;;
+    esac
   } >&2
   exit 3
 }

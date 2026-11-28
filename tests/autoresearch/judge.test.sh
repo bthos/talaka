@@ -54,6 +54,18 @@ test_failing_judge_command_reports_broken() {
   assert_contains "$out" "not logged in" "judge stderr surfaced in the diagnostic"
 }
 
+test_short_stdout_error_is_shown_with_login_hint() {
+  # What claude -p does without credentials: a short message on STDOUT, exit 1.
+  # It must reach the diagnostic (a ${s: -200} tail drops strings under 200
+  # chars), along with the fix.
+  local art; art=$(_art_with_judge 'bash -c "echo Not logged in · Please run /login; exit 1"')
+  local out rc=0
+  out=$(ARTEFACTS_DIR="$art" bash "$JUDGE" --requirement "x" --output "y" 2>&1) || rc=$?
+  assert_eq "3" "$rc" "unauthenticated judge exits 3"
+  assert_contains "$out" "Not logged in · Please run /login" "short stdout error shown"
+  assert_contains "$out" "not logged in for this shell" "login hint given"
+}
+
 test_error_text_starting_with_a_digit_is_not_a_verdict() {
   # The dangerous near-miss: output that opens with a digit but is prose.
   local art; art=$(_art_with_judge 'printf "1 error occurred: rate limited"')
