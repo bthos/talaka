@@ -1,6 +1,6 @@
 # Talaka
 
-A reusable AI development pipeline — 6 agents, 18 skills, and a coordinator-driven handoff protocol. Installs one Claude-shaped layout (`.claude/agents/`, `.claude/skills/`) with two entry-point files at the project root: **`CLAUDE.md`** (read natively by Claude Code) and **`AGENTS.md`** (the cross-IDE convention — read by any workspace-aware tool that follows the AGENTS.md spec). One install covers every IDE.
+A reusable AI development pipeline — 6 agents, 19 skills, and a coordinator-driven handoff protocol. Installs one Claude-shaped layout (`.claude/agents/`, `.claude/skills/`) with two entry-point files at the project root: **`CLAUDE.md`** (read natively by Claude Code) and **`AGENTS.md`** (the cross-IDE convention — read by any workspace-aware tool that follows the AGENTS.md spec). One install covers every IDE.
 
 The kit is **minimally invasive** and **per-developer** (it commits nothing of its own): every kit-touched path is either inside the git-ignored `.tlk/`, inside `.claude/`, the optional committed `wiki/`, or wrapped in a removable `<!-- talaka:start --> … <!-- talaka:end -->` block in `CLAUDE.md` / `AGENTS.md`. Your root `.gitignore` is never touched: each directory the kit writes into carries its own `.gitignore`. `teardown.sh` strips the block (or removes the file when its SHA-256 still matches the kit copy recorded in `.tlk/.talaka.files`), so manual edits are always preserved.
 
@@ -169,6 +169,7 @@ This keeps routing observable and interruptible: the coordinator holds the whole
 | storybook-generating | Storybook from the codebase — CSF3 stories per real component variant, rendered with the app's own styles, built and render-checked for `/design-sync` into Claude Design |
 | screenshots-testing | Visual regression testing (Chromatic-style) — every story per viewport and theme in a pinned Playwright container, diffed against baselines in git, scoped to what changed, each diff accepted or rejected by the user |
 | data-mocking | Data mocks fitted to the stack — picks MSW, MirageJS, Prism, WireMock, MockServer, mockd, Mountebank or an in-process library per boundary; shared fixtures, named scenarios, opt-in switch |
+| e2e-testing | End-to-end tests of the artifact that ships (web app, browser extension, Electron) — a fixture-fed test build whose fixtures never reach production, a sealed network, console errors fail the test, every spec seen red before it is kept; wired into Bagnik's gate, not Cmok's focused loop |
 | architecture-planning   | Architecture & tests         |
 | bugs-diagnosing | Hypothesis design for hard bugs |
 | knowledge-curating    | Knowledge wiki — ingest / query / lint over `wiki/` (Karpathy's LLM-wiki pattern) |
@@ -919,6 +920,7 @@ Full protocol: `.tlk/PIPELINE.md` → *Side-tasks*.
 | Visual regression check / accept screenshot diffs | `/screenshots-testing` (`setup`, `check`, `accept <ids>`) |
 | Set up data mocks fitted to the stack (MSW, WireMock, Prism, mockd, …) | `/data-mocking` |
 | … recommend the tool only, install nothing | `/data-mocking --plan` |
+| Set up an E2E harness / add E2E specs / audit one | `/e2e-testing` (`setup`, `add <flows \| ACs>`, `audit`) |
 | Architecture & tests | `/architecture-planning` |
 | Run test gate or code QA | `@bagnik` |
 | Build | `@cmok` |
@@ -961,6 +963,7 @@ Each skill bundles its own script. Shared scripts live under `talaka/shared/<cat
 | `.claude/skills/screenshots-testing/contact-sheet.sh [--html-only] [test-results/visual]` | screenshots-testing | One review sheet per changed or new story in `test-results/visual/_sheets/`: every mode in a row, expected / actual / diff side by side. Review aid only |
 | `.claude/skills/prose-auditing/scan-prose.sh FILE… \| --diff [BASE]` | prose-auditing | Candidate stock phrasing from `patterns.tsv` in docs files, or only the docs lines added since BASE: `path:line`, pattern id, excerpt, suggested fix, then `FINDINGS= FILES=`. Skips code |
 | `.claude/skills/data-mocking/detect-stack.sh [dir]` | data-mocking | Prints `key=value` facts that decide the mock tool: languages, package manager, UI, frameworks, test runners, API clients, protocols, contracts (OpenAPI / GraphQL / proto / AsyncAPI / WSDL), mock tools already present, Docker |
+| `.claude/skills/e2e-testing/bundle-leaks.sh DIR PATTERN… \| DIR -f FILE` | e2e-testing | Fixed strings that must not be in a build — fixtures in production, real endpoints in the E2E test build: `leak`, pattern, file, then `LEAKS= PATTERNS=`; exit 1 on a leak |
 | `.claude/skills/consistency-auditing/new-audit.sh <slug>` | consistency-auditing | Creates `.tlk/audits/YYYY-MM-DD-<slug>/` with `audit.md` (ranked, located findings + recommended fixes) and `handoff-log.md` |
 | `.claude/skills/patterns-adapting/new-adaptation.sh <slug>` | patterns-adapting | Creates `.tlk/features/YYYY-MM-DD-adapt-<slug>/` with `research-brief.md`, `adaptation.md`, `handoff-log.md` skeletons |
 | `.claude/skills/research-briefing/new-research.sh <slug>` | research-briefing | Creates `.tlk/features/YYYY-MM-DD-research-<slug>/` with `research-brief.md` (verified findings + single recommended approach) and `handoff-log.md` |
