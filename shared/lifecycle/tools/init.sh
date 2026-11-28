@@ -892,7 +892,7 @@ elif ! feature_ready memhook "Memory Stop hook"; then
   _do_hook=false    # not asked for, and could not be — don't offer it
 else
   if $NON_INTERACTIVE; then
-    info "Memory maintenance hook not installed (pass --with-hook to enable, or see README scheduling)"
+    info "Memory maintenance hook not installed (pass --with-hook to enable, or see docs/self-improvement.md → Scheduling)"
   elif [ -t 0 ]; then
     printf '\n'
     printf "  Install a Claude Code ${BOLD}Stop hook${RESET} to auto-run memory promote + rollover? [y/${BOLD}N${RESET}] "

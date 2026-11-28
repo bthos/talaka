@@ -51,7 +51,7 @@ test_no_plugin_dependency_in_shipped_artifacts() {
   hits=$(grep -rIil --exclude-dir=tests --exclude-dir=.git \
            -e 'superpowers' \
            "$KIT_ROOT/agents" "$KIT_ROOT/skills" "$KIT_ROOT/templates" \
-           "$KIT_ROOT/autoresearch" "$KIT_ROOT/README.md" 2>/dev/null || true)
+           "$KIT_ROOT/autoresearch" "$KIT_ROOT/README.md" "$KIT_ROOT/docs" 2>/dev/null || true)
   if [ -n "$hits" ]; then
     fail "plugin reference found in shipped artifacts:"
     printf '        %s\n' $hits >&2
@@ -368,7 +368,7 @@ test_goal_loop_ships_without_shadowing_builtin_goal() {
   # /loop is given a prompt. The goal loop is started with a bare /loop.
   local hits
   hits=$(grep -rnE '/loop( [0-9]+[smhd])? /goal' "$KIT_ROOT/templates" "$KIT_ROOT/agents" \
-           "$KIT_ROOT/skills" "$KIT_ROOT/README.md" 2>/dev/null || true)
+           "$KIT_ROOT/skills" "$KIT_ROOT/README.md" "$KIT_ROOT/docs" 2>/dev/null || true)
   [ -z "$hits" ] || fail "shipped docs schedule /goal through /loop (it runs as plain text): $hits"
 }
 

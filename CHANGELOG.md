@@ -10,6 +10,14 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — a short README; the details moved to `docs/`
+
+- **README.md** went from about 1,060 lines to about 110: what the kit is, how the pipeline works,
+  install, everyday use, sync, update/remove, team use. The rest moved verbatim into `docs/`:
+  `install-for-agents.md` (the agent install steps), `setup.md`, `pipeline.md`, `sync.md`,
+  `self-improvement.md`, `reference.md` (flags, environment variables, scripts). Links between the
+  moved sections point to their new files; the scripts that cited README sections cite `docs/` now.
+
 ### Added — a start entry at the top of every run (#60)
 
 - **Workers log when they start**, not only at checkpoints and on return: the first progress entry of
