@@ -107,7 +107,7 @@ prompt=${prompt//"{{output}}"/"$out"}
 
 # Resolve judge command:
 #   1) .tlk/PROJECT.md  →  - **Judge command:** `<cmd>`
-#   2) `claude -p --allowedTools none`
+#   2) `claude -p --tools ""`
 PROJECT_ROOT="$(pwd)"
 ARTEFACTS="${ARTEFACTS_DIR:-$PROJECT_ROOT/.tlk}"
 JUDGE_CMD=""
@@ -135,7 +135,7 @@ fi
 
 if [ -z "$JUDGE_CMD" ]; then
   if command -v claude &>/dev/null; then
-    JUDGE_CMD="claude -p --allowedTools none"
+    JUDGE_CMD='claude -p --tools ""'   # "" = no tools: the judge only reads its prompt
   else
     echo "No judge command available (no .tlk/PROJECT.md override and no claude CLI)." >&2
     exit 2
