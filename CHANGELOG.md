@@ -10,6 +10,35 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — metrics rows record provider/model pairs
+
+- **Every measured row in `metrics.jsonl` and `runs/cost.jsonl` now carries `"models"`**: one entry
+  per provider/model pair the run used, with its `tokens`, `cost_usd` and `price_source`. The
+  same model costs different money, and uses up limits at a different rate, depending on who
+  serves it, so cost can now be compared per model and per provider. This is the groundwork for
+  estimating new work from what similar past work cost. Rows from `--tokens` (a caller's guess)
+  get `"models":null`: a guess cannot say which model it was.
+- **`collect-usage.sh` works out the provider for each turn.** omp writes it on every turn;
+  otherwise a Bedrock (`us.anthropic.claude-…-v1:0`) or Vertex (`claude-…@date`) model id names
+  it, and failing that the harness settings do (`CLAUDE_CODE_USE_BEDROCK` / `_VERTEX` /
+  `_FOUNDRY`, or a non-Anthropic `ANTHROPIC_BASE_URL`, which counts as `gateway`). `TLK_PROVIDER`
+  overrides. `--json` gains `by_pair`; `by_model` is unchanged.
+- **Prices per provider.** `pricing.json` can hold `providers.<name>.models`, which wins over the
+  list prices for that provider. A partner provider priced at the list price is now named on
+  stderr instead of passing silently.
+
+### Fixed — Live mode on the dashboard reads the right project (#77)
+
+- Dashboards of different projects opened from one origin shared one saved folder, one folder
+  picker id and one "Live is on" flag, so Live mode re-attached the first project's folder
+  everywhere. All three are now keyed by the snapshot's project, and a picked or saved folder
+  whose name is not that project's is refused rather than attached.
+
+### Fixed — model ids with a date or partner prefix are priced as their model
+
+- A dated id (`claude-haiku-4-5-20251001`), a Bedrock id or a Vertex id was missing from the price
+  table and fell to the default model's rate. Prices are now looked up by the bare model id.
+
 ### Fixed — side-tasks on the dashboard; a shorter Archived column
 
 - **Side-tasks show on the Work view.** The snapshot never collected `.tlk/side-tasks/`, so live

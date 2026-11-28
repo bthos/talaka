@@ -128,8 +128,11 @@ fi
 
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 prev_default=$(jq -r '.default_model // "claude-sonnet-5"' "$OUT" 2>/dev/null || echo "claude-sonnet-5")
+# Partner rates are typed in by hand (the source page has none): carry them over.
+prev_providers=$(jq -c '.providers // null' "$OUT" 2>/dev/null || echo null)
+[ -n "$prev_providers" ] || prev_providers=null
 
-jq -R -s --arg url "$URL" --arg now "$now" --arg def "$prev_default" '
+jq -R -s --arg url "$URL" --arg now "$now" --arg def "$prev_default" --argjson providers "$prev_providers" '
   split("\n") | map(select(length > 0)) | map(split("\t"))
   | map({ key: .[0], value: {
       input:          (.[1] | tonumber),
@@ -145,7 +148,7 @@ jq -R -s --arg url "$URL" --arg now "$now" --arg def "$prev_default" '
       _refresh: "tools/fetch-pricing.sh",
       _verified: true,
       _fetched: $now,
-      _partners: "Bedrock, Vertex and Foundry are partner-priced and are not on the source page. Replace these values if you run there.",
+      _partners: "Bedrock, Vertex and Foundry are partner-priced and are not on the source page. Put their rates under providers.<name>.models (same keys as models); fetch-pricing.sh keeps that block.",
       default_model: $def,
       models: .,
       _fallback_multipliers: {
@@ -155,6 +158,7 @@ jq -R -s --arg url "$URL" --arg now "$now" --arg def "$prev_default" '
         cache_read: 0.10
       }
     }
+  | if $providers == null then . else . + {providers: $providers} end
 ' "$tmp_json.tsv" > "$tmp_json"
 rm -f "$tmp_json.tsv"
 

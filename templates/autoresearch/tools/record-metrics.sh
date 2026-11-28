@@ -56,6 +56,12 @@
 # other, so its cost stays measured. An unresolvable --feature is an error — the
 # row is never written to a freshly created directory.
 #
+# PROVIDER/MODEL PAIRS. A measured row carries "models": one entry per
+# provider/model pair the run used — {provider, model, tokens, cost_usd,
+# price_source} — so cost can be compared per model and per provider later. The
+# same model can be served by anthropic, bedrock, vertex, foundry, a gateway or
+# (under omp) any provider omp names; collect-usage.sh works out which.
+#
 # Anything missing is recorded as null. Run from project root.
 
 set -euo pipefail
@@ -122,7 +128,7 @@ while [ $# -gt 0 ]; do
     --cost-per-token) cost_per_tok="$2"; shift 2 ;;
     --log-file=*) LOG_FILE="${1#--log-file=}"; shift ;;
     --log-file) LOG_FILE="${2:-}"; shift 2 ;;
-    -h|--help)        sed -n '2,58p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)        sed -n '2,65p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -248,6 +254,9 @@ run_id=$(printf '%s_%s' "$ts" "$RANDOM")
 # caller's assertion, and the row says so.
 # ---------------------------------------------------------------------------
 cost_usd="null"
+# Which provider/model pairs did the spending. Measured rows only: a --tokens
+# guess cannot say which model it was, so it gets null, not a made-up split.
+models="null"
 collector="$(dirname "$0")/collect-usage.sh"
 
 if [ -n "$since" ] && [ -x "$collector" ]; then
@@ -259,6 +268,8 @@ if [ -n "$since" ] && [ -x "$collector" ]; then
       tokens="$measured_tokens"
       cost_usd="$measured_cost"
       source_kind="measured"
+      models=$(printf '%s' "$usage_json" | jq -c '[.by_pair[]? | {provider, model, tokens, cost_usd, price_source}]' 2>/dev/null || echo null)
+      [ -n "$models" ] || models="null"
     fi
   else
     echo "record-metrics: could not measure usage (--since $since) — recording tokens as null, not a guess." >&2
@@ -289,8 +300,8 @@ if [ "$cost_usd" = "null" ] \
   ')
 fi
 
-json_line=$(printf '{"ts":"%s","run_id":"%s","feature":"%s","agent":"%s","variant":"%s","tokens":%s,"wall_ms":%s,"cost_usd":%s,"accuracy":%s,"source":"%s"}' \
-  "$ts" "$run_id" "$feature" "$agent" "$variant" "$tokens" "$wall_ms" "$cost_usd" "$accuracy" "$source_kind")
+json_line=$(printf '{"ts":"%s","run_id":"%s","feature":"%s","agent":"%s","variant":"%s","tokens":%s,"wall_ms":%s,"cost_usd":%s,"accuracy":%s,"source":"%s","models":%s}' \
+  "$ts" "$run_id" "$feature" "$agent" "$variant" "$tokens" "$wall_ms" "$cost_usd" "$accuracy" "$source_kind" "$models")
 
 # Per-feature metrics file. $feature is already resolved to an existing
 # directory above, so this only ever appends inside a real feature/archive/audit

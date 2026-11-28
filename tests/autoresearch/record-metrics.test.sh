@@ -254,4 +254,25 @@ test_pre_prefix_cost_name_still_works() {
   assert_contains "$(_row "$proj")" '"cost_usd":2.000000' "COST_PER_TOKEN fallback applied"
 }
 
+test_measured_row_records_provider_model_pairs() {
+  command -v jq >/dev/null 2>&1 || { skip_test "jq absent — nothing can be measured"; return; }
+  local proj; proj=$(_proj_with_feature)
+  local cfg="$proj/fakehome" now; now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+  mkdir -p "$cfg/projects/p"
+  printf '{"type":"assistant","cwd":"%s","isSidechain":false,"timestamp":"%s","message":{"model":"claude-opus-5","usage":{"input_tokens":100,"output_tokens":200,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}}}}\n' \
+    "$(cd "$proj" && pwd)" "$now" > "$cfg/projects/p/s.jsonl"
+  ( unset PI_SESSION_FILE TLK_HARNESS CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY ANTHROPIC_BASE_URL
+    CLAUDE_CONFIG_DIR="$cfg" _run "$proj" --feature 2026-08-10-club-invite-link --agent cmok --since $(( $(date +%s) - 60 )) ) >/dev/null 2>&1
+  local row; row=$(tail -n1 "$proj/.tlk/features/2026-08-10-club-invite-link/metrics.jsonl")
+  assert_eq "measured" "$(printf '%s' "$row" | jq -r '.source')" "the row is measured"
+  assert_eq "anthropic/claude-opus-5/300" "$(printf '%s' "$row" | jq -r '.models[0] | "\(.provider)/\(.model)/\(.tokens)"')" "it names the provider/model pair and its tokens"
+}
+
+test_estimated_row_has_no_model_split() {
+  local proj; proj=$(_proj_with_feature)
+  _run "$proj" --feature 2026-08-10-club-invite-link --agent cmok --tokens 500 >/dev/null 2>&1
+  assert_file_contains "$proj/.tlk/features/2026-08-10-club-invite-link/metrics.jsonl" '"source":"estimated","models":null' \
+    "a guessed row never claims a model"
+}
+
 run_tests "$@"

@@ -338,4 +338,100 @@ test_transcript_flag_reads_any_file_and_detects_its_harness() {
   assert_eq "2" "$rc" "an unknown harness is a bad argument"
 }
 
+# --- provider/model pairs -------------------------------------------------------
+
+_pair() {  # _pair JSON PROVIDER MODEL FIELD
+  printf '%s' "$1" | jq -r --arg p "$2" --arg m "$3" --arg f "$4" \
+    '.by_pair[] | select(.provider == $p and .model == $m) | .[$f]'
+}
+
+test_claude_code_rows_default_to_the_anthropic_provider() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local cfg; cfg=$(_fake_transcript "$tmp/fakehome" "$(pwd)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)")
+  local out
+  out=$(env -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_VERTEX -u CLAUDE_CODE_USE_FOUNDRY -u ANTHROPIC_BASE_URL \
+    CLAUDE_CONFIG_DIR="$cfg" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "1" "$(printf '%s' "$out" | jq '.by_pair | length')" "one pair"
+  assert_eq "1860" "$(_pair "$out" anthropic claude-opus-5 tokens)" "anthropic/claude-opus-5 holds every token"
+  assert_eq "first-party" "$(_pair "$out" anthropic claude-opus-5 price_source)" "priced from the list"
+}
+
+test_harness_settings_name_the_provider() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local cfg; cfg=$(_fake_transcript "$tmp/fakehome" "$(pwd)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)")
+  local out err="$tmp/err"
+  out=$(CLAUDE_CODE_USE_BEDROCK=1 CLAUDE_CONFIG_DIR="$cfg" "$TOOL" --pricing "$PRICING" --json 2>"$err")
+  assert_eq "1860" "$(_pair "$out" bedrock claude-opus-5 tokens)" "CLAUDE_CODE_USE_BEDROCK means bedrock"
+  assert_contains "$(cat "$err")" "bedrock/claude-opus-5" "warns that a partner was priced at the list price"
+  out=$(env -u CLAUDE_CODE_USE_BEDROCK ANTHROPIC_BASE_URL=https://llm.example.test CLAUDE_CONFIG_DIR="$cfg" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "1860" "$(_pair "$out" gateway claude-opus-5 tokens)" "a non-Anthropic base URL is a gateway"
+  out=$(TLK_PROVIDER=acme CLAUDE_CODE_USE_BEDROCK=1 CLAUDE_CONFIG_DIR="$cfg" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "1860" "$(_pair "$out" acme claude-opus-5 tokens)" "TLK_PROVIDER overrides"
+}
+
+test_partner_model_ids_name_the_provider_and_find_their_price() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local cfg out
+  cfg=$(_fake_transcript "$tmp/fakehome" "$(pwd)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "us.anthropic.claude-opus-5-v1:0")
+  out=$(CLAUDE_CONFIG_DIR="$cfg" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "first-party" "$(_pair "$out" bedrock us.anthropic.claude-opus-5-v1:0 price_source)" "a Bedrock id is bedrock, priced as claude-opus-5"
+  assert_eq "" "$(printf '%s' "$out" | jq -r '.unpriced_models | join(",")')" "not left unpriced"
+
+  rm -rf "$tmp/fakehome"
+  cfg=$(_fake_transcript "$tmp/fakehome" "$(pwd)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "claude-opus-5@20261001")
+  out=$(CLAUDE_CONFIG_DIR="$cfg" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "first-party" "$(_pair "$out" vertex claude-opus-5@20261001 price_source)" "a Vertex id is vertex"
+
+  rm -rf "$tmp/fakehome"
+  cfg=$(_fake_transcript "$tmp/fakehome" "$(pwd)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "claude-opus-5-20261001")
+  out=$(env -u CLAUDE_CODE_USE_BEDROCK -u ANTHROPIC_BASE_URL CLAUDE_CONFIG_DIR="$cfg" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  local same; same=$(awk -v a="$(printf '%s' "$out" | jq -r '.cost_usd')" 'BEGIN{print (a-0.01181 < 1e-9 && 0.01181-a < 1e-9) ? "yes":"no"}')
+  assert_eq "yes" "$same" "a dated id is priced as its bare model, not the default"
+}
+
+test_a_provider_price_table_wins() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local cfg; cfg=$(_fake_transcript "$tmp/fakehome" "$(pwd)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)")
+  jq '.providers = {bedrock: {models: {"claude-opus-5": {input: 10, output: 50, cache_write_5m: 12.5, cache_write_1h: 20, cache_read: 1}}}}' \
+    "$PRICING" > "$tmp/pricing.json"
+  local out; out=$(CLAUDE_CODE_USE_BEDROCK=1 CLAUDE_CONFIG_DIR="$cfg" "$TOOL" --pricing "$tmp/pricing.json" --json 2>/dev/null)
+  assert_eq "provider" "$(_pair "$out" bedrock claude-opus-5 price_source)" "the provider's own rate is used"
+  local same; same=$(awk -v a="$(printf '%s' "$out" | jq -r '.cost_usd')" 'BEGIN{print (a-0.02362 < 1e-9 && 0.02362-a < 1e-9) ? "yes":"no"}')
+  assert_eq "yes" "$same" "at twice the list price"
+}
+
+test_omp_keeps_each_provider_model_pair_apart() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  { _omp_header "$(pwd)"; _omp_row 100 0 0 0; _omp_row 10 0 0 0 | sed 's/"provider":"anthropic"/"provider":"openrouter"/'; } > "$d/a_s1.jsonl"
+  local out; out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "2"   "$(printf '%s' "$out" | jq '.by_pair | length')" "same model, two providers, two pairs"
+  assert_eq "100" "$(_pair "$out" anthropic claude-opus-5 tokens)" "anthropic pair"
+  assert_eq "10"  "$(_pair "$out" openrouter claude-opus-5 tokens)" "openrouter pair"
+  assert_eq "110" "$(printf '%s' "$out" | jq -r '.by_model["claude-opus-5"] | .input')" "by_model still sums the model across providers"
+}
+
+test_fetch_pricing_keeps_hand_entered_provider_rates() {
+  _need_jq || return
+  command -v curl >/dev/null 2>&1 || { skip_test "curl absent"; return; }
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  {
+    echo '| Claude Opus 5 | $5 / MTok | $6.25 / MTok | $10 / MTok | $0.50 / MTok | $25 / MTok |'
+    echo '| Claude Sonnet 5 | $2 / MTok | $2.50 / MTok | $4 / MTok | $0.20 / MTok | $10 / MTok |'
+    echo '| Claude Haiku 4.5 | $1 / MTok | $1.25 / MTok | $2 / MTok | $0.10 / MTok | $5 / MTok |'
+  } > "$tmp/page.md"
+  jq '.providers = {bedrock: {models: {"claude-opus-5": {input: 9, output: 45}}}}' "$PRICING" > "$tmp/pricing.json"
+  # Git Bash's curl wants a Windows path in a file: URL.
+  local url="file://$tmp/page.md"
+  command -v cygpath >/dev/null 2>&1 && url="file:///$(cygpath -m "$tmp/page.md")"
+  bash "$KIT_ROOT/templates/autoresearch/tools/fetch-pricing.sh" --out "$tmp/pricing.json" --url "$url" >/dev/null 2>&1
+  assert_eq "true" "$(jq -r '._verified' "$tmp/pricing.json")" "the refresh ran"
+  assert_eq "9" "$(jq -r '.providers.bedrock.models["claude-opus-5"].input' "$tmp/pricing.json")" "partner rates survive a refresh"
+}
+
 run_tests "$@"
