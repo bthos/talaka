@@ -93,7 +93,7 @@ trap 'rm -rf "$LOCK"' EXIT
 # What to read. The whole tree a user would want to see, minus the kit's own
 # machinery (agent copies, eval variants, judge cache) and this output.
 roots=()
-for d in features archive goals audits maps debug memory proposed-patches .conflicts autoresearch/runs; do
+for d in features archive goals audits maps debug side-tasks memory proposed-patches .conflicts autoresearch/runs; do
   [ -d "$ARTEFACTS/$d" ] && roots+=("$ARTEFACTS/$d")
 done
 [ -d "$WIKI" ] && roots+=("$WIKI")

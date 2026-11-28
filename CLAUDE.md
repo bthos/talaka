@@ -38,6 +38,14 @@ layout change goes through `shared/lifecycle/migrations/` — `init.sh`,
 - Tools then read only the new layout — no "also accept the old path" branches.
 - Test it in `tests/lifecycle/migrations.test.sh`.
 
+## New `.tlk/` folders reach the dashboard
+
+The dashboard sees only what two hand-kept lists name: the roots in
+`dashboard/tools/snapshot.sh` and the `KIND` table in `dashboard/viewer.html`.
+A tool that starts writing a new `.tlk/<dir>/` either gets added to both (and
+rendered somewhere), or goes on `NOT_SHOWN` in `tests/dashboard/coverage.test.sh`
+with a reason. That test fails until one of the two is done.
+
 ## Tests
 
 - `bash tests/run.sh` runs everything; `bash tests/run.sh <pattern>` filters.
