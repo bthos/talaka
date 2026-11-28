@@ -84,6 +84,10 @@ tags yet — entries are dated and grouped by submodule HEAD).
   harness exists. The skill is distilled from a real MV3 extension harness: a missing icon that
   looked like a headless limit, a 34k-line test bundle pulled in by default parameters, and
   fixture dates that aged out of a 30-day cache window.
+- Generic beyond its first project: the gate uses the project's own entry points (npm scripts, make
+  targets, tox envs), another runner keeps its tool and ports the template properties, extensions
+  are Chromium-only under Playwright (Firefox/Safari get a smoke check with their own tooling), and
+  a console error names the resource it came from, so a sealed request says which URL to mock.
 
 ### Added — `tlk`, and `.tlk/` synced between your own devices
 

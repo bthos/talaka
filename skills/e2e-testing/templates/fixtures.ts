@@ -29,7 +29,8 @@ export const test = base.extend<{ pageErrors: string[] }>({
       const errors: string[] = [];
       const watch = (page: Page) => {
         page.on('console', (msg) => {
-          if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+          // The location names the resource: a sealed request logs only "net::ERR_…", not its URL.
+          if (msg.type() === 'error') errors.push(`console.error: ${msg.text()} (${msg.location().url || page.url()})`);
         });
         page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
       };

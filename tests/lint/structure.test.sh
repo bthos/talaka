@@ -121,7 +121,7 @@ test_every_phase_worker_writes_a_start_entry() {
   # previous phase until the first checkpoint. Agents and the pipeline-phase
   # skills say so in their own prompt; the invocation template restates it.
   local f
-  for f in "$KIT_ROOT"/agents/*.md "$KIT_ROOT"/skills/{requirements-eliciting,ux-designing,mockups-creating,architecture-planning}/SKILL.md; do
+  for f in "$KIT_ROOT"/agents/*.md "$KIT_ROOT"/skills/{requirements-eliciting,ux-designing,mockups-creating,architecture-planning,e2e-testing}/SKILL.md; do
     grep -q 'start entry' "$f" || fail "$(basename "$(dirname "$f")")/$(basename "$f"): no start-entry instruction"
   done
   grep -q 'Append a start entry to `handoff-log.md` first' "$KIT_ROOT/templates/PIPELINE.md.template" \

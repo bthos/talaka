@@ -249,7 +249,7 @@ Why: [one line justifying the recommendation]
 Blockers: [None | list]
 ```
 
-- **context** — `spec | UX | mockups | test gate | build | code QA | docs | commit | investigation`
+- **context** — `spec | UX | mockups | test gate | build | code QA | docs | commit | investigation | e2e`
 - **status** — `done | pass | fail | blocked`
 - Bagnik writes `PASS` / `FAIL` in its `Result:` line; downstream tooling (`autoresearch/tools/build-eval-set.sh`) parses those.
 

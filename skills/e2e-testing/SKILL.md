@@ -19,6 +19,8 @@ A green E2E suite that could never have gone red is worse than none. It costs a 
 
 Not for: pixel baselines (`/screenshots-testing`), choosing a mock tool for an HTTP boundary (`/data-mocking`, whose fixtures you reuse), unit or integration tests (`/architecture-planning`), native mobile apps (recommend Detox or Maestro and stop), API-only services (integration tests, not a browser).
 
+The templates are Playwright Test in TypeScript. With another runner already in place (Cypress, WebdriverIO, Playwright for Python or .NET), keep it and port what the templates do rather than the files: a sealed network, console and page errors failing the test, pinned locale and time, no retries, and a harness spec that proves the first two.
+
 ## Approach
 
 On entry, note the start time and register yourself as the active agent (L1 hot state):
@@ -27,6 +29,8 @@ On entry, note the start time and register yourself as the active agent (L1 hot 
 bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent e2e-testing 2>/dev/null || true
 bash talaka/memory/tools/session.sh agent e2e-testing
 ```
+
+**Then append the start entry** to the feature's `handoff-log.md`, if one is active: the progress header at the end of this file with `Result: started — <mode, target>`.
 
 Make a todo list from the steps of your mode and work it. Scripts and templates live in `.claude/skills/e2e-testing/` (call it `$E` below).
 
@@ -62,10 +66,11 @@ Run [Verify](#verify) on the existing suite, plus a read of every spec for the r
 | Target | What the suite loads | Launch | Usual seam |
 |---|---|---|---|
 | Web app (SPA, SSR) | The production build, served by the project's own preview/start command | `page.goto(baseURL)` with `webServer` | HTTP: network interception (`/data-mocking`'s handlers, or `page.route`) |
-| Browser extension (MV3) | A test build of the unpacked extension; one smoke spec on the real release build | `chromium.launchPersistentContext` with `--load-extension`, `channel: 'chromium'` | Extension APIs, not HTTP: a test-only background entry with fixture providers |
+| Browser extension (Chromium MV3) | A test build of the unpacked extension; one smoke spec on the real release build | `chromium.launchPersistentContext` with `--load-extension`, `channel: 'chromium'` | Extension APIs, not HTTP: a test-only background entry with fixture providers |
 | Electron | The packaged main entry | `_electron.launch` | A test-only main entry, or IPC-level providers |
 
-**Extension rules, learned the hard way:**
+**Extension rules, learned the hard way.** Playwright loads extensions into Chromium only. A Firefox or Safari build gets a smoke check with that browser's own tooling (`web-ext run`, Xcode), named under Caveats; the suite itself runs on the Chromium build.
+
 
 - Branded Chrome and Edge refuse side-loaded extensions under automation. Use Playwright's bundled Chromium (`channel: 'chromium'`). Headless works with it.
 - Read the extension id from `context.serviceWorkers()` (or the `serviceworker` event); never hard-code it. A manifest without `key` gets a new id per load.
@@ -96,7 +101,7 @@ Fixtures replace what the product does not own: the mail server, the LLM, the pa
 - **Leak check, both ways.** List the strings that must never cross over, then run:
   ```bash
   bash $E/bundle-leaks.sh dist/ createFixtureMailProvider e2e-fixture-not-a-real-credential   # fixtures absent from production
-  bash $E/bundle-leaks.sh dist-e2e/ OutlookSessionProvider @anthropic-ai/sdk                 # real clients absent from the test build
+  bash $E/bundle-leaks.sh dist-e2e/ HttpMailProvider @acme/mail-sdk                          # real clients absent from the test build
   ```
   Pick strings only the code carries: a fixture or provider class name, an SDK's package name. A bare hostname also sits in the manifest's permissions and in settings copy, so it reports hits that are not leaks. `-f <file>` reads one pattern per line. Exit 1 means a leak: fix the import, not the pattern list.
 - Ignore the test build output (`dist-e2e/`, `*.tmp/`), `test-results/` and `playwright-report/`.
@@ -123,8 +128,8 @@ Fixtures replace what the product does not own: the mail server, the LLM, the pa
 
 ## Gate
 
-- Scripts: `test:e2e` runs the E2E suite alone; `test:all` runs the unit suite, then E2E. The unit runner excludes `tests/e2e/**`.
-- `.tlk/PROJECT.md`: **Test command** becomes `test:all` (Bagnik's full gate), but only **after** the suite has run green on this machine. Flipping it first makes the next gate fail on setup, not on quality. **Focused test command** stays unit-only. Cmok's inner loop never pays for a browser.
+- Two entry points in the project's own mechanism (npm scripts, make targets, a `justfile`, tox envs): one runs the E2E suite alone (`test:e2e`), one runs the unit suite and then E2E (`test:all`). The unit runner excludes `tests/e2e/**`.
+- `.tlk/PROJECT.md`: **Test command** becomes the unit-then-E2E entry (Bagnik's full gate), but only **after** the suite has run green on this machine. Flipping it first makes the next gate fail on setup, not on quality. **Focused test command** stays unit-only. Cmok's inner loop never pays for a browser.
 - Note the flip and its date in `PROJECT.md` under the commands, with one line of why.
 
 ## Return to Coordinator
