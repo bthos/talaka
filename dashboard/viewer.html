@@ -614,6 +614,7 @@ function build(){NOW=new Date();
   const addR=(t,acc)=>{if(!t)return;parseJsonl(t).forEach(r=>{const base=+r.baseline_composite,prop=+r.proposal_composite;
     rounds.push({target:tgt(r.file),round:r.round||"",ts:new Date(r.ts),base:isNaN(base)?null:base,prop:isNaN(prop)?null:prop,delta:r.delta!=null?+r.delta:(isNaN(base)||isNaN(prop)?null:prop-base),accepted:acc,accuracy:r.proposal_accuracy??r.accuracy??null,cost:r.proposal_cost_usd??null,reason:r.reason||r.rationale||(acc?"composite did not regress":"rejected")})})};
   addR(artText("autoresearch/runs/ratchet.jsonl"),true);addR(artText("autoresearch/runs/rejected.jsonl"),false);rounds.sort((a,b)=>a.ts-b.ts);
+  const runLogs=files.filter(f=>f.path.startsWith(META.art+"/autoresearch/runs/")&&/\.log$/.test(f.path)).sort((a,b)=>a.path.localeCompare(b.path));
   const prog=artText("autoresearch/program.md");const lm=prog&&prog.match(/λ\s*=\s*([0-9.]+)/);const lambda=lm?+lm[1]:0.3;
   const targets=[...new Set(rounds.map(r=>r.target))];
   let pricingAge=null;const pj=artText("autoresearch/tools/pricing.json");if(pj){try{const p=JSON.parse(pj);const d=D(p._fetched||p._verified);if(d)pricingAge=Math.floor((NOW-d)/DAY)}catch(e){}}
@@ -634,7 +635,7 @@ function build(){NOW=new Date();
   const conflicts=A.filter(([rel])=>rel.startsWith(".conflicts/")).map(([rel,f])=>({rel,f}));
 
   const all=[...items.values()].sort((a,b)=>(b.start||0)-(a.start||0)||a.slug.localeCompare(b.slug));
-  M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,targets,lambda,pricingAge,wiki,wby,wikiIndex,orphans,broken,issues,conflicts};
+  M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,runLogs,targets,lambda,pricingAge,wiki,wby,wikiIndex,orphans,broken,issues,conflicts};
   M.features=all.filter(i=>i.kind==="feature");M.archived=all.filter(i=>i.kind==="archived");M.goals=all.filter(i=>i.kind==="goal");M.other=all.filter(i=>["audit","map","debug"].includes(i.kind));M.sides=all.filter(i=>i.kind==="side");
   M.inbox=buildInbox();return M}
 
@@ -992,6 +993,8 @@ function memTimeline(st,facts){st.style.overflow="auto";st.style.backgroundImage
 
 /* ---------- AutoResearch */
 function vResearch(){const R=M.rounds;
+  if(!R.length&&M.runLogs.length){const L=M.runLogs[M.runLogs.length-1];
+    main.innerHTML=`<div class="wrap"><div class="head"><div><h1>AutoResearch</h1></div></div><section class="panel">${empty("No rounds recorded",`${M.runLogs.length} run log(s) in autoresearch/runs/, but no round reached a verdict: nothing in ratchet.jsonl or rejected.jsonl. Init-only runs record no rounds; a round that aborts (broken judge or generator, failed mutation) records none either. The log says why: <a href="#" ${oa("file",L.path)}>${esc(L.path.split("/").pop())}</a>.`,`bash ${META.kit}/autoresearch/tools/judge.sh --self-test`)}</section></div>`;return}
   if(!R.length){main.innerHTML=`<div class="wrap"><div class="head"><div><h1>AutoResearch</h1></div></div><section class="panel">${empty("No rounds yet","Veles mutates an agent prompt, re-runs the eval set and keeps the change only if the composite does not drop. Rounds appear here from autoresearch/runs/.",`bash ${META.kit}/autoresearch/run.sh --rounds=1`)}</section></div>`;return}
   const acc=R.filter(r=>r.accepted),rej=R.filter(r=>!r.accepted);const gains=M.targets.map(t=>{const rs=R.filter(r=>r.target===t&&r.base!=null);if(!rs.length)return 0;return Math.max(rs[0].base,...rs.filter(r=>r.accepted&&r.prop!=null).map(r=>r.prop))-rs[0].base});
   main.innerHTML=`<div class="wrap"><div class="head"><div><h1>AutoResearch</h1><p>Veles mutates an agent prompt, re-runs the eval set and keeps the change only if <span class="mono">composite = accuracy − ${M.lambda}·cost</span> does not drop.</p></div></div>
