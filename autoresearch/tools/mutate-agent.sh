@@ -130,7 +130,22 @@ Do NOT:
 CRITICAL: Your entire response must be the raw file content only — the complete text of the modified file, starting from line 1. No markdown fences, no explanation, no preamble, no diff. Just the file. If you add ANY commentary before or after the file content, the output will be unusable."
 
 mkdir -p "$prop_dir/$(dirname "$rel")"
-printf '%s\n' "$mutate_prompt" | claude -p --allowedTools 'none' > "$prop_dir/$rel" 2>/dev/null || true
+mut_err=$(mktemp "${TMPDIR:-/tmp}/tlk-mutate-err.XXXXXX")
+trap 'rm -f "$mut_err"' EXIT
+mut_rc=0
+printf '%s\n' "$mutate_prompt" | TALAKA_SYNC_HOOKS=off claude -p --allowedTools 'none' > "$prop_dir/$rel" 2>"$mut_err" || mut_rc=$?
+
+# A failed `claude -p` still prints something — "Not logged in · Please run
+# /login" — and that text must never become the proposed agent file.
+if [ "$mut_rc" -ne 0 ]; then
+  echo "Mutation command failed (claude -p exited $mut_rc) — aborting round." >&2
+  { head -c 300 "$prop_dir/$rel"; tail -c 300 "$mut_err"; } 2>/dev/null | sed 's/^/  /' >&2
+  if cat "$prop_dir/$rel" "$mut_err" 2>/dev/null | grep -qiE 'not logged in|/login|authentication|api key'; then
+    echo "  claude is not logged in for this shell: run \`claude\` and /login, or set ANTHROPIC_API_KEY." >&2
+  fi
+  rm -f "$prop_dir/$rel"
+  exit 3
+fi
 
 if [ ! -s "$prop_dir/$rel" ]; then
   echo "Mutation produced empty output — aborting round." >&2

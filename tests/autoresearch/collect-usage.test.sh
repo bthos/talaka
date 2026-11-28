@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# collect-usage.sh reads real token counts out of a Claude Code transcript.
+# collect-usage.sh reads real token counts out of a Claude Code or omp transcript.
 # The whole point is that it refuses to produce a number it did not measure, so
 # most of these tests are about the refusal paths.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
 TOOL="$KIT_ROOT/templates/autoresearch/tools/collect-usage.sh"
 PRICING="$KIT_ROOT/templates/autoresearch/tools/pricing.json"
+
+# A developer running the suite from inside omp has PI_SESSION_FILE set, which
+# would steer every Claude Code test below to that real transcript.
+unset PI_SESSION_FILE PI_CODING_AGENT_DIR PI_CONFIG_DIR OMP_PROFILE PI_PROFILE TLK_HARNESS CLAUDECODE
 
 # jq is a real dependency of the tool; the no-python CI image has none, so skip
 # there the way statusline.test.sh does rather than report a failure.
@@ -168,6 +172,170 @@ test_agent_counts_only_its_own_subagent_transcript() {
 
   out=$(CLAUDE_CONFIG_DIR="$tmp/fakehome" "$TOOL" --pricing "$PRICING" --agent yaga --tokens 2>/dev/null)
   assert_eq "127" "$out" "no subagent file for the agent: the whole session"
+}
+
+# ---------------------------------------------------------------------------
+# omp (issue #70)
+# ---------------------------------------------------------------------------
+
+# omp header line for a transcript recorded in $1.
+_omp_header() {
+  printf '{"type":"session","version":3,"id":"%s","timestamp":"%s","cwd":"%s"}\n' \
+    "${2:-s1}" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$1"
+}
+
+# One omp assistant entry: input $1, output $2, cacheRead $3, cacheWrite $4,
+# 1h share of the write $5, model $6, omp's own cost $7.
+_omp_row() {
+  local ttl=""
+  [ -n "${5:-}" ] && ttl=$(printf ',"cttl":{"ephemeral5m":%s,"ephemeral1h":%s}' "$(( $4 - $5 ))" "$5")
+  printf '{"type":"message","id":"m%s","parentId":null,"timestamp":"%s","message":{"role":"assistant","content":[],"api":"anthropic-messages","provider":"anthropic","model":"%s","usage":{"input":%s,"output":%s,"cacheRead":%s,"cacheWrite":%s,"totalTokens":0%s,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":%s}},"stopReason":"stop"}}\n' \
+    "$RANDOM" "$(date -u +%Y-%m-%dT%H:%M:%S.123Z)" "${6:-claude-opus-5}" "$1" "$2" "$3" "$4" "$ttl" "${7:-0}"
+}
+
+# Fake $HOME/.omp/agent/sessions/<dir>/; prints the sessions dir.
+_omp_sessions() {
+  local d="$1/.omp/agent/sessions/-proj"
+  mkdir -p "$d"
+  printf '%s' "$d"
+}
+
+test_omp_sums_assistant_usage_and_subagents() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  local s="$d/2026-11-28T10-00-00-000Z_s1.jsonl"
+  {
+    _omp_header "$(pwd)"
+    printf '{"type":"message","id":"u1","parentId":null,"timestamp":"%s","message":{"role":"user","content":"hi"}}\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+    _omp_row 100 200 1000 500
+    printf '{"type":"message","id":"t1","parentId":null,"timestamp":"%s","message":{"role":"toolResult","content":[]}}\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+  } > "$s"
+  mkdir -p "${s%.jsonl}/Helper"
+  { _omp_header "$(pwd)" Helper; _omp_row 10 20 30 0; } > "${s%.jsonl}/Helper.jsonl"
+  { _omp_header "$(pwd)" Nested; _omp_row 1 2 0 0; } > "${s%.jsonl}/Helper/Nested.jsonl"
+
+  local out
+  out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "0"    "$?" "exits 0 on an omp transcript"
+  assert_eq "omp"  "$(printf '%s' "$out" | jq -r '.harness')" "reports the harness"
+  # 100+200+1000+500 + 10+20+30 + 1+2 = 1863
+  assert_eq "1863" "$(printf '%s' "$out" | jq -r '.tokens_total')" "session plus nested subagents"
+  assert_eq "3"    "$(printf '%s' "$out" | jq -r '.messages')" "only assistant entries count"
+
+  out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --sidechain-only --tokens 2>/dev/null)
+  assert_eq "63" "$out" "--sidechain-only: the subagent files only"
+}
+
+test_omp_prices_cache_writes_by_ttl() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  { _omp_header "$(pwd)"; _omp_row 100 200 1000 500 500; } > "$d/a_s1.jsonl"
+
+  local cost
+  cost=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --cost 2>/dev/null)
+  # Opus 5: 100*5 + 200*25 + 500*10 (1h) + 1000*0.50 = 11000 / 1e6
+  local same; same=$(awk -v a="$cost" 'BEGIN{print (a-0.011 < 1e-9 && 0.011-a < 1e-9) ? "yes":"no"}')
+  assert_eq "yes" "$same" "1h writes from cttl priced at the 1h rate (got $cost)"
+}
+
+test_omp_unpriced_model_uses_the_transcripts_own_cost() {
+  # omp runs any provider; pricing a GPT turn at a Claude rate would be fiction.
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  { _omp_header "$(pwd)"; _omp_row 1000 1000 0 0 "" gpt-9 0.25; } > "$d/a_s1.jsonl"
+
+  local out err
+  err="$tmp/err"
+  out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --json 2>"$err")
+  assert_eq "0.25" "$(printf '%s' "$out" | jq -r '.cost_usd')" "cost is omp's figure"
+  assert_eq "gpt-9" "$(printf '%s' "$out" | jq -r '.harness_priced_models | join(",")')" "and the output says so"
+  assert_contains "$(cat "$err")" "priced from the omp transcript" "warned on stderr"
+}
+
+test_omp_prefers_pi_session_file() {
+  # omp hands every bash command its own transcript; a subagent gets its file.
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  { _omp_header "$(pwd)"; _omp_row 100 0 0 0; } > "$d/a_s1.jsonl"
+  mkdir -p "$d/a_s1"
+  { _omp_header "$(pwd)" Sub; _omp_row 7 3 0 0; } > "$d/a_s1/Sub.jsonl"
+
+  local out
+  out=$(HOME="$tmp/home" PI_SESSION_FILE="$d/a_s1/Sub.jsonl" "$TOOL" --pricing "$PRICING" --tokens 2>/dev/null)
+  assert_eq "10" "$out" "counts the file omp named, not the whole session"
+}
+
+test_omp_agent_counts_its_subagent_and_what_it_spawned() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  local mark='{"type":"message","id":"c","parentId":null,"timestamp":"2026-01-01T00:00:00.000Z","message":{"role":"assistant","content":[{"type":"toolCall","id":"t","name":"bash","arguments":{"command":".tlk/autoresearch/tools/record-metrics.sh --mark-start --agent %s 2>/dev/null || true"}}]}}\n'
+  { _omp_header "$(pwd)"; _omp_row 100 0 0 0; } > "$d/a_s1.jsonl"
+  mkdir -p "$d/a_s1/Cmok"
+  { _omp_header "$(pwd)" Cmok; printf "$mark" cmok; _omp_row 20 5 0 0; } > "$d/a_s1/Cmok.jsonl"
+  { _omp_header "$(pwd)" Kid; _omp_row 1 1 0 0; } > "$d/a_s1/Cmok/Kid.jsonl"
+  { _omp_header "$(pwd)" Other; printf "$mark" cmokash; _omp_row 4 4 0 0; } > "$d/a_s1/Other.jsonl"
+
+  local out
+  out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --agent cmok --tokens 2>/dev/null)
+  assert_eq "27" "$out" "cmok's file and its child (not cmokash's)"
+
+  out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --agent yaga --tokens 2>/dev/null)
+  assert_eq "135" "$out" "no subagent file for the agent: the whole session"
+}
+
+test_omp_skips_a_line_cut_off_mid_write() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  { _omp_header "$(pwd)"; _omp_row 5 5 0 0; printf '{"type":"message","message":{"role":"assist'; } > "$d/a_s1.jsonl"
+
+  local out
+  out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --tokens 2>/dev/null)
+  assert_eq "10" "$out" "the complete rows still count"
+}
+
+test_auto_picks_the_harness_written_last() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  { _omp_header "$(pwd)"; _omp_row 1 1 0 0; } > "$d/a_s1.jsonl"
+  mkdir -p "$tmp/claude/projects/p"
+  _usage_row "$(pwd)" 50 50 false > "$tmp/claude/projects/p/c1.jsonl"
+
+  touch -t 202001010000 "$d/a_s1.jsonl"
+  local out
+  out=$(HOME="$tmp/home" CLAUDE_CONFIG_DIR="$tmp/claude" "$TOOL" --pricing "$PRICING" --tokens 2>/dev/null)
+  assert_eq "100" "$out" "the Claude Code transcript is newer"
+
+  touch -t 202001010000 "$tmp/claude/projects/p/c1.jsonl"
+  touch "$d/a_s1.jsonl"
+  out=$(HOME="$tmp/home" CLAUDE_CONFIG_DIR="$tmp/claude" "$TOOL" --pricing "$PRICING" --tokens 2>/dev/null)
+  assert_eq "2" "$out" "the omp transcript is newer"
+
+  out=$(HOME="$tmp/home" CLAUDE_CONFIG_DIR="$tmp/claude" "$TOOL" --pricing "$PRICING" --harness claude --tokens 2>/dev/null)
+  assert_eq "100" "$out" "--harness claude overrides"
+}
+
+test_transcript_flag_reads_any_file_and_detects_its_harness() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  { _omp_header "/elsewhere"; _omp_row 3 4 0 0; } > "$tmp/o.jsonl"
+  _usage_row "/elsewhere" 8 1 false > "$tmp/c.jsonl"
+
+  local out
+  out=$(HOME="$tmp/nohome" "$TOOL" --pricing "$PRICING" --transcript "$tmp/o.jsonl" --json 2>/dev/null)
+  assert_eq "omp 7" "$(printf '%s' "$out" | jq -r '"\(.harness) \(.tokens_total)"')" "an omp file"
+  out=$(HOME="$tmp/nohome" "$TOOL" --pricing "$PRICING" --transcript "$tmp/c.jsonl" --json 2>/dev/null)
+  assert_eq "claude 9" "$(printf '%s' "$out" | jq -r '"\(.harness) \(.tokens_total)"')" "a Claude Code file"
+
+  local rc
+  "$TOOL" --harness codex --tokens >/dev/null 2>&1; rc=$?
+  assert_eq "2" "$rc" "an unknown harness is a bad argument"
 }
 
 run_tests "$@"

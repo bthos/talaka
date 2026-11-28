@@ -22,6 +22,7 @@ _setup() {
 #!/usr/bin/env bash
 cat >/dev/null
 if [ -n "${FAKE_OUT:-}" ] && [ -f "$FAKE_OUT" ]; then cat "$FAKE_OUT"; fi
+exit "${FAKE_RC:-0}"
 EOF
   chmod +x "$proj/bin/claude"
   printf '%s' "$proj"
@@ -39,6 +40,22 @@ test_empty_output_aborts() {
   : > "$proj/empty.txt"; export FAKE_OUT="$proj/empty.txt"
   _mutate "$proj" >/dev/null 2>&1 && fail "empty mutation should abort non-zero" || true
   unset FAKE_OUT
+}
+
+test_failing_claude_output_is_not_a_proposal() {
+  # Unauthenticated claude -p prints "Not logged in · Please run /login" and
+  # exits 1. That text passes the description guard, so the exit code must
+  # stop it from becoming the proposed agent file.
+  local proj; proj=$(_setup $'ORIGINAL CONTENT\n')
+  printf 'Not logged in · Please run /login\n' > "$proj/auth.txt"
+  export FAKE_OUT="$proj/auth.txt" FAKE_RC=1
+  local out rc=0
+  out=$(_mutate "$proj" 2>&1) || rc=$?
+  unset FAKE_OUT FAKE_RC
+  assert_eq "3" "$rc" "failed claude -p aborts the round"
+  assert_contains "$out" "not logged in for this shell" "login hint given"
+  [ -f "$proj/.tlk/autoresearch/variants/rt/proposal/.claude/agents/cmok.md" ] \
+    && fail "error text was saved as the proposal" || true
 }
 
 test_description_text_rejected() {

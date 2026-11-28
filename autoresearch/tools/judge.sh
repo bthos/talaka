@@ -206,10 +206,16 @@ judge_in=$(mktemp "${TMPDIR:-/tmp}/tlk-judge-in.XXXXXX")
 trap 'rm -f "$judge_err" "$judge_in"' EXIT
 printf '%s\n' "$prompt" > "$judge_in"
 
+_login_hint() {  # _login_hint <stdout> <stderr file>
+  case "$1$(cat "$2" 2>/dev/null)" in *"Not logged in"*|*"/login"*|*"authentication method"*|*"API key"*)
+    echo "  claude is not logged in for this shell: run \`claude\` and /login, or set ANTHROPIC_API_KEY." ;;
+  esac
+}
+
 judge_once() {
   local raw_verdict judge_rc err_tail
   set +e
-  raw_verdict=$(eval "$JUDGE_CMD" <"$judge_in" 2>"$judge_err")
+  raw_verdict=$(TALAKA_SYNC_HOOKS=off eval "$JUDGE_CMD" <"$judge_in" 2>"$judge_err")
   judge_rc=$?
   set -e
 
@@ -225,12 +231,14 @@ judge_once() {
       echo "  command: $JUDGE_CMD"
       echo "  This is a broken judge pipeline, not a failing score — do not record it as accuracy 0."
       echo "  --- last 200 chars of judge stdout ---"
-      echo "  ${raw_verdict: -200}"
+      # ${s: -200} is empty when s is shorter than 200 chars — tail instead.
+      echo "  $(printf '%s' "$raw_verdict" | tail -c 200)"
       if [ -s "$judge_err" ]; then
         echo "  --- last 200 chars of judge stderr ---"
         err_tail=$(tail -c 200 "$judge_err")
         echo "  $err_tail"
       fi
+      _login_hint "$raw_verdict" "$judge_err"
       echo "  Check the judge with: $0 --self-test"
     } >&2
     return 3

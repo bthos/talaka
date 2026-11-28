@@ -73,7 +73,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line-2);border
 .spacer{flex:1}
 
 .main{overflow:auto;min-width:0;min-height:0;position:relative}
-.wrap{padding:22px 24px 48px;max-width:1440px}
+.wrap{padding:22px 24px 48px}
 .main.full{overflow:hidden}
 h1{font-size:21px;font-weight:650;letter-spacing:-.01em;margin:0;text-wrap:balance}
 h2{font-size:13px;font-weight:650;margin:0;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
@@ -141,6 +141,9 @@ h3{font-size:15px;font-weight:650;margin:0}
 .col h4{margin:2px 4px 2px;font-size:12px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);display:flex;gap:6px;align-items:center}
 .col h4 .n{color:var(--muted);font-weight:500}
 .col.arch{opacity:.92}
+.archlist{display:flex;flex-direction:column;gap:8px}
+.archlist.all{max-height:520px;overflow-y:auto;padding-right:2px}
+.mini.more{text-align:center;color:var(--muted)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:7px;text-align:left;width:100%}
 .card:hover{border-color:var(--line-2);box-shadow:var(--shadow)}
 .card .tt{font-weight:600;line-height:1.3}
@@ -249,7 +252,7 @@ svg.hl .lk.on{stroke:var(--accent);stroke-width:2}
 .stats b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
 .stats span{font-size:11.5px;color:var(--muted)}
 
-.stepper{display:flex;align-items:flex-start;gap:0;overflow-x:auto;padding-bottom:4px}
+.stepper{display:flex;align-items:flex-start;gap:0;overflow-x:auto;padding:4px 0}
 .st{display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;min-width:58px;position:relative;font-size:10.5px;color:var(--muted);text-align:center}
 .st::before{content:"";position:absolute;top:7px;left:-50%;right:50%;height:2px;background:var(--line-2)}
 .st:first-child::before{display:none}
@@ -465,7 +468,7 @@ const cacheKey=f=>(META.root||META.project||META.art)+"|"+f.path;
 const txt=p=>{const t=TEXT.get(p);return t&&t.sig===sig(FILES.get(p)||{})?t.text:null};
 function areaOf(path){const a=META.art+"/",w=META.wiki+"/";if(path.startsWith(a))return["A",path.slice(a.length)];if(path.startsWith(w))return["W",path.slice(w.length)];return["?",path]}
 function isHot(f){if(!f.text)return false;const [ar,rel]=areaOf(f.path);if(ar==="W")return rel.endsWith(".md");if(ar!=="A")return false;
-  if(/^(features|archive|goals|audits|maps|debug)\/.+\/(handoff-log\.md|deferred\.md|summary\.md|goal\.md|metrics\.jsonl|LESSONS\.md)$/.test(rel))return true;
+  if(/^(features|archive|goals|audits|maps|debug|side-tasks)\/.+\/(handoff-log\.md|deferred\.md|summary\.md|goal\.md|metrics\.jsonl|LESSONS\.md|brief\.md|outcome\.md)$/.test(rel))return true;
   if(rel.startsWith("memory/"))return rel!=="memory/index.jsonl";
   return rel.startsWith("autoresearch/runs/")||rel.startsWith("proposed-patches/")||ART_TOPS.includes(rel)}
 async function ensure(list,onProgress){
@@ -533,12 +536,13 @@ function build(){NOW=new Date();
   const items=new Map();
   // Live work: <kind>/<slug>/. The archive keeps one folder per kind: archive/features/<slug>,
   // archive/debug/<slug>, … (init.sh moves the older flat layout into archive/features/).
-  const KIND={features:"feature",goals:"goal",audits:"audit",maps:"map",debug:"debug"};
+  // A kind not listed here is not shown (tests/dashboard/coverage.test.sh keeps the list honest).
+  const KIND={features:"feature",goals:"goal",audits:"audit",maps:"map",debug:"debug","side-tasks":"side"};
   for(const [rel,f] of A){let dir,slug,name,kind,inArchive=false;
     const a=rel.match(/^archive\/([^/]+)\/([^/]+)\/(.+)$/);
     if(a&&/^\d{4}-\d{2}-\d{2}-/.test(a[1]))continue;   // flat layout, not migrated yet: Files view only
-    if(a){inArchive=true;slug=a[2];name=a[3];dir=`archive/${a[1]}/${slug}`;kind=a[1]==="features"?"archived":KIND[a[1]]||"archived"}
-    else{const m=rel.match(/^(features|goals|audits|maps|debug)\/([^/]+)\/(.+)$/);if(!m)continue;
+    if(a){inArchive=true;slug=a[2];name=a[3];dir=`archive/${a[1]}/${slug}`;kind=a[1]==="features"?"archived":KIND[a[1]];if(!kind)continue}
+    else{const m=rel.match(/^(features|goals|audits|maps|debug|side-tasks)\/([^/]+)\/(.+)$/);if(!m)continue;
       slug=m[2];name=m[3];dir=`${m[1]}/${slug}`;kind=KIND[m[1]]}
     if(!items.has(dir))items.set(dir,{dir,slug,kind,inArchive,files:new Map(),mtime:0});
     const it=items.get(dir);it.files.set(name,f);it.mtime=Math.max(it.mtime,f.mtime)}
@@ -551,6 +555,10 @@ function build(){NOW=new Date();
     if(it.goal){const g=it.files.get("goal.md");const gt=g?txt(g.path):null;if(gt){const h=gt.match(/^#\s+(.+)$/m);const o=gt.match(/^\**(?:Objective|Goal)\**\s*:\s*\**\s*(.+)$/mi);if(o)it.title=o[1].trim();else if(h)it.title=h[1].replace(/^Goal\s*[:—-]\s*/i,"").trim()}
       const s=it.files.get("summary.md");const st=s?txt(s.path):null;
       if(!s)it.status="open";else if(st!=null){const m=st.match(/^Status:\s*(\w+)/m);it.status=m?m[1].toLowerCase():"done";const r=st.match(/^Reason:\s*(.+)$/m);const rp=st.match(/^Resume point:\s*(.+)$/m);it.reason=r?r[1].trim():"";it.resume=rp?rp[1].trim():""}else it.status="open";if(it.inArchive&&it.status==="open")it.status="done"}
+    if(it.kind==="side"){const b=it.files.get("brief.md");const bt=b?txt(b.path):null;const fld=k=>{const m=bt&&bt.match(new RegExp("^- \\*\\*"+k+":\\*\\*\\s*(.*)$","m"));const v=m?m[1].trim():"";return v==="—"?"":v};
+      it.stId=fld("Id");it.stKind=fld("Kind");it.related=fld("Related feature");it.promoted=fld("Promoted to");if(fld("Title"))it.title=fld("Title");
+      it.status=(fld("Status")||(it.inArchive?"closed":"open")).toLowerCase();
+      const o=it.files.get("outcome.md");const ot=o?txt(o.path):null;it.gaps=ot?(ot.match(/^- \[ \] .+$/gm)||[]).filter(g=>!/_TODO_/.test(g)).length:0}
     // stage
     let stage=null;for(const e of it.entries){let s=CTX_STAGE[(e.ctx||"").toLowerCase()];if(!s&&e.who.startsWith("skill:"))s=SKILL_STAGE[e.who.slice(6)];if(s)stage=s}
     if(!stage){const has=n=>it.files.has(n)||[...it.files.keys()].some(k=>k.startsWith(n+"/"));stage=has("tech-plan.md")?"arch":has("mockups")?"mockups":has("ux-design.md")?"ux":"spec"}
@@ -563,7 +571,7 @@ function build(){NOW=new Date();
     it.lastT=it.last?it.last.t:new Date(it.mtime*1000)}
   // runs that only reached the fleet log (eval variants, rows whose folder is gone)
   const cj=artText("autoresearch/runs/cost.jsonl");if(cj)parseJsonl(cj).forEach(r=>{const k=(r.run_id||"")+"|"+r.ts+"|"+r.agent;if(seenRun.has(k))return;seenRun.add(k);rows.push(rowOf(r,null))});
-  function rowOf(r,dir){let d=dir;if(!d&&r.feature){const m=String(r.feature).match(/(features|archive|goals|audits|maps|debug)\/([^/]+)\/?$/);
+  function rowOf(r,dir){let d=dir;if(!d&&r.feature){const m=String(r.feature).match(/(features|archive|goals|audits|maps|debug|side-tasks)\/([^/]+)\/?$/);
     if(m)d=[`${m[1]}/${m[2]}`,`archive/features/${m[2]}`,`archive/${m[1]}/${m[2]}`].find(k=>items.has(k))||`${m[1]}/${m[2]}`}
     const src=r.source||(r.cost_usd!=null?"estimated":"none");
     return{ts:new Date(r.ts),dir:d,agent:rowWho(r.agent),cost:typeof r.cost_usd==="number"?r.cost_usd:null,tokens:typeof r.tokens==="number"?r.tokens:null,wall:typeof r.wall_ms==="number"?r.wall_ms:null,acc:typeof r.accuracy==="number"?r.accuracy:null,source:src,variant:r.variant||null}}
@@ -606,6 +614,7 @@ function build(){NOW=new Date();
   const addR=(t,acc)=>{if(!t)return;parseJsonl(t).forEach(r=>{const base=+r.baseline_composite,prop=+r.proposal_composite;
     rounds.push({target:tgt(r.file),round:r.round||"",ts:new Date(r.ts),base:isNaN(base)?null:base,prop:isNaN(prop)?null:prop,delta:r.delta!=null?+r.delta:(isNaN(base)||isNaN(prop)?null:prop-base),accepted:acc,accuracy:r.proposal_accuracy??r.accuracy??null,cost:r.proposal_cost_usd??null,reason:r.reason||r.rationale||(acc?"composite did not regress":"rejected")})})};
   addR(artText("autoresearch/runs/ratchet.jsonl"),true);addR(artText("autoresearch/runs/rejected.jsonl"),false);rounds.sort((a,b)=>a.ts-b.ts);
+  const runLogs=files.filter(f=>f.path.startsWith(META.art+"/autoresearch/runs/")&&/\.log$/.test(f.path)).sort((a,b)=>a.path.localeCompare(b.path));
   const prog=artText("autoresearch/program.md");const lm=prog&&prog.match(/λ\s*=\s*([0-9.]+)/);const lambda=lm?+lm[1]:0.3;
   const targets=[...new Set(rounds.map(r=>r.target))];
   let pricingAge=null;const pj=artText("autoresearch/tools/pricing.json");if(pj){try{const p=JSON.parse(pj);const d=D(p._fetched||p._verified);if(d)pricingAge=Math.floor((NOW-d)/DAY)}catch(e){}}
@@ -626,13 +635,13 @@ function build(){NOW=new Date();
   const conflicts=A.filter(([rel])=>rel.startsWith(".conflicts/")).map(([rel,f])=>({rel,f}));
 
   const all=[...items.values()].sort((a,b)=>(b.start||0)-(a.start||0)||a.slug.localeCompare(b.slug));
-  M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,targets,lambda,pricingAge,wiki,wby,wikiIndex,orphans,broken,issues,conflicts};
-  M.features=all.filter(i=>i.kind==="feature");M.archived=all.filter(i=>i.kind==="archived");M.goals=all.filter(i=>i.kind==="goal");M.other=all.filter(i=>["audit","map","debug"].includes(i.kind));
+  M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,runLogs,targets,lambda,pricingAge,wiki,wby,wikiIndex,orphans,broken,issues,conflicts};
+  M.features=all.filter(i=>i.kind==="feature");M.archived=all.filter(i=>i.kind==="archived");M.goals=all.filter(i=>i.kind==="goal");M.other=all.filter(i=>["audit","map","debug"].includes(i.kind));M.sides=all.filter(i=>i.kind==="side");
   M.inbox=buildInbox();return M}
 
 function buildInbox(){const K=META.kit||"talaka",out=[];const art=META.art;
-  for(const it of [...M.features,...M.goals,...M.other]){
-    if(it.inArchive||(it.goal&&it.status==="done"))continue;const l=it.entries.filter(e=>e.kind==="return").pop();
+  for(const it of [...M.features,...M.goals,...M.other,...M.sides]){
+    if(it.inArchive||(it.goal&&it.status==="done")||(it.kind==="side"&&["closed","promoted"].includes(it.status)))continue;const l=it.entries.filter(e=>e.kind==="return").pop();
     if(it.stop)out.push({sev:"stop",title:`${it.title} is waiting for you`,why:`${aname(l.who)} returned with “${l.rec}”.${l.f.why?" "+l.f.why:""}`,cmd:`cat ${art}/${it.dir}/handoff-log.md`,open:["item",it.dir],t:l.t});
     if(it.kind==="feature"&&it.loops>=2)out.push({sev:"loop",title:`Fix loop is not converging: ${it.title}`,why:`Bagnik has failed code QA ${it.loops} times. The protocol suggests a Yaga side loop instead of another build.`,cmd:`@yaga investigate ${art}/${it.dir}`,open:["item",it.dir],t:it.lastT});
     if(it.blocked&&!it.stop)out.push({sev:"warn",title:`${it.title} is blocked`,why:`${aname(l.who)}: ${l.blk&&!/^none/i.test(l.blk)?l.blk:l.result}`,cmd:`cat ${art}/${it.dir}/handoff-log.md`,open:["item",it.dir],t:l.t});
@@ -687,7 +696,12 @@ function renderTop(){const sb=$("#srcBtn");const live=SRC&&SRC.kind==="live";sb.
   $("#newData").hidden=!pendingData;
   $("#namesBtn").innerHTML=`<span style="font-weight:700">${S.names==="bel"?"Бел":"Lat"}</span><span class="lb">${S.names==="bel"?"Багнік, Цмок…":"Bagnik, Cmok…"}</span>`;
   const th={auto:"Auto",light:"Light",dark:"Dark"}[S.theme];
-  $("#themeBtn").innerHTML=`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3"/></svg><span class="lb">${th}</span>`;
+  // One glyph per mode, kept inside the 24-unit box so no stroke is clipped.
+  const thIcon={
+    auto:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none"/>',
+    light:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    dark:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.3 6.3 0 0 0 10.5 10.5z"/>'}[S.theme];
+  $("#themeBtn").innerHTML=`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${thIcon}</svg><span class="lb">${th}</span>`;
   if(S.theme==="auto")document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",S.theme)}
 $("#srcBtn").onclick=()=>{if(SRC&&SRC.kind==="live"){stopLive();return}startLive()};
 $("#newData").onclick=()=>{pendingData=false;renderTop();route()};
@@ -836,12 +850,25 @@ function vWork(){
     <div id="wbody"></div>
     <div class="head" style="margin-top:26px"><h2>Goals</h2></div>
     ${M.goals.length?`<div class="goals">${M.goals.map(goalCard).join("")}</div>`:`<section class="panel">${empty("No goals yet","A bare /loop asks for an objective and works it in iterations under "+esc(META.art)+"/goals/.","/loop")}</section>`}
+    ${sideTasks()}
     ${M.other.length?`<div class="head" style="margin-top:26px"><h2>Audits, maps and investigations</h2></div><section class="panel tw"><table class="tbl"><thead><tr><th>Name</th><th>Kind</th><th>Last entry</th><th class="r">Spend</th></tr></thead><tbody>${M.other.map(o=>`<tr class="c" ${oa("item",o.dir)}><td>${esc(o.title)}${o.inArchive?' <span class="chip">archived</span>':""}</td><td>${o.kind}</td><td>${o.last?esc(o.last.result):"—"}</td><td class="r num">${usd(o.cost)}</td></tr>`).join("")}</tbody></table></section>`:""}</div>`;
   $$("[data-m]",main).forEach(b=>b.onclick=()=>{workMode=b.dataset.m;store.set("work",workMode);vWork()});
-  workMode==="board"?board():gantt()}
-function board(){const arch=M.archived;
+  workMode==="board"?board():gantt();
+  $$("[data-more]",main).forEach(b=>b.onclick=()=>{const k=b.dataset.more;store.set(k,store.get(k,"0")==="1"?"0":"1");vWork()});}
+// Side-tasks: small work outside any feature (shared/side-tasks/tools/side-task.sh).
+// Live ones always show; closed and promoted ones sit behind a toggle.
+const ST_BADGE={open:"b-info","in-progress":"b-good",verified:"b-good",committed:"b-good",blocked:"b-warn",closed:"b-info",promoted:"b-info"};
+function sideTasks(){const all=M.sides;if(!all.length)return "";
+  const done=s=>s.inArchive||["closed","promoted"].includes(s.status);const live=all.filter(s=>!done(s)),old=all.filter(done);
+  const showOld=store.get("st-closed","0")==="1";const rows=live.concat(showOld?old:[]);
+  return `<div class="head" style="margin-top:26px"><h2>Side-tasks</h2><span class="muted" style="font-size:12.5px">${live.length} open · ${old.length} closed</span><span class="spacer"></span>${old.length?`<button class="chip link" data-more="st-closed">${showOld?"Hide closed":"Show "+old.length+" closed"}</button>`:""}</div>
+    <section class="panel tw">${rows.length?`<table class="tbl"><thead><tr><th>Id</th><th>Title</th><th>Kind</th><th>Status</th><th>Last entry</th><th class="r">Spend</th></tr></thead><tbody>${rows.map(s=>`<tr class="c" ${oa("item",s.dir)}><td class="mono">${esc(s.stId||"—")}</td><td>${esc(s.title)}${s.gaps?` <span class="chip" title="Open known gaps in outcome.md">${s.gaps} gap${s.gaps>1?"s":""}</span>`:""}</td><td>${esc(s.stKind||"—")}</td><td><span class="badge ${ST_BADGE[s.status]||"b-info"}">${esc(s.status)}</span></td><td>${s.last?esc(s.last.result||""):"—"}</td><td class="r num">${usd(s.cost)}</td></tr>`).join("")}</tbody></table>`:`<p class="muted" style="margin:0;font-size:12.5px">No open side-tasks.</p>`}</section>`}
+// The Archived column shows the latest few; the rest stay one click away so a
+// long history does not stretch the board.
+const ARCH_SHOWN=6;
+function board(){const arch=M.archived;const archAll=store.get("arch-all","0")==="1";
   $("#wbody").innerHTML=M.features.length||arch.length?`<div class="board">${STAGES.map(s=>{const fs=M.features.filter(f=>f.stage===s.id);return `<div class="col"><h4>${s.label}<span class="n">${fs.length}</span></h4>${fs.map(fcard).join("")||`<span class="muted" style="font-size:12px;padding:4px">Nothing here</span>`}</div>`}).join("")}
-  <div class="col arch"><h4>Archived<span class="n">${arch.length}</span></h4>${arch.slice(0,40).map(a=>`<button class="mini" ${oa("item",a.dir)}><b style="font-weight:600;color:var(--ink)">${esc(a.title)}</b><br><span class="num">${a.last?dsh(a.lastT):dsh(a.start)} · ${usd(a.cost)}</span></button>`).join("")}${arch.length>40?`<a class="mini" href="#files">${arch.length-40} more in Files</a>`:""}</div></div>`
+  <div class="col arch"><h4>Archived<span class="n">${arch.length}</span></h4><div class="archlist${archAll?" all":""}">${(archAll?arch:arch.slice(0,ARCH_SHOWN)).map(a=>`<button class="mini" ${oa("item",a.dir)}><b style="font-weight:600;color:var(--ink)">${esc(a.title)}</b><br><span class="num">${a.last?dsh(a.lastT):dsh(a.start)} · ${usd(a.cost)}</span></button>`).join("")}</div>${arch.length>ARCH_SHOWN?`<button class="mini more" data-more="arch-all">${archAll?"Show latest "+ARCH_SHOWN:"Show all "+arch.length}</button>`:""}</div></div>`
   :`<section class="panel">${empty("No features yet","Start one with /requirements-eliciting. It appears here as soon as its folder exists.","/requirements-eliciting")}</section>`}
 function fcard(f){const l=f.last;const age=f.start?Math.max(0,Math.round((NOW-f.start)/DAY)):null;
   return `<button class="card${f.stop?" stop":""}" ${oa("item",f.dir)}><span class="tt">${esc(f.title)}</span><span class="sl">${esc(f.slug.slice(0,10))}</span>
@@ -966,6 +993,8 @@ function memTimeline(st,facts){st.style.overflow="auto";st.style.backgroundImage
 
 /* ---------- AutoResearch */
 function vResearch(){const R=M.rounds;
+  if(!R.length&&M.runLogs.length){const L=M.runLogs[M.runLogs.length-1];
+    main.innerHTML=`<div class="wrap"><div class="head"><div><h1>AutoResearch</h1></div></div><section class="panel">${empty("No rounds recorded",`${M.runLogs.length} run log(s) in autoresearch/runs/, but no round reached a verdict: nothing in ratchet.jsonl or rejected.jsonl. Init-only runs record no rounds; a round that aborts (broken judge or generator, failed mutation) records none either. The log says why: <a href="#" ${oa("file",L.path)}>${esc(L.path.split("/").pop())}</a>.`,`bash ${META.kit}/autoresearch/tools/judge.sh --self-test`)}</section></div>`;return}
   if(!R.length){main.innerHTML=`<div class="wrap"><div class="head"><div><h1>AutoResearch</h1></div></div><section class="panel">${empty("No rounds yet","Veles mutates an agent prompt, re-runs the eval set and keeps the change only if the composite does not drop. Rounds appear here from autoresearch/runs/.",`bash ${META.kit}/autoresearch/run.sh --rounds=1`)}</section></div>`;return}
   const acc=R.filter(r=>r.accepted),rej=R.filter(r=>!r.accepted);const gains=M.targets.map(t=>{const rs=R.filter(r=>r.target===t&&r.base!=null);if(!rs.length)return 0;return Math.max(rs[0].base,...rs.filter(r=>r.accepted&&r.prop!=null).map(r=>r.prop))-rs[0].base});
   main.innerHTML=`<div class="wrap"><div class="head"><div><h1>AutoResearch</h1><p>Veles mutates an agent prompt, re-runs the eval set and keeps the change only if <span class="mono">composite = accuracy − ${M.lambda}·cost</span> does not drop.</p></div></div>
@@ -1156,7 +1185,7 @@ function open(kind,id,tab){if(!M)return;
   if(kind==="target"){const rs=M.rounds.filter(r=>r.target===id);head("AutoResearch target",`<span class="mono" style="font-size:15px">${esc(id)}</span>`);
     B.innerHTML=smallMult(id)+`<div class="tw"><table class="tbl"><thead><tr><th>Round</th><th>When</th><th class="r">Base</th><th class="r">Prop.</th><th class="r">Δ</th><th>Verdict</th></tr></thead><tbody>${rs.slice().reverse().map(r=>`<tr><td class="mono">${esc(r.round)}</td><td class="num">${dsh(r.ts)}</td><td class="r num">${r.base!=null?r.base.toFixed(3):"—"}</td><td class="r num">${r.prop!=null?r.prop.toFixed(3):"—"}</td><td class="r num">${r.delta!=null?r.delta.toFixed(3):"—"}</td><td>${r.accepted?'<span class="badge b-good">✓</span>':`<span class="badge b-crit" data-tip="${esc(r.reason)}">✗</span>`} <span class="note">${esc(r.reason)}</span></td></tr>`).join("")}</tbody></table></div>`;return}}
 function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.length:STAGES.findIndex(s=>s.id===it.stage);
-  const kindLabel={feature:"Feature",archived:"Archived feature",goal:"Goal · "+(it.status||""),audit:"Audit",map:"Codebase map",debug:"Investigation"}[it.kind];
+  const kindLabel={feature:"Feature",archived:"Archived feature",goal:"Goal · "+(it.status||""),audit:"Audit",map:"Codebase map",debug:"Investigation",side:"Side-task"+(it.stId?" "+it.stId:"")+" · "+(it.status||"")}[it.kind];
   head(kindLabel,esc(it.title),`<span class="mono muted">${esc(META.art)}/${esc(it.dir)}/ ${editorLink(META.art+"/"+it.dir)}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${flagBadges(it)}</div>`+
     (it.kind==="feature"||it.kind==="archived"?`<div class="stepper">${STAGES.map((s,i)=>`<div class="st ${i<idx?"done":i===idx?"cur":""}"><i></i>${s.label}</div>`).join("")}</div>`:""));
   const by={};it.rows.filter(r=>r.source==="measured"&&r.cost!=null).forEach(r=>by[r.agent]=(by[r.agent]||0)+r.cost);const bmax=Math.max(...Object.values(by),0.01);
@@ -1184,7 +1213,7 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
 
 /* ============================================================ command palette */
 let pal=null;
-function palIndex(){return[...M.features.map(f=>({k:"Feature",t:f.title,s:f.dir,go:["item",f.dir]})),...M.goals.map(g=>({k:"Goal",t:g.title,s:g.dir,go:["item",g.dir]})),...M.other.map(o=>({k:"Other work",t:o.title,s:o.dir,go:["item",o.dir]})),...M.archived.map(f=>({k:"Archived",t:f.title,s:f.dir,go:["item",f.dir]})),
+function palIndex(){return[...M.features.map(f=>({k:"Feature",t:f.title,s:f.dir,go:["item",f.dir]})),...M.goals.map(g=>({k:"Goal",t:g.title,s:g.dir,go:["item",g.dir]})),...M.other.map(o=>({k:"Other work",t:o.title,s:o.dir,go:["item",o.dir]})),...M.sides.map(o=>({k:"Side-task",t:(o.stId?o.stId+" ":"")+o.title,s:o.dir,go:["item",o.dir]})),...M.archived.map(f=>({k:"Archived",t:f.title,s:f.dir,go:["item",f.dir]})),
   ...M.facts.map(f=>({k:"Memory",t:f.text,s:f.id+" "+f.entities.join(" "),go:["fact",f.id]})),...M.wiki.map(w=>({k:"Wiki",t:w.title,s:w.id,go:["wiki",w.id]})),
   ...AGENT_NAMES.map(a=>({k:"Agent",t:AG[a].lat+" · "+AG[a].bel,s:AG[a].role,go:["agent",a]})),...[...FILES.values()].map(f=>({k:"File",t:f.path,s:"",go:["file",f.path]}))]}
 function openPal(){if(pal)return;pal=document.createElement("div");pal.innerHTML=`<div class="scrim" style="z-index:59"></div><div class="pal" role="dialog" aria-label="Search"><input id="palq" placeholder="Search features, goals, memory, wiki, agents, files" autocomplete="off"><div class="res"></div></div>`;

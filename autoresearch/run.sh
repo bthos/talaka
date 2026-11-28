@@ -189,6 +189,7 @@ fi
 consecutive_rejects=0
 accepted=0
 rejected=0
+aborted=0
 
 for ((round=1; round <= ROUNDS; round++)); do
   idx=$(( RANDOM % ${#candidates[@]} ))
@@ -202,6 +203,8 @@ for ((round=1; round <= ROUNDS; round++)); do
   set -e
   if [ $rc -ne 0 ] || [ -z "$round_id" ]; then
     echo "  mutate failed (rc=$rc) — skipping"
+    # round_id holds mutate-agent.sh's stderr here: keep the reason in the log.
+    [ -n "$round_id" ] && printf '%s\n' "$round_id" | sed 's/^/    /'
     consecutive_rejects=$((consecutive_rejects+1))
     [ "$consecutive_rejects" -ge 3 ] && { echo "Three consecutive failures — stopping."; break; }
     continue
@@ -219,21 +222,32 @@ for ((round=1; round <= ROUNDS; round++)); do
   out=$(ARTEFACTS_DIR="$ARTEFACTS" "$PKG_DIR/tools/ratchet.sh" --round-id "$round_id" --target "$target" 2>&1)
   rc=$?
   set -e
-  # per-entry [0]/[1] lines go to log; print only the verdict line to console
+  # Verdict line first, then the per-entry [0]/[1] lines.
   echo "$out" | grep -v '^\s*\[' | grep -E '^\s*(ACCEPT|REJECT)' | sed 's/^/  /' || true
   echo "$out" | grep '^\s*\[' | sed 's/^/  /' || true
 
-  if [[ "$out" =~ ^ACCEPT ]]; then
+  if [[ "$out" =~ (^|$'\n')ACCEPT ]]; then
     accepted=$((accepted+1)); consecutive_rejects=0
-  else
+  elif [[ "$out" =~ (^|$'\n')REJECT ]]; then
     rejected=$((rejected+1)); consecutive_rejects=$((consecutive_rejects+1))
+  else
+    # No verdict: ratchet.sh aborted (broken judge/generator, missing variant…)
+    # and wrote no row to ratchet.jsonl or rejected.jsonl. Its reason is in the
+    # non-[ lines — print them, or the log shows a round that silently vanished.
+    aborted=$((aborted+1)); consecutive_rejects=$((consecutive_rejects+1))
+    echo "  ABORTED (ratchet.sh rc=$rc) — no verdict recorded:"
+    echo "$out" | grep -v '^\s*\[' | sed 's/^/    /' || true
   fi
 
   if [ "$consecutive_rejects" -ge 3 ]; then
-    echo "Three consecutive rejections — stopping (signals diminishing returns)."
+    if [ "$aborted" -ge 3 ] && [ "$accepted" -eq 0 ] && [ "$rejected" -eq 0 ]; then
+      echo "Three consecutive aborts — stopping. The pipeline is broken, not the prompts; see the reasons above."
+    else
+      echo "Three consecutive rejections — stopping (signals diminishing returns)."
+    fi
     break
   fi
 done
 
 echo
-echo "Done. Accepted: $accepted. Rejected: $rejected. Logs: $RUNS_DIR/"
+echo "Done. Accepted: $accepted. Rejected: $rejected. Aborted: $aborted. Logs: $RUNS_DIR/"

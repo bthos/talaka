@@ -10,6 +10,40 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — side-tasks on the dashboard; a shorter Archived column
+
+- **Side-tasks show on the Work view.** The snapshot never collected `.tlk/side-tasks/`, so live
+  side-tasks never reached the page, and archived ones (`archive/side-tasks/`) fell through to
+  "archived feature" and padded the board's Archived column. They are now their own kind: a
+  Side-tasks table (id, title, kind, status, open known gaps, last entry, spend) with closed and
+  promoted ones behind a toggle, a detail page, command-palette entries, and blocked or STOP
+  side-tasks in the inbox. An archive folder of an unknown kind is skipped rather than
+  shown as a feature.
+- **The Archived column shows the latest 6**, with "Show all N" (remembered per browser) expanding
+  it into a scrolling list, so a long history no longer stretches every column of the board.
+- **The current step's ring is no longer clipped** at the top of a feature's stepper.
+- **The page uses the full window width** (it stopped at 1440px), and **the theme button shows the
+  mode it is in**: a half-filled circle for Auto, a sun for Light, a moon for Dark. The old sun was
+  missing two rays and its others were clipped at the icon's edge.
+- **`tests/dashboard/coverage.test.sh`** fails when the kit writes a `.tlk/<dir>/` the snapshot does
+  not collect, when the viewer parses a kind the snapshot does not collect (or the reverse), or when
+  the kit archives a kind the viewer does not know, unless the folder is listed as deliberately
+  not shown, with a reason.
+
+### Added — measured tokens and cost under omp (#70)
+
+- **`collect-usage.sh` reads omp transcripts.** Under omp it reads the transcript omp names in
+  `PI_SESSION_FILE`; otherwise it searches omp's sessions dir (`~/.omp/agent/sessions/`, honouring
+  `PI_CODING_AGENT_DIR`, `$XDG_DATA_HOME/omp`, `OMP_PROFILE`) by the `cwd` in each file's header.
+  It sums assistant `usage` (input, output, cacheRead, cacheWrite with its 5m/1h split) across the
+  session and its nested subagent files, and `--agent` narrows to one subagent and what it spawned.
+  When both harnesses have transcripts for the project it takes the one this command runs under,
+  else the one written last. `--harness claude|omp` (or `TLK_HARNESS`) forces one; `--transcript
+  <file>` reads any file. A model `pricing.json` does not list (omp runs any provider's models) is
+  priced from omp's own per-turn cost rather than the default Claude rate, and stderr says so. The
+  JSON output gains `harness`, `harness_cost_usd` and `harness_priced_models`. `record-metrics.sh`
+  needs no change: rows recorded under omp come out `"source":"measured"` instead of `none`.
+
 ### Changed — a short README; the details moved to `docs/`
 
 - **README.md** went from about 1,060 lines to about 110: what the kit is, how the pipeline works,

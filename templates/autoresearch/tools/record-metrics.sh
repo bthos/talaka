@@ -38,10 +38,11 @@
 #
 # With a start mark (or an explicit --since <epoch>) this
 # script calls collect-usage.sh, which reads the real per-message `usage` blocks
-# out of the Claude Code session transcript and prices them from pricing.json.
+# out of the session transcript (Claude Code or omp) and prices them from
+# pricing.json.
 # The row is then tagged "source":"measured".
 #
-# --tokens N still exists for callers outside a Claude Code session, and tags
+# --tokens N still exists for callers outside a harness it can read, and tags
 # the row "source":"estimated". A model's own guess about its own token use is
 # not evidence: Veles ratchets on composite = accuracy − λ·cost, so an invented
 # cost term produces invented decisions. When nothing can be measured, tokens

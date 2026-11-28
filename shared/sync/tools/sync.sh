@@ -587,6 +587,10 @@ hooks_remove() {
 
 hook() {
   QUIET=true
+  # Set by the autoresearch tools around their nested `claude -p` calls: a
+  # judge or generator session is not a work session, and pulling/pushing on
+  # each of the dozens per round only adds git traffic and stderr noise.
+  [ "${TALAKA_SYNC_HOOKS:-}" = off ] && return 0
   is_on || return 0
   lock || return 0
   local rc=0 last now
