@@ -73,7 +73,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line-2);border
 .spacer{flex:1}
 
 .main{overflow:auto;min-width:0;min-height:0;position:relative}
-.wrap{padding:22px 24px 48px;max-width:1440px}
+.wrap{padding:22px 24px 48px}
 .main.full{overflow:hidden}
 h1{font-size:21px;font-weight:650;letter-spacing:-.01em;margin:0;text-wrap:balance}
 h2{font-size:13px;font-weight:650;margin:0;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
@@ -695,7 +695,12 @@ function renderTop(){const sb=$("#srcBtn");const live=SRC&&SRC.kind==="live";sb.
   $("#newData").hidden=!pendingData;
   $("#namesBtn").innerHTML=`<span style="font-weight:700">${S.names==="bel"?"Бел":"Lat"}</span><span class="lb">${S.names==="bel"?"Багнік, Цмок…":"Bagnik, Cmok…"}</span>`;
   const th={auto:"Auto",light:"Light",dark:"Dark"}[S.theme];
-  $("#themeBtn").innerHTML=`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3"/></svg><span class="lb">${th}</span>`;
+  // One glyph per mode, kept inside the 24-unit box so no stroke is clipped.
+  const thIcon={
+    auto:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none"/>',
+    light:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    dark:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.3 6.3 0 0 0 10.5 10.5z"/>'}[S.theme];
+  $("#themeBtn").innerHTML=`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${thIcon}</svg><span class="lb">${th}</span>`;
   if(S.theme==="auto")document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",S.theme)}
 $("#srcBtn").onclick=()=>{if(SRC&&SRC.kind==="live"){stopLive();return}startLive()};
 $("#newData").onclick=()=>{pendingData=false;renderTop();route()};

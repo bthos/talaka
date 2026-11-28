@@ -22,6 +22,9 @@ tags yet — entries are dated and grouped by submodule HEAD).
 - **The Archived column shows the latest 6**, with "Show all N" (remembered per browser) expanding
   it into a scrolling list, so a long history no longer stretches every column of the board.
 - **The current step's ring is no longer clipped** at the top of a feature's stepper.
+- **The page uses the full window width** (it stopped at 1440px), and **the theme button shows the
+  mode it is in**: a half-filled circle for Auto, a sun for Light, a moon for Dark. The old sun was
+  missing two rays and its others were clipped at the icon's edge.
 - **`tests/dashboard/coverage.test.sh`** fails when the kit writes a `.tlk/<dir>/` the snapshot does
   not collect, when the viewer parses a kind the snapshot does not collect (or the reverse), or when
   the kit archives a kind the viewer does not know, unless the folder is listed as deliberately
