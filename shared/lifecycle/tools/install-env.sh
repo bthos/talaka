@@ -25,7 +25,7 @@ _TOOLS_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib.sh
 source "$_TOOLS_DIR/lib.sh"
 
-# NAME=default — one line per setting. Documented in README ("Environment
+# NAME=default — one line per setting. Documented in docs/reference.md ("Environment
 # variables"). Only settings that change what agents' tool calls do, and that
 # have a meaningful default, belong here.
 KIT_ENV_DEFAULTS=(

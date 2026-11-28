@@ -30,6 +30,19 @@ test_green_run_logs_a_progress_entry() {
   assert_contains "$log" "Next:" "Next: line"
 }
 
+test_entry_header_is_dated_and_keeps_only_the_summary() {
+  # Issue #65: a bare HH:MM header, and stack frames / assertion dumps copied
+  # into Result:. A failing node --test run, abridged.
+  local proj; proj=$(_proj "printf '%s\n' 'not ok 1 - parses' '  error: Expected values to be strictly equal' '    at TestContext.run (file:///p/t.test.js:9:10)' '# tests 5' '# pass 4' '# fail 1'; exit 1")
+  _cov "$proj" >/dev/null 2>&1 || true
+  local log; log=$(_log "$proj")
+  [[ "$log" =~ \#\#\ [0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}\ architecture-planning ]] \
+    || fail "header is not '## YYYY-MM-DD HH:MM architecture-planning …': $log"
+  assert_contains "$log" "# pass 4" "runner counts kept"
+  assert_not_contains "$log" "TestContext" "no stack frames"
+  assert_not_contains "$log" "strictly equal" "no assertion text"
+}
+
 test_entry_is_not_a_return_or_a_worker_handoff() {
   local proj; proj=$(_proj "echo ok")
   _cov "$proj" >/dev/null 2>&1

@@ -10,6 +10,93 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — a short README; the details moved to `docs/`
+
+- **README.md** went from about 1,060 lines to about 110: what the kit is, how the pipeline works,
+  install, everyday use, sync, update/remove, team use. The rest moved verbatim into `docs/`:
+  `install-for-agents.md` (the agent install steps), `setup.md`, `pipeline.md`, `sync.md`,
+  `self-improvement.md`, `reference.md` (flags, environment variables, scripts). Links between the
+  moved sections point to their new files; the scripts that cited README sections cite `docs/` now.
+
+### Added — a start entry at the top of every run (#60)
+
+- **Workers log when they start**, not only at checkpoints and on return: the first progress entry of
+  a run has `Result: started — …`. The dashboard took the stage from the last entry with a context,
+  so a phase that had begun (UX after the spec) showed the previous one until its first checkpoint.
+  PIPELINE.md's worker contract and invocation template, every agent and the four phase skills say
+  so; the dashboard badges such an entry `started`. A lint test keeps the instruction in place.
+
+### Changed — `claude -p --tools ""` for the kit's tool-less calls (#66)
+
+- The judge (`judge.sh`), `probe-project.sh` enrichment and `distill-lessons.sh` ran
+  `claude -p --allowedTools none`. `--allowedTools` only pre-approves tools — `none` named a tool
+  that does not exist and restricted nothing. `--tools ""` is the CLI's way to offer no built-in
+  tools. A judge result cached under the old command is not reused (the command is part of the key).
+
+### Fixed — field reports #59, #65, #67, #68, #69, #71, #72, #73, #74, #75
+
+- **PROJECT.md values are read verbatim** (`bump-version.sh`, `validate-config.sh`,
+  `check-coverage.sh`). One `md_field` parser replaces `tr -d '`*' | xargs`: a CRLF `PROJECT.md`
+  no longer makes `Version files:` end in a CR (`SKIP package.json — file not found`, #69/#71), a
+  `*` survives (`chrome.*`, `tests/*.test.js`, #59), an apostrophe no longer aborts the check
+  (#59), and nothing execs `xargs` with a large Git Bash environment (#68).
+- **`check-coverage.sh` progress entries** carry `YYYY-MM-DD HH:MM` and only the runner's count
+  lines — no stack frames or assertion dumps (#65).
+- **`tlk sync` breaks a lock left by a dead run.** The lock holds its pid; when that process is gone
+  the next sync takes over at once instead of reporting `another sync is running` for 10 minutes.
+  INT/TERM/HUP now run the EXIT trap too (#72).
+- **Sync branch names from a local-path `origin`** (`D:\Repo\teach-me`, `/d/Repo/teach-me`,
+  `file:///…`) or no `origin` at all are the folder's name, not the whole path (#73).
+- **`init.sh` summary** prints component text with `%s`; a `C:\Users\…` path no longer hits
+  `printf: missing unicode digit for \U` (#74).
+- **`doctor.sh` and the python3 callers** treat the Windows Store `python3` alias as missing: they
+  check `python3 -c ''`, not `command -v` (#75).
+- **PIPELINE.md template**: the large-JSON row no longer shows a literal pipe into `curl`, which LLM
+  gateway content filters refuse (#67); a lint test keeps such pipes out of shipped prompts.
+
+### Fixed — synced `.tlk/` is LF on every device, whatever `core.autocrlf` says
+
+- **`tlk sync` keeps a managed `.gitattributes` (`* text=auto eol=lf`) in the artefacts repo.** Git for
+  Windows installs with `core.autocrlf=true`, so a synced `.tlk/` was checked out as CRLF, every
+  `tlk sync` printed one `LF will be replaced by CRLF` warning per file, and an edit made on one
+  device could show up as an all-lines diff on another. The attribute travels with the repo and
+  outranks `autocrlf`, so no device needs a git-config change. A dir synced by an older kit picks
+  it up on its next sync: CRLF already committed is renormalised, and files on disk are rewritten
+  to LF (only on a clean tree, right after the sync commit). `tlk sync disable --purge` removes it.
+  The sync's own git calls also run with `core.safecrlf=false`, so the warnings are gone at once.
+
+### Added — a flags reference and Claude cloud setup docs
+
+- **README: *Claude cloud environment* and *Flags reference*** — the setup-script lines for a cloud container (jq, submodule, `init.sh --sync=…`), and every flag of `init`, `update`, `teardown`, `doctor`, the `install-*` scripts, `sync` and `kit.sh` in one place.
+
+### Added — `e2e-testing` skill
+
+- **`/e2e-testing`** builds and checks end-to-end suites against the artifact that ships: a web
+  app's production build behind its own preview server, an unpacked browser extension, or a
+  packaged Electron app. Modes `setup`, `add <flows | ACs>` and `audit`. The runner already in the
+  project wins; otherwise Playwright.
+- Fixtures replace the world at a seam chosen in order: network interception (reusing
+  `/data-mocking`'s handlers), or a test-only entry point outside the source tree that passes
+  fixture providers to the production composition root. Never a runtime flag in shipped code.
+  Injected providers carry no default, because a default value is a static import the bundler keeps.
+- The test build shares the production bundler options, is built once per run into staging and
+  swapped in, and fails loudly on a missing asset. New `bundle-leaks.sh` checks both directions:
+  fixtures absent from production, real endpoints absent from the test build.
+- Templates: a Playwright config (`retries: 0`, pinned locale and timezone), shared fixtures that
+  seal the network and fail any test whose page logs a console error or throws, an MV3 extension
+  fixture (bundled Chromium, id read from the service worker, DNS sealed with
+  `--host-resolver-rules`), and `harness.spec.ts`, where the harness tests its own seal and guard.
+- Every spec is seen red for the reason it exists before it is kept. `test:all` becomes the
+  gate's Test command only after a green local run; the focused test command stays unit-only.
+- `architecture-planning` recommends `/e2e-testing setup` when an AC needs a real browser and no
+  harness exists. The skill is distilled from a real MV3 extension harness: a missing icon that
+  looked like a headless limit, a 34k-line test bundle pulled in by default parameters, and
+  fixture dates that aged out of a 30-day cache window.
+- Generic beyond its first project: the gate uses the project's own entry points (npm scripts, make
+  targets, tox envs), another runner keeps its tool and ports the template properties, extensions
+  are Chromium-only under Playwright (Firefox/Safari get a smoke check with their own tooling), and
+  a console error names the resource it came from, so a sealed request says which URL to mock.
+
 ### Added — `tlk`, and `.tlk/` synced between your own devices
 
 - **The `tlk` command.** `init.sh` installs a launcher into `~/.local/bin` (`~/bin` on Git Bash):

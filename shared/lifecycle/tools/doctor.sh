@@ -120,8 +120,8 @@ check_all() {
        MISSING_RECOMMENDED+=(jq); fi
 
   printf '%sOptional%s\n' "$B" "$Z"
-  if have python3; then line ok python3 "$(python3 --version 2>&1 | sed 's/^Python //')"
-  else line info python3 "missing — debug log server falls back to nc; memory search uses the bash backend"; MISSING_OPTIONAL+=(python3); fi
+  if python3 -c '' >/dev/null 2>&1; then line ok python3 "$(python3 --version 2>&1 | sed 's/^Python //')"
+  else line info python3 "missing (or only the Windows Store alias) — debug log server falls back to nc; memory search uses the bash backend"; MISSING_OPTIONAL+=(python3); fi
   if have gh; then line ok gh "present"
   else line info gh "missing — kit-issue.sh submit prints the issue for you to file instead"; MISSING_OPTIONAL+=(gh); fi
   if have claude; then line ok claude "present"

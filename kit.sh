@@ -169,9 +169,9 @@ print_header() {
 # Multi-token commands are stored with a "::" sentinel so we can rebuild the
 # argv at run time without eval. A leading "::" marks a built-in handler.
 #
-# This registry is the single source of truth for action metadata. README.md's
+# This registry is the single source of truth for action metadata. docs/reference.md
 # "Lifecycle scripts" table should match it — when adding/removing/renaming an
-# action, also update README and CHANGELOG. `kit.sh --list-json` emits
+# action, also update docs/reference.md and CHANGELOG. `kit.sh --list-json` emits
 # the registry as JSON so doc generators can stay in sync.
 # ---------------------------------------------------------------------------
 register_actions() {

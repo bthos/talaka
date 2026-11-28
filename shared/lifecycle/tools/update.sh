@@ -45,7 +45,7 @@ talaka / update.sh
   with the incoming kit changes. Only true overlaps surface as a conflict.
 
   If .cursor/ or .github/ copies from a pre-Claude-only install are still
-  around, prints one warning pointing at the manual cleanup steps in README.
+  around, prints one warning pointing at the manual cleanup steps in docs/setup.md.
 
   USAGE
     talaka/shared/lifecycle/tools/update.sh [--no-pull] [INIT_FLAGS…]
@@ -171,7 +171,7 @@ fi
 # longer scans for or deletes them (issue #16) — it only says so, once.
 for _legacy in .cursor/agents .cursor/skills .cursor/rules .github/agents .github/instructions; do
   if [ -d "$PROJECT_ROOT/$_legacy" ]; then
-    warn "Found $_legacy from a pre-Claude-only kit install — the kit no longer removes it. See README → Updating the kit → Leftovers from old installs."
+    warn "Found $_legacy from a pre-Claude-only kit install — the kit no longer removes it. See docs/setup.md → Leftovers from old installs."
     break
   fi
 done

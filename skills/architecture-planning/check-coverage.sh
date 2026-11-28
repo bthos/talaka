@@ -36,7 +36,18 @@ if [ ! -f "$PROJECT_MD" ]; then
 fi
 
 # Read test command from PROJECT.md
-TEST_CMD=$(grep -m1 'Test command:' "$PROJECT_MD" | sed 's/.*Test command:[[:space:]]*//' | tr -d '`*')
+# md_field LABEL FILE → the value after "LABEL" on its first line in FILE:
+# CR, backticks and the label's closing ** removed, outer blanks trimmed.
+# Everything else verbatim — a * in a glob, a quote in prose.
+md_field() {
+  local line v
+  line=$(grep -m1 -F -- "$1" "$2" 2>/dev/null) || return 0
+  v=${line#*"$1"}; v=${v//$'\r'/}; v=${v//\`/}
+  v="${v#"${v%%[![:space:]]*}"}"; v=${v#\*\*}
+  v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+  printf '%s' "$v"
+}
+TEST_CMD=$(md_field "Test command:" "$PROJECT_MD")
 
 if [ -z "$TEST_CMD" ] || [[ "$TEST_CMD" == *"<"* ]]; then
   echo "Error: Test command not configured in PROJECT.md (still has placeholder)." >&2
@@ -54,10 +65,15 @@ echo "---"
 
 # Write summary to feature handoff-log if feature path provided
 if [ -n "$FEATURE_PATH" ] && [ -d "$FEATURE_PATH" ]; then
-  TIMESTAMP=$(date +%H:%M)
+  TIMESTAMP=$(date '+%Y-%m-%d %H:%M')     # PIPELINE.md: every header carries the date
   LOG="$FEATURE_PATH/handoff-log.md"
-  # Last few lines that look like a runner summary (Jest, pytest, vitest, go test)
-  SUMMARY=$(echo "$OUTPUT" | grep -Ei '(tests?|specs?|pass|fail|error|ok)[^$]*$' | tail -3 || true)
+  # The runner's own count lines, nothing else — a stack frame or an assertion
+  # dump mentions "error" too, and does not belong in the log. Jest/vitest
+  # ("Tests: 3 passed"), node --test / TAP ("# pass 4"), pytest ("== 1 failed,
+  # 2 passed in 0.1s =="), mocha ("2 passing"), cargo ("test result: ok. 3 passed").
+  SUMMARY=$(printf '%s\n' "$OUTPUT" | tr -d '\r' \
+    | grep -E '^[[:space:]]*(Tests?( Suites| Files)?:?[[:space:]]+[0-9]|# (tests|suites|pass|fail|cancelled|skipped|todo) [0-9]|=+ .*[0-9]+ (passed|failed|errors?|skipped)|[0-9]+ (passing|failing|pending)|test result:)' \
+    | grep -v FAIL | cut -c1-160 | tail -6 || true)
   {
     echo ""
     echo "## $TIMESTAMP architecture-planning [arch + tests] progress"

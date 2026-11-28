@@ -88,6 +88,8 @@ When the UX design is complete:
    ```
 
 **Progress entries — log as you go.** Before that final entry, append a `progress` entry to `handoff-log.md` at each checkpoint: when the screen inventory and states matrix are settled, when a flow is designed but its states are not yet filled in, and when you hit an unanswered question in the spec that changes the design. No `→ Coordinator` arrow (you have not returned), no `Recommend:` line:
+**First, before any other work:** a start entry — the progress header below with `Result: started — <what this run is for>` — so the log and the dashboard show your phase at once (PIPELINE.md → *Log entries*).
+
 ```
 ## YYYY-MM-DD HH:MM ux-designing [UX] progress
 Result: [what is now decided]
