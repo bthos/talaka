@@ -6,7 +6,7 @@
   "_fetched": null,
   "_seeded": "2026-09-12",
   "_note": "verified:false means these are the shipped seed, not a fetch. They are transcribed from the source URL on the seeded date and are used as a fallback so cost is never zero — but run fetch-pricing.sh before trusting a cost figure, and re-run it whenever a model ships. analyze-metrics.sh prints this file's age.",
-  "_partners": "Bedrock, Vertex and Foundry are partner-priced and are NOT on the page above. If your team runs there, replace these values with the partner rates and set _verified manually.",
+  "_partners": "Bedrock, Vertex and Foundry are partner-priced and are NOT on the page above. collect-usage.sh records which provider served each turn; to price one at its real rate, add \"providers\": {\"bedrock\": {\"models\": {\"claude-opus-5\": {…}}}} beside \"models\" (same per-kind keys). A provider with no entry there is priced from \"models\", and collect-usage.sh warns.",
   "default_model": "claude-sonnet-5",
   "models": {
     "claude-opus-5":     { "input": 5.00,  "output": 25.00, "cache_write_5m": 6.25,  "cache_write_1h": 10.00, "cache_read": 0.50 },

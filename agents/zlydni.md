@@ -129,6 +129,11 @@ When commit completes:
    ```
    Pass the live `.tlk/features/…` path here, not the archive path. Skip silently if `.tlk/autoresearch/tools/record-metrics.sh` does not exist.
 
+   Then close the feature's estimate, so later estimates learn how far off this one was. It writes `actual` into `estimate.json` and a row to `runs/estimates.jsonl`; exit 3 means the feature was never estimated, which is fine:
+   ```bash
+   bash .tlk/autoresearch/tools/estimate.sh --close <feature-path> 2>/dev/null || true
+   ```
+
 4. **Move feature folder to `.tlk/archive/features/`** immediately. Feature is closed after commit. The complete `metrics.jsonl` — all agents' rows plus the zlydni row recorded in step 3 — moves with the folder intact.
    ```bash
    mkdir -p .tlk/archive/features && mv "$feature_path" .tlk/archive/features/

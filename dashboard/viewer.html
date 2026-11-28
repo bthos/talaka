@@ -182,6 +182,23 @@ svg text{font-family:var(--sans)}
 .hb{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:13px;margin:6px 0}
 .hb .tr{height:10px;background:var(--panel-2);border-radius:4px;overflow:hidden}
 .hb .tr i{display:block;height:100%;border-radius:0 4px 4px 0}
+.estbar{position:relative;height:22px;background:var(--panel-2);border-radius:5px;overflow:hidden}
+.estbar i{position:absolute;top:0;bottom:0;display:block}
+.estbar .band{background:var(--accent-soft)}
+.estbar .p50{width:2px;margin-left:-1px;background:var(--accent)}
+.estbar .p90{width:2px;margin-left:-1px;background:repeating-linear-gradient(to bottom,var(--warn-ink) 0 3px,transparent 3px 5px)}
+.estbar .spent{left:0;top:8px;bottom:8px;background:var(--ink-2,var(--muted));border-radius:0 3px 3px 0;opacity:.85}
+.estbar .spent.over{background:var(--crit-ink)}
+.mh{font-size:13px;margin:14px 14px 6px;font-weight:600}
+.hint{border-bottom:1px dotted var(--muted);cursor:help}
+/* Legend swatches: the same marks as the bar, inline. */
+.sw{display:inline-block;vertical-align:-2px;width:14px;height:12px;margin:0 3px;border-radius:2px}
+.sw-band{background:var(--accent-soft)}
+.sw-p50{width:2px;height:14px;vertical-align:-3px;background:var(--accent);border-radius:0}
+.sw-p90{width:2px;height:14px;vertical-align:-3px;background:repeating-linear-gradient(to bottom,var(--warn-ink) 0 3px,transparent 3px 5px);border-radius:0}
+.sw-spent{height:6px;vertical-align:1px;background:var(--ink-2,var(--muted));opacity:.85}
+.sw-spent.over{background:var(--crit-ink)}
+.estlab{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;margin-top:4px}
 
 /* graph canvases */
 .split{display:grid;grid-template-columns:280px minmax(0,1fr);height:100%}
@@ -430,6 +447,7 @@ function isText(p){const b=p.split("/").pop();if(!b.includes("."))return true;
 const Snap={kind:"snapshot",
   async list(){TLK._m=null;await loadScript("manifest.js?t="+Date.now());const m=TLK._m;if(!m||!Array.isArray(m.files))throw new Error("manifest.js is not a dashboard manifest");
     META={root:m.root,project:m.project,art:m.artefacts||".tlk",wiki:m.wiki||"wiki",kit:m.kit||"talaka",generated:m.generated};
+    OWNER={root:m.root||"",project:m.project||"",art:m.artefacts||".tlk"};
     return m.files.map(([path,size,mtime,id])=>({path,size,mtime,id,text:id!=null}))},
   read(f){return new Promise((res,rej)=>{TLK._w.set(f.path,res);
     loadScript(`data/c${f.id}.js?v=${f.mtime}-${f.size}`).then(()=>{if(TLK._w.has(f.path)){TLK._w.delete(f.path);rej(new Error("chunk does not match the manifest; run the snapshot again"))}},e=>{TLK._w.delete(f.path);rej(e)})})}};
@@ -463,12 +481,27 @@ const IDB={db:undefined,
     entries.forEach(([k,v])=>os.put(v,k));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){}}};
 
 let SRC=null,META={art:".tlk",wiki:"wiki",kit:"talaka"},FILES=new Map(),TEXT=new Map(),M=null,LIVE_HANDLE=null;
+/* Live mode is per project: dashboards of different projects opened from one origin (file://) share IndexedDB and
+   localStorage, so the saved folder handle, the picker id and the "live" flag are keyed by the project the snapshot
+   names, and a folder whose name is not that project's is never attached silently. */
+let OWNER=null;
+const ownerKey=()=>OWNER?(OWNER.root||OWNER.project||""):"";
+const handleKey=()=>"handle:"+ownerKey();
+const liveKey=()=>"live:"+ownerKey();
+function pickerId(){let x=0x811c9dc5;for(const c of ownerKey())x=Math.imul(x^c.charCodeAt(0),16777619)>>>0;return "tlk-"+x.toString(36)}
+function folderMismatch(h){if(!OWNER||!OWNER.project)return null;const n=h.name.toLowerCase();
+  if(n===OWNER.project.toLowerCase()||n===OWNER.art.split("/").pop().toLowerCase())return null;
+  return `“${h.name}” is not this dashboard's project. Pick the “${OWNER.project}” folder.`}
+async function savedHandle(){const h=(await IDB.get("kv",[handleKey()]))[0];return h&&!folderMismatch(h)?h:null}
+async function restoreLive(){if(!("showDirectoryPicker" in window))return false;const h=await savedHandle();
+  if(!h||(await h.queryPermission({mode:"read"}))!=="granted")return false;
+  await Live.attach(h);LIVE_HANDLE=h;SRC=Live;await loadFrom(await Live.list());schedule();route();return true}
 const sig=f=>f.size+":"+f.mtime;
 const cacheKey=f=>(META.root||META.project||META.art)+"|"+f.path;
 const txt=p=>{const t=TEXT.get(p);return t&&t.sig===sig(FILES.get(p)||{})?t.text:null};
 function areaOf(path){const a=META.art+"/",w=META.wiki+"/";if(path.startsWith(a))return["A",path.slice(a.length)];if(path.startsWith(w))return["W",path.slice(w.length)];return["?",path]}
 function isHot(f){if(!f.text)return false;const [ar,rel]=areaOf(f.path);if(ar==="W")return rel.endsWith(".md");if(ar!=="A")return false;
-  if(/^(features|archive|goals|audits|maps|debug|side-tasks)\/.+\/(handoff-log\.md|deferred\.md|summary\.md|goal\.md|metrics\.jsonl|LESSONS\.md|brief\.md|outcome\.md)$/.test(rel))return true;
+  if(/^(features|archive|goals|audits|maps|debug|side-tasks)\/.+\/(handoff-log\.md|deferred\.md|summary\.md|goal\.md|metrics\.jsonl|estimate\.json|LESSONS\.md|brief\.md|outcome\.md)$/.test(rel))return true;
   if(rel.startsWith("memory/"))return rel!=="memory/index.jsonl";
   return rel.startsWith("autoresearch/runs/")||rel.startsWith("proposed-patches/")||ART_TOPS.includes(rel)}
 async function ensure(list,onProgress){
@@ -552,6 +585,8 @@ function build(){NOW=new Date();
     const hf=it.files.get("handoff-log.md");const ht=hf?txt(hf.path):null;it.entries=ht?parseHandoff(ht,it.start,hf.mtime):[];
     const df=it.files.get("deferred.md");it.deferredList=df&&txt(df.path)?parseDeferred(txt(df.path)):[];it.deferred=it.deferredList.filter(d=>d.status==="open").length;
     const mf=it.files.get("metrics.jsonl");(mf&&txt(mf.path)?parseJsonl(txt(mf.path)):[]).forEach(r=>{const k=(r.run_id||"")+"|"+r.ts+"|"+r.agent;seenRun.add(k);rows.push(rowOf(r,it.dir))});
+    // estimate.json: written by estimate.sh --write, closed by Zlydni (estimate.sh --close)
+    const ef=it.files.get("estimate.json");it.est=null;if(ef&&txt(ef.path)){try{const e=JSON.parse(txt(ef.path));if(e&&e.tokens&&e.tokens.p50!=null)it.est=e}catch(_){}}
     if(it.goal){const g=it.files.get("goal.md");const gt=g?txt(g.path):null;if(gt){const h=gt.match(/^#\s+(.+)$/m);const o=gt.match(/^\**(?:Objective|Goal)\**\s*:\s*\**\s*(.+)$/mi);if(o)it.title=o[1].trim();else if(h)it.title=h[1].replace(/^Goal\s*[:—-]\s*/i,"").trim()}
       const s=it.files.get("summary.md");const st=s?txt(s.path):null;
       if(!s)it.status="open";else if(st!=null){const m=st.match(/^Status:\s*(\w+)/m);it.status=m?m[1].toLowerCase():"done";const r=st.match(/^Reason:\s*(.+)$/m);const rp=st.match(/^Resume point:\s*(.+)$/m);it.reason=r?r[1].trim():"";it.resume=rp?rp[1].trim():""}else it.status="open";if(it.inArchive&&it.status==="open")it.status="done"}
@@ -574,9 +609,11 @@ function build(){NOW=new Date();
   function rowOf(r,dir){let d=dir;if(!d&&r.feature){const m=String(r.feature).match(/(features|archive|goals|audits|maps|debug|side-tasks)\/([^/]+)\/?$/);
     if(m)d=[`${m[1]}/${m[2]}`,`archive/features/${m[2]}`,`archive/${m[1]}/${m[2]}`].find(k=>items.has(k))||`${m[1]}/${m[2]}`}
     const src=r.source||(r.cost_usd!=null?"estimated":"none");
-    return{ts:new Date(r.ts),dir:d,agent:rowWho(r.agent),cost:typeof r.cost_usd==="number"?r.cost_usd:null,tokens:typeof r.tokens==="number"?r.tokens:null,wall:typeof r.wall_ms==="number"?r.wall_ms:null,acc:typeof r.accuracy==="number"?r.accuracy:null,source:src,variant:r.variant||null}}
+    return{ts:new Date(r.ts),dir:d,agent:rowWho(r.agent),cost:typeof r.cost_usd==="number"?r.cost_usd:null,tokens:typeof r.tokens==="number"?r.tokens:null,wall:typeof r.wall_ms==="number"?r.wall_ms:null,acc:typeof r.accuracy==="number"?r.accuracy:null,source:src,variant:r.variant||null,models:Array.isArray(r.models)?r.models:null,limits:r.limits&&typeof r.limits==="object"?r.limits:null}}
   rows.forEach(r=>{if(isNaN(r.ts))r.ts=null});
-  for(const it of items.values()){const rs=rows.filter(r=>r.dir===it.dir);it.rows=rs;it.cost=rs.filter(r=>r.source==="measured"&&r.cost!=null).reduce((s,r)=>s+r.cost,0);it.tokens=rs.filter(r=>r.source==="measured").reduce((s,r)=>s+(r.tokens||0),0)}
+  for(const it of items.values()){const rs=rows.filter(r=>r.dir===it.dir);it.rows=rs;it.cost=rs.filter(r=>r.source==="measured"&&r.cost!=null).reduce((s,r)=>s+r.cost,0);it.tokens=rs.filter(r=>r.source==="measured").reduce((s,r)=>s+(r.tokens||0),0);
+    // Overrun: an open feature that has already spent more than the p90 of the similar ones its estimate rests on.
+    it.overrun=!!(it.est&&!it.est.actual&&!it.inArchive&&it.est.tokens.p90!=null&&it.tokens>it.est.tokens.p90)}
 
   /* memory */
   const facts=[],fby=new Map();let l2=0,l2Days=0;
@@ -633,9 +670,11 @@ function build(){NOW=new Date();
   /* kit issues, conflicts */
   const ki=artText("kit-issues.md");const issues=[];if(ki){let cur=null;ki.split(/\r?\n/).forEach(l=>{const h=l.match(/^##\s+(KI-\d+):\s*(.*)$/);if(h){cur={id:h[1],title:h[2].trim(),status:"pending"};issues.push(cur);return}const s=cur&&l.match(/^-\s+\*\*Status:\*\*\s*(\S+)/);if(s)cur.status=s[1]})}
   const conflicts=A.filter(([rel])=>rel.startsWith(".conflicts/")).map(([rel,f])=>({rel,f}));
+  /* estimates: one row per closed estimate (estimate.sh --close) */
+  const ej=artText("autoresearch/runs/estimates.jsonl");const estimates=ej?parseJsonl(ej).filter(r=>r&&r.ratio>0).map(r=>({...r,t:new Date(r.ts)})):[];
 
   const all=[...items.values()].sort((a,b)=>(b.start||0)-(a.start||0)||a.slug.localeCompare(b.slug));
-  M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,runLogs,targets,lambda,pricingAge,wiki,wby,wikiIndex,orphans,broken,issues,conflicts};
+  M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,runLogs,targets,lambda,pricingAge,wiki,wby,wikiIndex,orphans,broken,issues,conflicts,estimates};
   M.features=all.filter(i=>i.kind==="feature");M.archived=all.filter(i=>i.kind==="archived");M.goals=all.filter(i=>i.kind==="goal");M.other=all.filter(i=>["audit","map","debug"].includes(i.kind));M.sides=all.filter(i=>i.kind==="side");
   M.inbox=buildInbox();return M}
 
@@ -646,6 +685,8 @@ function buildInbox(){const K=META.kit||"talaka",out=[];const art=META.art;
     if(it.kind==="feature"&&it.loops>=2)out.push({sev:"loop",title:`Fix loop is not converging: ${it.title}`,why:`Bagnik has failed code QA ${it.loops} times. The protocol suggests a Yaga side loop instead of another build.`,cmd:`@yaga investigate ${art}/${it.dir}`,open:["item",it.dir],t:it.lastT});
     if(it.blocked&&!it.stop)out.push({sev:"warn",title:`${it.title} is blocked`,why:`${aname(l.who)}: ${l.blk&&!/^none/i.test(l.blk)?l.blk:l.result}`,cmd:`cat ${art}/${it.dir}/handoff-log.md`,open:["item",it.dir],t:l.t});
     if(it.deferred)out.push({sev:"warn",title:`${it.deferred} deferred decision${it.deferred>1?"s":""} open in ${it.title}`,why:it.deferredList.filter(d=>d.status==="open").map(d=>`${d.id} ${d.title}${d.f.trigger?" (when: "+d.f.trigger+")":""}`).join(" · "),cmd:`cat ${art}/${it.dir}/deferred.md`,open:["item",it.dir,"deferred"],t:new Date(it.files.get("deferred.md").mtime*1000)});
+    if(it.overrun)out.push({sev:"warn",title:`${it.title} is past its estimate`,why:`Spent ${kfmt(it.tokens)} tokens (${usd(it.cost)}); similar features typically took ${kfmt(it.est.tokens.p50)}, and only 1 in 10 took more than ${kfmt(it.est.tokens.p90)}. Usually a sign of a rabbit hole: consider @yaga or /assumptions-challenging before another round.`,cmd:`bash ${art}/autoresearch/tools/estimate.sh ${art}/${it.dir} --report`,open:["item",it.dir,"estimate"],t:it.lastT});
+    if(it.est&&it.est.gate&&it.est.gate.stop&&!it.est.actual&&!it.entries.some(e=>e.who==="cmok"))out.push({sev:"warn",title:`${it.title} needs your go-ahead (estimate gate)`,why:`${it.est.gate.why}. PROJECT.md → Estimate gate asks before the build.`,cmd:`bash ${art}/autoresearch/tools/estimate.sh ${art}/${it.dir} --report`,open:["item",it.dir,"estimate"],t:it.lastT});
     if(it.goal&&it.status==="paused")out.push({sev:"info",title:`Goal paused: ${it.title}`,why:`${it.reason||"Paused."}${it.resume?" Resume point: "+it.resume:""}`,cmd:"/loop",open:["item",it.dir],t:it.lastT})}
   for(const p of M.patches)out.push({sev:"warn",title:`Proposed patch for ${p.agent}.md`,why:p.ids.length?`Hardens ${p.ids.join(", ")} into the agent prompt. Review before it lands.`:"A memory rule is proposed for the agent prompt. Review before it lands.",cmd:`bash ${K}/shared/learning/tools/apply-patches.sh`,open:["file",p.f.path],t:new Date(p.f.mtime*1000)});
   if(M.conflicts.length){const c=M.conflicts;out.push({sev:"warn",title:`${c.length} update conflict${c.length>1?"s":""} waiting in .conflicts/`,why:`A kit update and a local edit changed the same lines. Your copy was kept; the kit's version waits for review: ${c.slice(0,3).map(x=>x.rel.slice(11)).join(", ")}${c.length>3?"…":""}`,cmd:`diff ${c[0].rel.slice(11)} ${art}/${c[0].rel}`,open:["file",c[0].f.path],t:new Date(Math.max(...c.map(x=>x.f.mtime))*1000)})}
@@ -805,7 +846,23 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(M&&
 function flagBadges(it){let b="";if(it.stop)b+=`<span class="badge b-crit" data-tip="Recommend: STOP — user input needed">■ STOP</span>`;
   else if(it.blocked)b+=`<span class="badge b-crit" data-tip="Last return reported a blocker">⛔ blocked</span>`;
   if(it.loops>1)b+=`<span class="badge b-crit" data-tip="Bagnik failed code QA ${it.loops} times">↻ ${it.loops}</span>`;else if(it.loops)b+=`<span class="badge b-warn" data-tip="1 Bagnik FAIL so far">↻ 1</span>`;
-  if(it.deferred)b+=`<span class="badge b-warn" data-tip="${it.deferred} open deferred decision(s)">⚠ ${it.deferred} DD</span>`;return b}
+  if(it.deferred)b+=`<span class="badge b-warn" data-tip="${it.deferred} open deferred decision(s)">⚠ ${it.deferred} DD</span>`;
+  if(it.overrun)b+=`<span class="badge b-warn" data-tip="Spent ${kfmt(it.tokens)} tokens: past the bad case (${kfmt(it.est.tokens.p90)}) of similar features — only 1 in 10 of them cost more">⚠ over estimate</span>`;
+  if(it.est)b+=`<span class="chip" data-tip="${esc(estTip(it))}">${esc(it.est.size||"?")}</span>`;return b}
+/* Percentiles in words. The JSON keeps p25/p50/p75/p90; people read these. */
+const HINT={typ:"Typical: the middle of the similar past features (50th percentile). Half cost less, half more.",
+  usual:"Usual range: where the middle half of the similar past features landed (25th–75th percentile).",
+  bad:"Bad case: only 1 in 10 similar past features cost more than this (90th percentile)."};
+const hint=(label,k)=>`<span class="hint" data-tip="${esc(HINT[k])}">${label}</span>`;
+const spanWords=(r,f)=>`${hint("typical","typ")} ${f(r.p50)} · ${hint("usual","usual")} ${f(r.p25)}–${f(r.p75)} · ${hint("bad case","bad")} ${f(r.p90)}`;
+function estTip(it){const e=it.est;return `Estimate${e.size?" "+e.size:""}: typically ${kfmt(e.tokens.p50)} tokens${e.cost_usd?" ("+usd(e.cost_usd.p50)+")":""}, usually ${kfmt(e.tokens.p25)}–${kfmt(e.tokens.p75)}, bad case ${kfmt(e.tokens.p90)} · from ${e.k||"?"} similar features`+(e.actual?` · actual ${kfmt(e.actual.tokens)}${e.actual.ratio?" (×"+e.actual.ratio+")":""}`:` · spent ${kfmt(it.tokens)} so far`)}
+/* Estimate range bar: usual range (p25–p75) shaded, typical (p50) line, bad case (p90) dashed, spent (or actual) bar. */
+function estBar(it){const e=it.est,spent=e.actual?e.actual.tokens:it.tokens;const max=Math.max(e.tokens.p90||0,spent||0,e.tokens.p75||0)*1.12||1;const x=v=>Math.max(0,Math.min(100,v/max*100));
+  const over=spent>(e.tokens.p90||Infinity);
+  return `<div class="estbar" role="img" aria-label="Estimate: usually ${kfmt(e.tokens.p25)} to ${kfmt(e.tokens.p75)} tokens, typically ${kfmt(e.tokens.p50)}, bad case ${kfmt(e.tokens.p90)}; ${e.actual?"actual":"spent"} ${kfmt(spent)}">
+    <i class="band" style="left:${x(e.tokens.p25)}%;width:${x(e.tokens.p75)-x(e.tokens.p25)}%"></i><i class="p50" style="left:${x(e.tokens.p50)}%"></i><i class="p90" style="left:${x(e.tokens.p90)}%"></i>
+    <i class="spent${over?" over":""}" style="width:${x(spent)}%"></i></div>
+    <div class="estlab"><span>0</span><span class="muted">shaded (<i class="sw sw-band"></i>): ${hint("usual range","usual")} · line (<i class="sw sw-p50"></i>): ${hint("typical","typ")} · dashed (<i class="sw sw-p90"></i>): ${hint("bad case","bad")} · bar (<i class="sw sw-spent${spent>(e.tokens.p90||Infinity)?" over":""}"></i>): ${e.actual?"actual":"spent so far"}</span><span>${kfmt(max)}</span></div>`}
 function statusBadge(e){if(e.kind==="progress")return `<span class="badge b-info">${/^started\b/i.test(e.result||"")?"started":"progress"}</span>`;if(e.kind==="note")return `<span class="badge b-info">note</span>`;
   if(e.rec&&/^STOP\b/i.test(e.rec))return `<span class="badge b-crit">■ STOP</span>`;if(e.status==="fail")return `<span class="badge b-crit">✗ FAIL</span>`;if(e.status==="blocked")return `<span class="badge b-crit">⛔ blocked</span>`;if(e.status==="pass")return `<span class="badge b-good">✓ PASS</span>`;return `<span class="badge b-info">${esc(e.status||"done")}</span>`}
 const stageLabel=id=>(STAGES.find(s=>s.id===id)||{label:id}).label;
@@ -926,9 +983,56 @@ function vCost(){
     <section class="panel"><div class="ph"><h2>By feature and goal</h2><span class="r muted" style="font-size:12px">Click a column to sort</span></div><div class="tw" id="ft"></div></section>
     <section class="panel"><div class="ph"><h2>By worker</h2></div><div class="pb">${whos.map(w=>`<div class="hb" style="grid-template-columns:150px minmax(0,1fr) 64px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${chip(w.who,{sm:true})}</span><span class="tr"><i style="width:${w.cost/wmax*100}%;background:${AG[akey(w.who)].c}"></i></span><span class="num" style="text-align:right" data-tip="${w.meas}/${w.runs} runs measured · ${kfmt(w.tokens)} tokens${w.acc.length?` · mean accuracy ${(w.acc.reduce((a,b)=>a+b,0)/w.acc.length).toFixed(2)}`:""}">${usd(w.cost)}</span></div>`).join("")}
       <p class="note" style="margin:12px 0 0">Measured from the session transcripts and priced per model and per token kind from pricing.json.</p></div></section>
+  </div>
+  <div class="grid two" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);margin-top:14px">
+    <section class="panel"><div class="ph"><h2>Models</h2><span class="r muted" style="font-size:12px">which model is cheaper for each worker — fairest comparison first</span></div><div class="tw">${modelTable(rows)}</div></section>
+    <section class="panel"><div class="ph"><h2>Estimates vs actual</h2>${M.estimates.length?`<span class="r muted" style="font-size:12px">${M.estimates.length} closed</span>`:""}</div><div class="pb">${estPanel()}</div></section>
   </div></div>`;
   $$("[data-r]",main).forEach(b=>b.onclick=()=>{costRange=+b.dataset.r;store.set("range",costRange);vCost()});
   $("#sb").innerHTML=stacked(data,Math.max(560,$("#sb").clientWidth));costTable(rows)}
+/* Which provider/model pair did each worker's runs use, and what did a run cost on each.
+   Same rules as analyze-metrics.sh --by-model: a verdict only with ≥ 3 runs on both sides. */
+function modelTable(rows){const med=a=>{const s=a.slice().sort((x,y)=>x-y),n=s.length;return n?n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2:null};
+  const runs=rows.filter(r=>r.source==="measured"&&r.models&&r.models.length&&r.tokens>0).map(r=>{const top=r.models.reduce((a,b)=>(b.tokens||0)>(a.tokens||0)?b:a);
+    return (top.tokens||0)>=.9*r.tokens?{...r,pair:(top.provider||"unknown")+"/"+top.model,trial:/^model:/.test(r.variant||"")}:null}).filter(Boolean);
+  const fair=modelFair();
+  if(!runs.length&&!fair)return `<div class="pb">${empty("No provider/model data yet","Measured rows record which provider served which model from now on. Older rows carry only totals.")}</div>`;
+  if(!runs.length)return fair;
+  const byA=new Map();runs.forEach(r=>{if(!byA.has(r.agent))byA.set(r.agent,new Map());const m=byA.get(r.agent);if(!m.has(r.pair))m.set(r.pair,[]);m.get(r.pair).push(r)});
+  let html=fair+`<h3 class="mh">Raw <span class="muted">— every measured run; not adjusted for how hard the work was</span></h3><table class="tbl"><thead><tr><th>Worker</th><th>Provider / model</th><th class="r">Runs</th><th class="r">${hint("Typical","typ")} tokens / run</th><th class="r">${hint("Typical","typ")} $ / run</th><th class="r">Accuracy</th><th>vs most used</th></tr></thead><tbody>`;
+  for(const [a,m] of byA){const ps=[...m.entries()].map(([pair,rs])=>{const acc=rs.filter(r=>r.acc!=null).map(r=>r.acc);
+      return{pair,n:rs.length,trials:rs.filter(r=>r.trial).length,tok:med(rs.map(r=>r.tokens)),cost:med(rs.map(r=>r.cost||0)),acc:acc.length?acc.reduce((x,y)=>x+y,0)/acc.length:null}}).sort((x,y)=>y.n-x.n);
+    const b=ps[0];ps.forEach((p,i)=>{let vs="—";if(i>0){const ratio=b.cost>0?p.cost/b.cost:null,da=p.acc!=null&&b.acc!=null?p.acc-b.acc:null;
+        const v=p.n<3||b.n<3||ratio==null?"too few runs":ratio<=.8&&(da==null||da>=-.02)?"cheaper":ratio<=.8?"cheaper, less accurate":ratio>=1.25&&(da==null||da<=.02)?"costlier":"no clear difference";
+        const cls=v==="cheaper"?"b-good":v==="costlier"||v==="cheaper, less accurate"?"b-warn":"b-info";
+        vs=`${ratio!=null?"×"+ratio.toFixed(2)+" cost ":""}<span class="badge ${cls}">${v}</span>`}
+      html+=`<tr><td>${i===0?chip(a,{sm:true}):""}</td><td class="mono" style="font-size:12px">${esc(p.pair)}${p.trials?` <span class="chip" data-tip="Veles model-swap trial runs">${p.trials} trial</span>`:""}</td><td class="r num">${p.n}</td><td class="r num">${kfmt(p.tok)}</td><td class="r num">${usd(p.cost)}</td><td class="r num">${p.acc==null?"—":p.acc.toFixed(2)}</td><td style="white-space:normal;min-width:140px">${vs}</td></tr>`})}
+  return html+`</tbody></table><p class="note" style="margin:10px 14px">Raw numbers are not adjusted: a model picked for harder work looks costlier here. Prefer Trials or Adjusted above; turn on Model trials in PROJECT.md for a fair answer.</p>`}
+/* The two comparisons that are fair to the models, from closed estimates (estimate.sh --close):
+   trials, where a coin chose the model (model-trial.sh), and size-adjusted, cost per 1M tokens the estimate expected. */
+function modelFair(){const med=a=>{const s=a.filter(v=>v!=null).sort((x,y)=>x-y),n=s.length;return n?n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2:null};
+  const MIN=3,verdict=(r,na,nb)=>na<MIN||nb<MIN||r==null?"too few features":r<=.8?"cheaper":r>=1.25?"costlier":"no clear difference";
+  const badge=v=>`<span class="badge ${v==="cheaper"?"b-good":v==="costlier"?"b-warn":"b-info"}">${v}</span>`;
+  const ents=[];M.estimates.forEach(e=>Object.entries(e.by_agent||{}).forEach(([a,v])=>{if(v&&v.cost_per_unit!=null)ents.push({agent:a,...v})}));
+  if(!ents.length)return "";
+  let h="";
+  const tr=ents.filter(x=>x.trial&&x.trial.arm),tg=new Map();tr.forEach(x=>{const k=x.agent+"|"+x.trial.model;if(!tg.has(k))tg.set(k,[]);tg.get(k).push(x)});
+  if(tg.size){h+=`<h3 class="mh">Trials <span class="muted">— a coin chose the model, so this one is fair</span></h3><table class="tbl"><thead><tr><th>Worker</th><th>Trial model</th><th class="r">Trial / control</th><th class="r" data-tip="Tokens ÷ what the estimate expected; ×1 is as expected">Work</th><th class="r" data-tip="Trial cost per unit of expected work ÷ control's">Cost</th><th>Verdict</th></tr></thead><tbody>`;
+    for(const [k,xs] of tg){const [a,m]=k.split("|"),t=xs.filter(x=>x.trial.arm==="trial"),c=xs.filter(x=>x.trial.arm==="control");const ct=med(t.map(x=>x.cost_per_unit)),cc=med(c.map(x=>x.cost_per_unit));const r=ct!=null&&cc>0?ct/cc:null;
+      h+=`<tr><td>${chip(rowWho(a),{sm:true})}</td><td class="mono" style="font-size:12px">${esc(m)}</td><td class="r num">${t.length} / ${c.length}</td><td class="r num">×${(med(t.map(x=>x.work_ratio))??0).toFixed(2)} vs ×${(med(c.map(x=>x.work_ratio))??0).toFixed(2)}</td><td class="r num">${r==null?"—":"×"+r.toFixed(2)}</td><td>${badge(verdict(r,t.length,c.length))}</td></tr>`}
+    h+=`</tbody></table>`}
+  const pg=new Map();ents.filter(x=>x.pair).forEach(x=>{if(!pg.has(x.agent))pg.set(x.agent,new Map());const m=pg.get(x.agent);if(!m.has(x.pair))m.set(x.pair,[]);m.get(x.pair).push(x)});
+  if(pg.size){h+=`<h3 class="mh">Adjusted for feature size <span class="muted">— cost per 1M tokens the estimate expected, so big features don't count against a model</span></h3><table class="tbl"><thead><tr><th>Worker</th><th>Provider / model</th><th class="r">Features</th><th class="r" data-tip="Tokens ÷ what the estimate expected; ×1 is as expected">Work</th><th class="r" data-tip="Cost per 1M tokens the estimate expected of the worker">$ / unit</th><th>vs most used</th></tr></thead><tbody>`;
+    for(const [a,m] of pg){const ps=[...m.entries()].map(([pair,xs])=>({pair,n:xs.length,w:med(xs.map(x=>x.work_ratio)),c:med(xs.map(x=>x.cost_per_unit))})).sort((x,y)=>y.n-x.n);const b=ps[0];
+      ps.forEach((p,i)=>{const r=i&&b.c>0&&p.c!=null?p.c/b.c:null;h+=`<tr><td>${i?"":chip(rowWho(a),{sm:true})}</td><td class="mono" style="font-size:12px">${esc(p.pair)}</td><td class="r num">${p.n}</td><td class="r num">${p.w==null?"—":"×"+p.w.toFixed(2)}</td><td class="r num">${usd(p.c)}</td><td style="white-space:normal;min-width:140px">${i?(r==null?"":"×"+r.toFixed(2)+" ")+badge(verdict(r,p.n,b.n)):"—"}</td></tr>`})}
+    h+=`</tbody></table>`}
+  return h}
+function estPanel(){const E=M.estimates,open=M.items.filter(i=>i.est&&!i.est.actual&&!i.inArchive);
+  if(!E.length&&!open.length)return empty("No estimates yet",`After architecture-planning the coordinator runs estimate.sh. It needs 5 measured archived features first.`,`bash ${META.art}/autoresearch/tools/estimate.sh <feature> --report`);
+  const rs=E.map(e=>e.ratio).sort((a,b)=>a-b),medr=rs.length?rs[Math.floor((rs.length-1)/2)]:null;
+  return `${E.length>=3?`<div class="stats"><div><b>×${medr.toFixed(2)}</b><span data-tip="Actual tokens ÷ the typical estimate, for each closed feature; this is the middle of those. ×1 means estimates are on target, above 1 that they run low.">actual ÷ estimate, middle</span></div><div><b>${E.filter(e=>e.ratio>=.67&&e.ratio<=1.5).length}/${E.length}</b><span>within ×1.5</span></div></div>`:`<p class="muted" style="margin-top:0">${E.length} closed estimate(s); calibration starts at 3.</p>`}
+    ${open.map(i=>`<div class="hb c" style="grid-template-columns:minmax(0,1fr) 110px;cursor:pointer" ${oa("item",i.dir,"estimate")}><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(i.title)} <span class="chip">${esc(i.est.size||"?")}</span>${i.overrun?' <span class="badge b-warn">over</span>':""}</span><span class="num" style="text-align:right">${kfmt(i.tokens)} <span class="muted" data-tip="spent / typical estimate">/ ${kfmt(i.est.tokens.p50)}</span></span></div>`).join("")}
+    ${E.slice(-8).reverse().map(e=>`<div class="hb" style="grid-template-columns:minmax(0,1fr) 60px 56px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(human(String(e.feature||"").split("/").pop()))} ${e.size?`<span class="chip">${esc(e.size)}</span>`:""}</span><span class="num muted" style="text-align:right">${kfmt(e.actual_tokens)}</span><span class="num" style="text-align:right;color:${e.ratio>1.5||e.ratio<.67?"var(--warn-ink)":"inherit"}">×${e.ratio}</span></div>`).join("")}`}
 function costTable(rows){const by=new Map();rows.forEach(r=>{const k=r.dir||"(no folder)";if(!by.has(k))by.set(k,[]);by.get(k).push(r)});
   const items=[...by.entries()].map(([dir,rs])=>{const it=M.byDir.get(dir);const m=rs.filter(r=>r.source==="measured"&&r.cost!=null);
     return{dir,it,title:it?it.title:dir==="(no folder)"?"Runs without a folder (evals)":dir,cost:m.reduce((s,r)=>s+r.cost,0),tokens:m.reduce((s,r)=>s+(r.tokens||0),0),wall:rs.reduce((s,r)=>s+(r.wall||0),0)/36e5,iter:it?it.entries.filter(e=>e.kind==="return").length:rs.length,unm:rs.length-m.length}});
@@ -1191,7 +1295,7 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
   const by={};it.rows.filter(r=>r.source==="measured"&&r.cost!=null).forEach(r=>by[r.agent]=(by[r.agent]||0)+r.cost);const bmax=Math.max(...Object.values(by),0.01);
   const docs=[...it.files.keys()].filter(n=>!/^(handoff-log\.md|metrics\.jsonl|deferred\.md)$/.test(n)).sort();
   const facts=M.facts.filter(f=>{const fs=fsrc(f);return fs&&(fs.includes("/"+it.slug)||fs===it.slug)});
-  const tabs=[["timeline","Timeline"],...(it.goal?[["goal","Goal"]]:[]),["docs",`Files · ${docs.length}`],["cost","Cost"],...(it.deferredList.length?[["deferred",`Deferred · ${it.deferred}/${it.deferredList.length}`]]:[]),["memory",`Memory · ${facts.length}`]];
+  const tabs=[["timeline","Timeline"],...(it.goal?[["goal","Goal"]]:[]),["docs",`Files · ${docs.length}`],["cost","Cost"],...(it.est?[["estimate",`Estimate · ${esc(it.est.size||"?")}`]]:[]),...(it.deferredList.length?[["deferred",`Deferred · ${it.deferred}/${it.deferredList.length}`]]:[]),["memory",`Memory · ${facts.length}`]];
   const T={
     timeline:()=>{if(!e.length)return '<p class="muted">No handoff entries yet.</p>';let last="";return e.slice().reverse().map(z=>{const d=dsh(z.t);const dh=d!==last?`<div class="day">${d}${z.approx?' <span class="approx" data-tip="The log records only the time; the date is inferred from the file\'s modification time.">≈</span>':""}</div>`:"";last=d;
       return dh+`<div class="ent${z.kind==="progress"?" prog":""}" style="--c:${AG[akey(z.who)].c}"><div class="eh"><span${tAttr(z)}>${hm(z.t)}</span>${chip(z.who,{sm:true})}${z.kind==="return"?'<span class="muted">→ Coordinator</span>':""}${z.ctx?`<span class="chip">${esc(z.ctx)}</span>`:""}${statusBadge(z)}</div>
@@ -1200,6 +1304,23 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
     goal:()=>`<dl class="kv"><dt>Objective</dt><dd>${esc(it.title)}</dd><dt>Status</dt><dd>${esc(it.status)}</dd>${it.reason?`<dt>Stopped because</dt><dd>${esc(it.reason)}</dd>`:""}${it.resume?`<dt>Resume point</dt><dd>${esc(it.resume)}</dd>`:""}<dt>Iterations</dt><dd class="chain">${e.filter(z=>z.kind==="return").map(z=>chip(z.who,{sm:true,bare:true})).join("")||"—"}</dd></dl>${it.status==="paused"?cmdBox("/loop"):""}`,
     cost:()=>`<div class="stats"><div><b>${usd(it.cost)}</b><span>measured</span></div><div><b>${kfmt(it.tokens)}</b><span>tokens</span></div><div><b>${it.rows.length}</b><span>rows</span></div><div><b>${it.rows.filter(r=>r.source!=="measured").length}</b><span>not measured</span></div></div>
       ${Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([a,v])=>`<div class="hb" style="grid-template-columns:150px minmax(0,1fr) 64px"><span>${chip(a,{sm:true})}</span><span class="tr"><i style="width:${v/bmax*100}%;background:${AG[akey(a)].c}"></i></span><span class="num" style="text-align:right">${usd(v)}</span></div>`).join("")||'<p class="muted">No measured rows.</p>'}`,
+    estimate:()=>{const e=it.est;if(!e)return "";const tk=e.tokens,c=e.cost_usd||{};
+      return `<div class="stats"><div><b>${esc(e.size||"?")}</b><span>size</span></div><div><b>${kfmt(tk.p50)}</b><span>${hint("typical tokens","typ")}</span></div><div><b>${usd(c.p50)}</b><span>${hint("typical cost","typ")}, today's prices</span></div><div><b>${e.actual?kfmt(e.actual.tokens):kfmt(it.tokens)}</b><span>${e.actual?"actual":"spent so far"}</span></div></div>
+      ${estBar(it)}
+      ${it.overrun?`<p class="note" style="color:var(--warn-ink)">Already past the bad case: only 1 in 10 similar features cost this much. Usually a rabbit hole: consider <code>@yaga</code> or <code>/assumptions-challenging</code> before another round.</p>`:""}
+      ${e.gate&&e.gate.stop?`<p class="note">⛔ Estimate gate: ${esc(e.gate.why)}. The coordinator asks you before the build.</p>`:""}
+      <dl class="kv"><dt>Tokens</dt><dd class="num">${spanWords(tk,kfmt)}</dd>
+        <dt>Cost</dt><dd class="num">${spanWords(c,usd)}, at the prices of ${esc(dsh(new Date(e.estimated_at)))}</dd>
+        ${e.actual?`<dt>Actual</dt><dd class="num">${kfmt(e.actual.tokens)} tokens · ${usd(e.actual.cost_usd)}${e.actual.ratio?` · ×${e.actual.ratio} the first estimate's typical (${kfmt(e.first&&e.first.tokens?e.first.tokens.p50:tk.p50)})`:""}</dd>`:""}
+        ${e.calibration&&e.calibration.factor?`<dt>Adjusted</dt><dd>×${e.calibration.factor} for how far off ${e.calibration.n} earlier estimates were (unadjusted typical ${kfmt(e.raw_p50_tokens)})</dd>`:""}
+        ${e.window_points&&e.window_points.p75?`<dt>Limit points</dt><dd>${Object.entries(e.window_points.p75).map(([w,v])=>`${esc(w)} ~${v}`).join(", ")} (${hint("top of the usual range","usual")})</dd>`:""}
+        ${e.pairs&&Object.keys(e.pairs).length?`<dt>Models</dt><dd>${Object.entries(e.pairs).map(([k,v])=>`<span class="mono">${esc(k)}</span> ${Math.round(v*100)}%`).join(" · ")}</dd>`:""}
+        ${e.signals?`<dt>Looked like</dt><dd>${e.signals.ac} AC · ${e.signals.words} words · ${e.signals.files} files named · ${esc(e.kind||"")}</dd>`:""}</dl>
+      ${e.by_agent&&Object.keys(e.by_agent).length?`<div><h3 style="font-size:13px;margin:4px 0 8px">Per worker: ${hint("typical","typ")} / ${hint("bad case","bad")} tokens</h3>${(()=>{const ent=Object.entries(e.by_agent).sort((a,b)=>(b[1].p50||0)-(a[1].p50||0));const mx=Math.max(...ent.map(([,v])=>v.p90||v.p50||0),1);
+        return ent.map(([a,v])=>`<div class="hb" style="grid-template-columns:150px minmax(0,1fr) 110px"><span>${chip(rowWho(a),{sm:true})}</span><span class="tr"><i style="width:${(v.p50||0)/mx*100}%;background:${AG[akey(rowWho(a))].c}"></i></span><span class="num" style="text-align:right">${kfmt(v.p50)} <span class="muted">/ ${kfmt(v.p90)}</span></span></div>`).join("")})()}</div>`:""}
+      ${(e.neighbors||[]).length?`<div><h3 style="font-size:13px;margin:4px 0 8px">Based on ${e.k} of ${e.n} past features</h3><table class="tbl"><thead><tr><th>Feature</th><th>Kind</th><th class="r">Tokens</th><th class="r">Cost today</th><th class="r">Distance</th></tr></thead><tbody>${e.neighbors.map(n=>{const d=["archive/features/"+n.slug,"archive/side-tasks/"+n.slug].find(k=>M.byDir.has(k));
+        return `<tr class="${d?"c":""}" ${d?oa("item",d):""}><td>${esc(human(n.slug))}</td><td>${esc(n.kind)}</td><td class="r num">${kfmt(n.tokens)}</td><td class="r num">${usd(n.cost_usd)}</td><td class="r num">${n.distance}</td></tr>`}).join("")}</tbody></table></div>`:""}
+      <p class="note">An estimate by analogy: what the most similar archived features in this project measurably cost. Refresh it with:</p>${cmdBox(`bash ${META.art}/autoresearch/tools/estimate.sh ${META.art}/${it.dir} --write --report`)}`},
     deferred:()=>it.deferredList.map(d=>`<div class="ent" style="--c:${d.status==="open"?"var(--warn)":"var(--line-2)"}"><div class="eh"><span class="mono">${esc(d.id)}</span><b>${esc(d.title)}</b><span class="badge ${d.status==="open"?"b-warn":"b-info"}">${esc(d.status)}</span></div><dl class="eb">${Object.entries(d.f).filter(([k])=>k!=="status").map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>`).join(""),
     memory:()=>facts.length?facts.map(f=>`<div class="ent" style="--c:${GCOL[GROUP(f.type)]};cursor:pointer" ${oa("fact",f.id)}><div class="eh"><span class="tm">${esc(f.decided)}</span><span class="chip">${esc(f.type)}</span>${f.supersededBy?'<span class="badge b-info">superseded</span>':""}</div><div style="font-size:13px">${esc(f.text)}</div></div>`).join(""):'<p class="muted">No curated facts name this folder as their source yet.</p>'};
   const cur=tab&&T[tab]?tab:"timeline";const lastT=e.length?e[e.length-1].t:it.lastT;
@@ -1252,18 +1373,18 @@ function landing(msg){main.className="main";renderRail();
     ${fsa?`<p>Or read the project folder directly. Chrome and Edge only; the page asks for read access once.</p><button class="btn" id="pickDir">Open project folder…</button>`:`<p class="note">Reading a folder directly needs Chrome or Edge.</p>`}</div>`;
   const b=$("#pickDir");if(b)b.onclick=()=>startLive()}
 async function startLive(){if(!("showDirectoryPicker" in window)){toast("Live mode needs Chrome or Edge. The snapshot refreshes after every session.");return}
-  try{let h=LIVE_HANDLE;if(!h){const st=await IDB.get("kv",["handle"]);h=st[0]}
+  try{let h=LIVE_HANDLE||await savedHandle();
     if(h&&(await h.queryPermission({mode:"read"}))!=="granted"&&(await h.requestPermission({mode:"read"}))!=="granted")h=null;
-    if(!h)h=await showDirectoryPicker({id:"talaka-project",mode:"read"});
-    await Live.attach(h);LIVE_HANDLE=h;IDB.put("kv",[["handle",h]]);SRC=Live;await loadFrom(await Live.list());store.set("live","1");schedule();route();toast("Live: reading "+META.art+"/ every 5 s")}
+    if(!h){h=await showDirectoryPicker({id:pickerId(),mode:"read"});const bad=folderMismatch(h);if(bad){toast(bad);return}}
+    await Live.attach(h);LIVE_HANDLE=h;IDB.put("kv",[[handleKey(),h]]);SRC=Live;await loadFrom(await Live.list());store.set(liveKey(),"1");schedule();route();toast("Live: reading "+META.art+"/ every 5 s")}
   catch(e){if(e&&e.name==="AbortError")return;toast(String(e.message||e))}}
-async function stopLive(){store.set("live","0");try{SRC=Snap;await loadFrom(await Snap.list());schedule();route();toast("Back to the snapshot")}catch(e){SRC=null;M=null;landing("No snapshot found.")}}
+async function stopLive(){store.set(liveKey(),"0");try{SRC=Snap;await loadFrom(await Snap.list());schedule();route();toast("Back to the snapshot")}catch(e){SRC=null;M=null;landing("No snapshot found.")}}
 async function boot(){renderTop();
-  try{SRC=Snap;const list=await Snap.list();
-    if(store.get("live","0")==="1"&&"showDirectoryPicker" in window){const st=await IDB.get("kv",["handle"]);const h=st[0];if(h&&(await h.queryPermission({mode:"read"}))==="granted"){try{await Live.attach(h);LIVE_HANDLE=h;SRC=Live;await loadFrom(await Live.list());schedule();route();return}catch(e){SRC=Snap}}}
+  try{SRC=Snap;let list=await Snap.list();
+    if(store.get(liveKey(),"0")==="1"){try{if(await restoreLive())return}catch(e){}SRC=Snap;list=await Snap.list()}
     await loadFrom(list);schedule();route()}
   catch(e){SRC=null;
-    if("showDirectoryPicker" in window){try{const st=await IDB.get("kv",["handle"]);const h=st[0];if(h&&(await h.queryPermission({mode:"read"}))==="granted"){await Live.attach(h);LIVE_HANDLE=h;SRC=Live;await loadFrom(await Live.list());schedule();route();return}}catch(_){}}
+    try{if(await restoreLive())return}catch(_){}
     landing()}}
 boot();
 </script>

@@ -10,6 +10,87 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — estimates from past work, pace look-ahead, model efficiency
+
+- **`estimate.sh` estimates a feature from what similar features in this project measurably
+  cost.** It matches on acceptance criteria, spec and plan size, files named and kind of work,
+  then reports tokens and cost as typical, usual range and bad case (the 50th, 25th–75th and
+  90th percentiles; cost re-priced at today's prices), an S/M/L/XL size
+  from this project's own quartiles, per-agent ranges, the provider/model mix, and the features
+  it rests on. Below 5 measured past features it exits 3 instead of guessing. `--write` saves
+  `estimate.json` in the feature folder; the coordinator runs it after `/architecture-planning`.
+  `--agent NAME` alone estimates one run of that worker from the cost log.
+- **Calibration.** Zlydni runs `estimate.sh --close` before archiving: actual ÷ the first
+  estimate goes to `runs/estimates.jsonl`. After three closed estimates, the median ratio scales
+  new estimates (per kind once a kind has three); the unadjusted typical figure is kept beside it.
+  `estimate.sh --calibration --report` shows the record.
+- **Overrun and budget gate.** `overrun` is set once a feature has spent more than the bad case of
+  similar ones. `Estimate gate` in `.tlk/PROJECT.md` (`cost=10 size=XL`) makes a large estimate
+  a stop for the user before `@cmok`.
+- **Limit points per model.** When the statusline keeps `.tlk/usage.env` fresh, measured rows
+  record the points of the 5h and 7d windows each run took (`"limits"`); `estimate.sh` learns
+  points per token for each provider/model pair (after 3 runs) and `--need` prints what the
+  next step should take.
+- **`pace.sh --need "5h=N 7d=M"` looks ahead.** It adds `fits=yes|no|unknown`: `no` when the
+  step would push a window to its stop threshold partway, with the wait until the reset in the
+  reason and from `--delay`. Without `--need`, output is unchanged.
+- **`analyze-metrics.sh --report --by-model`** compares, per agent, the provider/model pairs it
+  ran on: tokens and cost per run, accuracy, and a verdict against the agent's most-used pair,
+  only with ≥ 3 runs on each side. Veles reads it to pick model-swap trials, recorded as
+  `--variant model:<provider>/<model>`.
+- **Dashboard.** A feature with an estimate shows its size on the card and gets an *Estimate*
+  tab: the range as a bar, with spent or actual against it, per-worker ranges, the provider/model
+  mix, and the past features it rests on (linked). A feature past its bad case gets an "over
+  estimate" badge and an Inbox item, as does one stopped by the estimate gate. The Cost view
+  gains a *Models* table (per worker and provider/model: runs, tokens and $ per run, accuracy,
+  verdict vs the most-used pair) and *Estimates vs actual* (median actual ÷ estimate, open
+  estimates, the last closed ones).
+- **Fair model comparisons.** Comparing models on the work they happened to get is biased: a
+  model picked for the hard features looks expensive. Two fixes, shown before the raw table in
+  `analyze-metrics.sh --by-model`, the dashboard and Veles' reading order:
+  - *Adjusted for feature size*: `estimate.sh --close` records, per worker, its provider/model,
+    tokens ÷ what the estimate expected of it, and cost per 1M expected tokens. Models are
+    compared on that.
+  - *Model trials* (opt-in, `Model trials` in PROJECT.md, e.g. `cmok=sonnet rate=10`):
+    `model-trial.sh` flips a weighted coin once per feature and worker (sticky, in
+    `<feature>/trials.json`), and the coordinator runs the worker on the trial model when it
+    says so. Rows are tagged `model:<model>` / `trial-control`, and trial vs control is compared
+    on cost per unit of expected work. Bagnik and Zlydni are never trialled.
+- **Percentiles in words.** Reports and the dashboard say *typical* (p50), *usual range*
+  (p25–p75) and *bad case* (p90: only 1 in 10 cost more), with hover hints; the JSON keys are
+  unchanged.
+- New settings: `Model trials`, `Estimate gate`, `TALAKA_ESTIMATE_K`, `TALAKA_ESTIMATE_MIN_HISTORY`,
+  `TALAKA_ESTIMATE_MIN_POINTS`, `TALAKA_MODEL_MIN_RUNS`, `TLK_PROVIDER`.
+
+### Added — metrics rows record provider/model pairs
+
+- **Every measured row in `metrics.jsonl` and `runs/cost.jsonl` now carries `"models"`**: one entry
+  per provider/model pair the run used, with its `tokens`, `cost_usd` and `price_source`. The
+  same model costs different money, and uses up limits at a different rate, depending on who
+  serves it, so cost can now be compared per model and per provider. This is the groundwork for
+  estimating new work from what similar past work cost. Rows from `--tokens` (a caller's guess)
+  get `"models":null`: a guess cannot say which model it was.
+- **`collect-usage.sh` works out the provider for each turn.** omp writes it on every turn;
+  otherwise a Bedrock (`us.anthropic.claude-…-v1:0`) or Vertex (`claude-…@date`) model id names
+  it, and failing that the harness settings do (`CLAUDE_CODE_USE_BEDROCK` / `_VERTEX` /
+  `_FOUNDRY`, or a non-Anthropic `ANTHROPIC_BASE_URL`, which counts as `gateway`). `TLK_PROVIDER`
+  overrides. `--json` gains `by_pair`; `by_model` is unchanged.
+- **Prices per provider.** `pricing.json` can hold `providers.<name>.models`, which wins over the
+  list prices for that provider. A partner provider priced at the list price is now named on
+  stderr instead of passing silently.
+
+### Fixed — Live mode on the dashboard reads the right project (#77)
+
+- Dashboards of different projects opened from one origin shared one saved folder, one folder
+  picker id and one "Live is on" flag, so Live mode re-attached the first project's folder
+  everywhere. All three are now keyed by the snapshot's project, and a picked or saved folder
+  whose name is not that project's is refused rather than attached.
+
+### Fixed — model ids with a date or partner prefix are priced as their model
+
+- A dated id (`claude-haiku-4-5-20251001`), a Bedrock id or a Vertex id was missing from the price
+  table and fell to the default model's rate. Prices are now looked up by the bare model id.
+
 ### Fixed — side-tasks on the dashboard; a shorter Archived column
 
 - **Side-tasks show on the Work view.** The snapshot never collected `.tlk/side-tasks/`, so live

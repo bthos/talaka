@@ -18,6 +18,8 @@
 - **Side-task promotion:** `files=5 areas=2 gaps=3`
 - **Prose audit:** `off`
 - **Pace thresholds:** `<optional: override usage-limit pace rules, e.g. slow5h=-15 slow7d=-10 push5h=20 push7d=10 stop5h=90 stop7d=95 — any subset. Read by talaka/statusline/tools/pace.sh and the statusline.>`
+- **Estimate gate:** `<optional: when a feature's estimate asks for the user's go-ahead before the build, e.g. cost=10 size=XL — p75 cost above cost (USD), or size at or above size. Read by .tlk/autoresearch/tools/estimate.sh.>`
+- **Model trials:** `<optional: let a coin decide which model a worker runs on, for a fair comparison, e.g. cmok=sonnet rate=10 — one or more worker=model pairs and the % of features that get the trial model. Bagnik and Zlydni are never trialled. Read by .tlk/autoresearch/tools/model-trial.sh.>`
 
 > **Side-task promotion.** A side-task (`.tlk/side-tasks/`, see PIPELINE.md → *Side-tasks*) that touches more than `files` files or `areas` top-level areas, or leaves more than `gaps` open known gaps, is promoted to a feature. Contract changes promote it whatever the numbers. Without this line the defaults above apply.
 

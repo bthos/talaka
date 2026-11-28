@@ -45,7 +45,10 @@
 #                      its own usage rather than the session's.
 #   --pricing          Price table. Default: <artefacts>/autoresearch/pricing.json,
 #                      falling back to the kit template next to this script.
-#   --json             Full breakdown (default).
+#   --json             Full breakdown (default). `by_pair` lists usage per
+#                      provider/model pair: tokens, cost, and which price was
+#                      used. TLK_PROVIDER names the provider for turns whose
+#                      transcript does not (see PROVIDER below).
 #   --tokens           Total tokens only, one integer — for `--tokens "$(...)"`.
 #   --cost             Cost in USD only, one number.
 #
@@ -86,7 +89,7 @@ while [ $# -gt 0 ]; do
     --json)           MODE="json"; shift ;;
     --tokens)         MODE="tokens"; shift ;;
     --cost)           MODE="cost"; shift ;;
-    -h|--help)        sed -n '2,57p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)        sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "collect-usage: unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -388,6 +391,7 @@ if [ "$HARNESS" = omp ]; then
           type: "assistant", timestamp: .timestamp, isSidechain: $side,
           message: {
             model: (.message.model // "unknown"),
+            provider: (.message.provider // null),
             harness_cost: ($u.cost.total // null),
             usage: {
               input_tokens: (($u.input // 0) + ($u.orchestration.input // 0)),
@@ -406,7 +410,7 @@ if [ "$HARNESS" = omp ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Sum usage. One pass, grouped by model.
+# Sum usage. One pass, grouped by provider/model pair.
 #
 # Counted token kinds, all of them billed and all of them real:
 #   input_tokens                            uncached input
@@ -421,14 +425,47 @@ fi
 # line. When the per-TTL breakdown is absent (older transcripts), the total in
 # cache_creation_input_tokens falls back to the 5m rate and the row says so.
 #
-# A model the price table does not list (omp runs any provider's models) is
-# priced from the harness's own figure when the transcript carries one, and
-# from the default model's rate otherwise; the output names which.
+# PROVIDER. The same model costs different money, and spends different limits,
+# depending on who serves it, so every row is keyed by (provider, model):
+#   - omp writes `message.provider` on every turn; that wins.
+#   - a Bedrock model id (`[us.]anthropic.claude-…-v1:0`) means bedrock, a
+#     Vertex one (`claude-…@2025…`) means vertex.
+#   - otherwise $PROVIDER_DEFAULT, worked out below from the harness's own
+#     settings (CLAUDE_CODE_USE_BEDROCK/VERTEX/FOUNDRY, a non-Anthropic
+#     ANTHROPIC_BASE_URL), and overridable with TLK_PROVIDER.
+# The raw model id is kept; prices are looked up by the bare id (no provider
+# prefix, version suffix, @date or -YYYYMMDD date), so a dated Claude Code id
+# such as claude-haiku-4-5-20251001 finds claude-haiku-4-5.
+#
+# Price lookup per pair, first hit wins, and `price_source` says which:
+#   provider    pricing.json `providers.<provider>.models.<bare id>`
+#   first-party pricing.json `models.<bare id>` — for a partner provider this
+#               is the Anthropic list price, and a warning says so
+#   harness     the transcript's own cost figure (omp)
+#   default     the default model's rate — a guess, and the output names it
 # ---------------------------------------------------------------------------
+if [ -n "${TLK_PROVIDER:-}" ]; then PROVIDER_DEFAULT=$TLK_PROVIDER
+elif [ "$HARNESS" = omp ]; then PROVIDER_DEFAULT=unknown
+elif [ -n "${CLAUDE_CODE_USE_BEDROCK:-}" ] && [ "${CLAUDE_CODE_USE_BEDROCK}" != 0 ]; then PROVIDER_DEFAULT=bedrock
+elif [ -n "${CLAUDE_CODE_USE_VERTEX:-}" ] && [ "${CLAUDE_CODE_USE_VERTEX}" != 0 ]; then PROVIDER_DEFAULT=vertex
+elif [ -n "${CLAUDE_CODE_USE_FOUNDRY:-}" ] && [ "${CLAUDE_CODE_USE_FOUNDRY}" != 0 ]; then PROVIDER_DEFAULT=foundry
+else
+  case "${ANTHROPIC_BASE_URL:-}" in
+    ''|*://api.anthropic.com|*://api.anthropic.com/*) PROVIDER_DEFAULT=anthropic ;;
+    *) PROVIDER_DEFAULT=gateway ;;
+  esac
+fi
+
 result=$(jq -s \
   --argjson since "$SINCE_ARG" \
   --argjson sidechain_only "$([ "$SIDECHAIN_ONLY" = true ] && echo true || echo false)" \
+  --arg provider_default "$PROVIDER_DEFAULT" \
   --slurpfile pricing_arr "$_PRICE_FILE" '
+  def bare: sub("^([a-z]{2,4}\\.)?anthropic\\."; "") | sub("-v[0-9]+(:[0-9]+)?$"; "")
+            | sub("@.*$"; "") | sub("-[0-9]{8}$"; "");
+  def shape_provider: if test("^([a-z]{2,4}\\.)?anthropic\\.") then "bedrock"
+                      elif test("^claude-.*@") then "vertex" else null end;
+  def tok: .input + .cache_write_5m + .cache_write_1h + .cache_write_untyped + .cache_read + .output;
   ($pricing_arr[0] // null) as $pricing
   | [ .[]
       | select(.message.usage != null)
@@ -439,72 +476,91 @@ result=$(jq -s \
                | sub("\\.[0-9]+Z$"; "Z")
                | fromdateiso8601? // 0) >= $since)
         )
-      | { model: (.message.model // "unknown"), u: .message.usage,
+      | (.message.model // "unknown") as $model
+      | { model: $model,
+          provider: (.message.provider // ($model | shape_provider) // $provider_default),
+          u: .message.usage,
           hc: (.message.harness_cost // null) }
     ] as $rows
   | ($rows | length) as $n
   | ($pricing._fallback_multipliers // {}) as $mult
   | ($rows
-     | group_by(.model)
+     | group_by([.provider, .model])
      | map({
-         key: .[0].model,
-         value: {
-           input:          (map(.u.input_tokens // 0)            | add // 0),
-           cache_write_5m: (map(.u.cache_creation.ephemeral_5m_input_tokens // 0) | add // 0),
-           cache_write_1h: (map(.u.cache_creation.ephemeral_1h_input_tokens // 0) | add // 0),
-           # Only used when the per-TTL split is missing entirely.
-           cache_write_untyped: (map(
-               if (.u.cache_creation | type) == "object"
-               then 0 else (.u.cache_creation_input_tokens // 0) end) | add // 0),
-           cache_read:     (map(.u.cache_read_input_tokens // 0) | add // 0),
-           output:         (map(.u.output_tokens // 0)           | add // 0),
-           harness_cost:   (map(.hc) | if all(. == null) then null else (map(. // 0) | add) end),
-           messages:       length
-         }
+         provider:       .[0].provider,
+         model:          .[0].model,
+         input:          (map(.u.input_tokens // 0)            | add // 0),
+         cache_write_5m: (map(.u.cache_creation.ephemeral_5m_input_tokens // 0) | add // 0),
+         cache_write_1h: (map(.u.cache_creation.ephemeral_1h_input_tokens // 0) | add // 0),
+         # Only used when the per-TTL split is missing entirely.
+         cache_write_untyped: (map(
+             if (.u.cache_creation | type) == "object"
+             then 0 else (.u.cache_creation_input_tokens // 0) end) | add // 0),
+         cache_read:     (map(.u.cache_read_input_tokens // 0) | add // 0),
+         output:         (map(.u.output_tokens // 0)           | add // 0),
+         harness_cost:   (map(.hc) | if all(. == null) then null else (map(. // 0) | add) end),
+         messages:       length
        })
-     | from_entries) as $by_model
-  | ($by_model | to_entries
-     | map(.value | .input + .cache_write_5m + .cache_write_1h + .cache_write_untyped
-                  + .cache_read + .output)
-     | add // 0) as $total
-  | ($pricing
-     | if . == null then null
-       else
-         ($by_model | to_entries | map(
-            . as $m
-            | ($pricing.models[$m.key] // null) as $own
-            | ($own // $pricing.models[$pricing.default_model // ""] // null) as $p
-            | if $own == null and $m.value.harness_cost != null then $m.value.harness_cost
-              elif $p == null then 0
-              else
-                # Per-kind price when the table has one; otherwise the published
-                # multiplier applied to the input price. Never a flat rate.
-                ($p.cache_write_5m // ($p.input * ($mult.cache_write_5m // 1.25))) as $w5
-              | ($p.cache_write_1h // ($p.input * ($mult.cache_write_1h // 2.00))) as $w1h
-              | ($p.cache_read     // ($p.input * ($mult.cache_read     // 0.10))) as $cr
-              | ( $m.value.input               * $p.input  / 1000000 )
-              + ( $m.value.output              * $p.output / 1000000 )
-              + ( $m.value.cache_write_5m      * $w5       / 1000000 )
-              + ( $m.value.cache_write_1h      * $w1h      / 1000000 )
-              + ( $m.value.cache_write_untyped * $w5       / 1000000 )
-              + ( $m.value.cache_read          * $cr       / 1000000 )
-              end
-          ) | add // 0)
-       end) as $cost
+     | map(. as $m
+         | ($m.model | bare) as $b
+         | (($pricing.providers[$m.provider].models[$b]) // null) as $prov
+         | (($pricing.models[$b]) // null) as $fp
+         | ($prov // $fp) as $own
+         | (if $pricing == null then null
+            elif $prov != null then "provider"
+            elif $fp != null then "first-party"
+            elif $m.harness_cost != null then "harness"
+            else "default" end) as $src
+         | ($own // $pricing.models[$pricing.default_model // ""] // null) as $p
+         | $m + {
+             tokens: ($m | tok),
+             price_source: $src,
+             cost_usd: (
+               if $src == null then null
+               elif $src == "harness" then $m.harness_cost
+               elif $p == null then 0
+               else
+                 # Per-kind price when the table has one; otherwise the published
+                 # multiplier applied to the input price. Never a flat rate.
+                 ($p.cache_write_5m // ($p.input * ($mult.cache_write_5m // 1.25))) as $w5
+               | ($p.cache_write_1h // ($p.input * ($mult.cache_write_1h // 2.00))) as $w1h
+               | ($p.cache_read     // ($p.input * ($mult.cache_read     // 0.10))) as $cr
+               | ( $m.input               * $p.input  / 1000000 )
+               + ( $m.output              * $p.output / 1000000 )
+               + ( $m.cache_write_5m      * $w5       / 1000000 )
+               + ( $m.cache_write_1h      * $w1h      / 1000000 )
+               + ( $m.cache_write_untyped * $w5       / 1000000 )
+               + ( $m.cache_read          * $cr       / 1000000 )
+               end) })
+    ) as $pairs
+  | ($pairs | group_by(.model) | map({
+       key: .[0].model,
+       value: {
+         input:               (map(.input) | add),
+         cache_write_5m:      (map(.cache_write_5m) | add),
+         cache_write_1h:      (map(.cache_write_1h) | add),
+         cache_write_untyped: (map(.cache_write_untyped) | add),
+         cache_read:          (map(.cache_read) | add),
+         output:              (map(.output) | add),
+         harness_cost:        (map(.harness_cost) | if all(. == null) then null else (map(. // 0) | add) end),
+         messages:            (map(.messages) | add)
+       } }) | from_entries) as $by_model
   | { source: "transcript", messages: $n, by_model: $by_model,
-      tokens_total: $total, cost_usd: $cost,
+      by_pair: ($pairs | map({provider, model, tokens, cost_usd, price_source, messages,
+                              input, output, cache_read, cache_write_5m, cache_write_1h, cache_write_untyped})),
+      tokens_total: ($pairs | map(.tokens) | add // 0),
+      cost_usd: (if $pricing == null then null else ($pairs | map(.cost_usd) | add // 0) end),
       priced: ($pricing != null),
       prices: ($pricing | if . == null then null else
           { verified: (._verified // false), fetched: (._fetched // null),
             source_url: (._source_url // null) } end),
-      untyped_cache_writes: ($by_model | to_entries | map(.value.cache_write_untyped) | add // 0),
-      harness_cost_usd: ($by_model | [.[].harness_cost] | if all(. == null) then null else (map(. // 0) | add) end),
-      harness_priced_models: ($pricing | if . == null then [] else
-          ($by_model | to_entries
-           | map(select((.key | IN($pricing.models | keys[]) | not) and .value.harness_cost != null) | .key)) end),
-      unpriced_models: ($pricing | if . == null then [] else
-          ($by_model | to_entries
-           | map(select((.key | IN($pricing.models | keys[]) | not) and .value.harness_cost == null) | .key)) end) }
+      untyped_cache_writes: ($pairs | map(.cache_write_untyped) | add // 0),
+      harness_cost_usd: ($pairs | map(.harness_cost) | if all(. == null) then null else (map(. // 0) | add) end),
+      harness_priced_models: ($pairs | map(select(.price_source == "harness") | .model) | unique),
+      unpriced_models: ($pairs | map(select(.price_source == "default") | .model) | unique),
+      first_party_priced: ($pairs | map(select(.price_source == "first-party"
+                              and (.provider | IN("anthropic", "unknown") | not))
+                              | .provider + "/" + .model) | unique) }
 ' "${SUM_FILES[@]}")
 
 n=$(printf '%s' "$result" | jq -r '.messages')
@@ -517,6 +573,8 @@ unpriced=$(printf '%s' "$result" | jq -r '.unpriced_models | join(",")')
 [ -z "$unpriced" ] || echo "collect-usage: no price for model(s): $unpriced — priced at the default model's rate." >&2
 harness_priced=$(printf '%s' "$result" | jq -r '.harness_priced_models | join(",")')
 [ -z "$harness_priced" ] || echo "collect-usage: no price for model(s): $harness_priced — priced from the $HARNESS transcript's own cost figure." >&2
+first_party=$(printf '%s' "$result" | jq -r '.first_party_priced | join(",")')
+[ -z "$first_party" ] || echo "collect-usage: no provider price for $first_party — priced at Anthropic's list price. Add providers.<name>.models to pricing.json for the real rate." >&2
 
 # Say it out loud when the price table has never been fetched. A cost computed
 # from seed values is a real number from a possibly stale table, and the

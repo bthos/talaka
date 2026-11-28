@@ -292,4 +292,30 @@ test_viewer_has_a_settings_view() {
   assert_file_contains "$KIT_ROOT/dashboard/viewer.html" 'settings:vSettings'
 }
 
+test_viewer_live_mode_is_keyed_per_project() {
+  # Issue #77: dashboards of different projects opened from one origin shared a
+  # single saved folder handle, picker id and "live" flag, so Live mode read the
+  # first project's .tlk/ everywhere.
+  local v="$KIT_ROOT/dashboard/viewer.html"
+  assert_file_not_contains "$v" '[["handle",' "no fixed IndexedDB key for the folder handle"
+  assert_file_not_contains "$v" 'id:"talaka-project"' "no fixed picker id"
+  assert_file_not_contains "$v" 'store.set("live",' "no fixed live flag"
+  assert_file_contains "$v" 'IDB.put("kv",[[handleKey(),h]])' "the handle is saved under the project's key"
+  assert_file_contains "$v" 'id:pickerId()' "the picker id is per project"
+  assert_file_contains "$v" 'folderMismatch(h)' "a picked folder is checked against the snapshot's project"
+}
+
+test_viewer_shows_estimates_and_models() {
+  # estimate.sh writes <feature>/estimate.json and runs/estimates.jsonl; metrics
+  # rows carry "models". The viewer reads all three.
+  local v="$KIT_ROOT/dashboard/viewer.html"
+  assert_file_contains "$v" 'estimate\.json|LESSONS' "estimate.json is read eagerly with the other feature files"
+  assert_file_contains "$v" 'artText("autoresearch/runs/estimates.jsonl")' "closed estimates are read"
+  assert_file_contains "$v" 'models:Array.isArray(r.models)' "rows keep their provider/model pairs"
+  assert_file_contains "$v" '["estimate",' "a feature with an estimate gets an Estimate tab"
+  assert_file_contains "$v" 'is past its estimate' "an overrun reaches the inbox"
+  assert_file_contains "$v" 'function modelFair()' "trials and size-adjusted comparisons come from closed estimates"
+  assert_file_contains "$v" 'only 1 in 10 similar past features cost more' "percentiles are explained in words"
+}
+
 run_tests "$@"

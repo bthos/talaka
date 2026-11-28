@@ -53,7 +53,7 @@ The composite metric Veles ratchets on is `accuracy − λ·cost`. That only mea
 | `collect-usage.sh` | Reads the per-message `usage` blocks out of the session transcript — input, output, 5-minute cache writes, 1-hour cache writes and cache reads, per model. Reads Claude Code (`~/.claude/projects/`) and omp (`~/.omp/agent/sessions/`, or the file omp names in `PI_SESSION_FILE`); `--harness claude\|omp` picks one, `--transcript <file>` reads a given file. Includes the session's subagent transcripts; given `--agent`, counts only the subagent that made that agent's `--mark-start` call. A model the price table lacks is priced from omp's own per-turn cost when the transcript has it. Matches the project on Windows whether the path reads `/c/…` or `C:\…`. Exits 3 rather than return a number it could not measure. |
 | `pricing.json` | Prices per model **and per token kind**. The two cache-write TTLs are priced differently (1.25× and 2× input), so folding them together understates a Claude Code session badly. Carries `_source_url`, `_fetched` and `_verified`. |
 | `fetch-pricing.sh` | Rewrites `pricing.json` from Anthropic's published price list. Run it before trusting a dollar figure; `--check` exits 4 when the table is stale. |
-| `record-metrics.sh --mark-start` → `record-metrics.sh` | The first call, on entry, writes the start time to `.tlk/autoresearch/runs/.start-<agent>`; the second reads it as `--since`, derives `--wall-ms`, writes the row and tags it `"source":"measured"`. Without a start the row is `"estimated"` (a caller's assertion) or `"none"` — and only `measured` rows feed the composite. |
+| `record-metrics.sh --mark-start` → `record-metrics.sh` | The first call, on entry, writes the start time to `.tlk/autoresearch/runs/.start-<agent>`; the second reads it as `--since`, derives `--wall-ms`, writes the row and tags it `"source":"measured"`, with `"models"` listing each provider/model pair the run used (`provider`, `model`, `tokens`, `cost_usd`, `price_source`). Without a start the row is `"estimated"` (a caller's assertion) or `"none"` — and only `measured` rows feed the composite. |
 | `analyze-metrics.sh` | Reads the rows back. Ranks agents and skills by measured cost against the accuracy it bought, names the one with composite headroom, and prints how old the price table is. Veles runs this before picking a target. |
 
 These tools are copied into `.tlk/autoresearch/tools/`. `run.sh --init` (which `init.sh` re-runs on every kit update) refreshes a copy that is still exactly what an earlier kit shipped, and keeps one the project has edited.
@@ -220,3 +220,28 @@ Set this to any CLI that accepts the prompt on stdin and emits a single `0` or `
 ```
 
 N lives in `PROJECT.md` next to the judge command rather than in `settings.json` `"env"`: that env reaches only Claude's own tool calls, so a ratchet run from a terminal would score with a different N than the same run from an agent.
+
+## Estimates from past work
+
+The same measured rows also answer "what will this cost?". `estimate.sh` works by analogy and never guesses. It finds the archived features that look most like the one at hand: acceptance criteria in `spec.md`, words in its spec and plan, source paths those name, and kind (feature, fix, CLI, side-task). It then reports what those features measurably cost:
+
+- **Range, not a number.** Tokens and cost as *typical* (the middle of the similar features, the 50th percentile or p50), the *usual range* (where the middle half landed, p25–p75) and the *bad case* (only 1 in 10 cost more, p90). Cost is re-priced at today's `pricing.json` from each run's per-kind token counts, so a price change doesn't skew old work.
+- **Size.** S / M / L / XL, the quarter of *this project's* features the typical cost falls in.
+- **Per agent, per model.** Ranges per agent, and the provider/model mix the similar features ran on.
+- **Limit points.** Once runs have recorded how many points of the 5h and 7d windows they took (`"limits"`, written when the statusline keeps `.tlk/usage.env` fresh), tokens convert to points per provider/model pair. Different models use up limits at different rates. `estimate.sh --need` hands that to `pace.sh --need`, which says whether the next step fits before a window hits its stop threshold.
+- **Spent, remaining, overrun.** What the feature has spent so far; `overrun` once that passes the bad case.
+- **Calibration.** Zlydni closes each estimate after the commit (`estimate.sh --close`): actual ÷ the typical estimate goes to `runs/estimates.jsonl`. After three closed estimates, the median ratio scales later estimates (per kind when there are three of that kind), and the unadjusted typical figure is kept beside it.
+- **Gate.** `Estimate gate` in `.tlk/PROJECT.md` (`cost=10 size=XL`) makes a large estimate a stop for the user before the build.
+
+Below `TALAKA_ESTIMATE_MIN_HISTORY` (5) measured features, it exits 3 rather than give a number.
+
+## Which model is cheaper for what
+
+Every measured row records the provider/model pairs it ran on. The same model can cost different money, and use up limits differently, on Anthropic, Bedrock, Vertex, Foundry or a gateway. `analyze-metrics.sh --report --by-model` (and the dashboard's *Models* panel) compares them three ways, fairest first:
+
+1. **Trials.** With `Model trials` set in `.tlk/PROJECT.md` (`cmok=sonnet rate=10`), the coordinator asks `model-trial.sh` before invoking a listed worker on a feature. A weighted coin, flipped once per feature and worker and remembered in `<feature>/trials.json`, decides whether the worker runs on the trial model or its own. Because chance picked the model, not the person or the task, trial vs control is a fair comparison. Rows are tagged `model:<model>` or `trial-control`. Extra fix rounds a weaker model causes show up as extra cost. Bagnik and Zlydni are never trialled.
+2. **Adjusted for feature size.** When Zlydni closes an estimate, each worker's row records its provider/model, its tokens ÷ what the estimate expected of it (*work*), and its cost per 1M expected tokens (*$ / unit*). The estimate already reflects how big the feature was, so a model handed the big features isn't made to look expensive by them.
+3. **Raw.** Cost per run as it happened. A model picked for harder work looks costlier here.
+
+A verdict (`cheaper`, `cheaper, less accurate`, `costlier`, `no clear difference`) needs 3 features or runs on each side (`TALAKA_MODEL_MIN_RUNS`). Veles reads them in that order to pick model-swap candidates.
+

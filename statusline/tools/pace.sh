@@ -7,9 +7,20 @@
 #   pace.sh --delay             print a /loop ScheduleWakeup delaySeconds for it
 #   pace.sh --snapshot <file>   read this snapshot instead of .tlk/usage.env
 #   pace.sh --max-age <secs>    treat an older snapshot as unavailable (default 600)
+#   pace.sh --need "5h=N 7d=M"  look ahead: will a step that takes N points of the
+#                               5h window and M of the 7d one fit before a window
+#                               hits its stop threshold? Adds fits=… to --mode;
+#                               with --delay, a step that does not fit waits for
+#                               the reset. The numbers come from
+#                               `estimate.sh --need` (learned, never guessed);
+#                               an empty --need is ignored.
 #
 # Output of --mode, one line:
 #   mode=<speed-up|normal|slow-down|stop> window=<5h|7d|> measured=<yes|no> reason="…"
+# and, with --need, before reason:  fits=<yes|no|unknown>
+#   no       used + need reaches a window's stop threshold: do not start the
+#            step now. Wait for the reset, split it, or route it cheaper.
+#   unknown  no measurement, or the needed window is absent.
 #
 # Exit codes:
 #   0  mode decided from a measured snapshot
@@ -183,14 +194,15 @@ pace_read_snapshot() {  # FILE → SNAP_* vars; returns 1 if unreadable
 # --- CLI -----------------------------------------------------------------------
 _pace_main() {
   set -euo pipefail
-  local want=mode snapshot="" max_age=600
+  local want=mode snapshot="" max_age=600 need=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --mode)     want=mode; shift ;;
       --delay)    want=delay; shift ;;
       --snapshot) snapshot="${2:-}"; shift 2 ;;
       --max-age)  max_age="${2:-}"; shift 2 ;;
-      -h|--help)  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
+      --need)     need="${2:-}"; shift 2 ;;
+      -h|--help)  sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
       *) echo "Unknown arg: $1" >&2; return 2 ;;
     esac
   done
@@ -225,6 +237,40 @@ _pace_main() {
     done
   fi
 
+  # Look ahead: does the next step fit under the stop thresholds?
+  local fits="" fit_window="" n5="" n7="" kv
+  if [ -n "$need" ]; then
+    for kv in $need; do
+      case "$kv" in
+        5h=*) n5=${kv#5h=} ;; 7d=*) n7=${kv#7d=} ;;
+        *) echo "--need takes \"5h=N 7d=M\"" >&2; return 2 ;;
+      esac
+    done
+    for kv in "$n5" "$n7"; do
+      [ -z "$kv" ] || [[ $kv =~ ^[0-9]+$ ]] || { echo "--need takes whole points" >&2; return 2; }
+    done
+    if [ "$measured" = no ]; then
+      fits=unknown
+    else
+      fits=unknown
+      if [ -n "$n5" ] && [ "$SNAP_U5" -ge 0 ]; then
+        fits=yes
+        if [ $(( SNAP_U5 + n5 )) -ge "$PACE_STOP_5H" ]; then fits=no; fit_window=5h; fi
+      fi
+      if [ -n "$n7" ] && [ "$SNAP_U7" -ge 0 ]; then
+        [ "$fits" = no ] || fits=yes
+        if [ $(( SNAP_U7 + n7 )) -ge "$PACE_STOP_7D" ]; then fits=no; fit_window=${fit_window:-7d}; fi
+      fi
+      if [ "$fits" = no ]; then
+        local u=$SNAP_U5 nn=$n5 st=$PACE_STOP_5H at=$SNAP_R5
+        [ "$fit_window" = 7d ] && { u=$SNAP_U7; nn=$n7; st=$PACE_STOP_7D; at=$SNAP_R7; }
+        reason="${reason:+$reason; }next step needs ~$nn points of $fit_window: $u + $nn reaches stop at $st — wait for the reset in $(pace_fmt_until $(( at - now ))), split the step, or route it to a cheaper model"
+      elif [ "$fits" = yes ]; then
+        reason="${reason:+$reason; }next step needs ~${n5:-?} of 5h, ~${n7:-?} of 7d — fits"
+      fi
+    fi
+  fi
+
   if [ "$want" = delay ]; then
     # ScheduleWakeup clamps to [60, 3600]; stay inside it.
     local d=1200
@@ -235,9 +281,18 @@ _pace_main() {
         local at=$SNAP_R5; [ "$PACE_WINDOW" = 7d ] && at=$SNAP_R7
         d=$(( at - now )); [ "$d" -lt 60 ] && d=60; [ "$d" -gt 3600 ] && d=3600 ;;
     esac
+    # A step that does not fit waits for the window it would overrun.
+    if [ "$fits" = no ] && [ "$PACE_MODE" != stop ]; then
+      local at=$SNAP_R5; [ "$fit_window" = 7d ] && at=$SNAP_R7
+      d=$(( at - now )); [ "$d" -lt 60 ] && d=60; [ "$d" -gt 3600 ] && d=3600
+    fi
     echo "$d"
   else
-    printf 'mode=%s window=%s measured=%s reason="%s"\n' "$PACE_MODE" "$PACE_WINDOW" "$measured" "$reason"
+    if [ -n "$fits" ]; then
+      printf 'mode=%s window=%s measured=%s fits=%s reason="%s"\n' "$PACE_MODE" "$PACE_WINDOW" "$measured" "$fits" "$reason"
+    else
+      printf 'mode=%s window=%s measured=%s reason="%s"\n' "$PACE_MODE" "$PACE_WINDOW" "$measured" "$reason"
+    fi
   fi
   [ "$measured" = yes ] || return 4
   return 0
