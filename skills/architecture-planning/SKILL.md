@@ -52,6 +52,8 @@ Before returning, produce an **AC-to-test mapping table** in the tech plan:
 
 Every acceptance criterion from `spec.md` must appear in this table with a corresponding test. If a criterion has no test, mark it `pending` and add it to the Known gaps section — Bagnik will block on untested criteria. This mapping prevents the most common source of composite regression: building code that satisfies spec requirements but has no test coverage for them.
 
+**E2E.** An AC only a real browser can prove (a build or load step, a manifest, a service worker, CSP, a flow across pages) needs an E2E spec. When the project has no E2E harness, do not hand-roll one: mark the AC `pending`, name it under Known gaps, and recommend `/e2e-testing setup` in your return.
+
 ## Feature Path
 
 When handoff specifies a feature path (`.tlk/features/YYYY-MM-DD-feature-name/`), write tech plan and architecture docs there. Include this path in handoffs.

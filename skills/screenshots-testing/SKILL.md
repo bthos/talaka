@@ -29,7 +29,7 @@ A diff is **not** a bug and **not** an approval. It is a question for the user. 
 - `/screenshots-testing accept <story ids | all-reviewed>` — the user has approved diffs; update those baselines only.
 - After `/storybook-generating`: the new stories become baselines.
 
-Not for: behaviour (clicks, forms, data): that is the unit and e2e suite. Not for judging whether a design is good: that is `/mockups-creating` and the user.
+Not for: behaviour (clicks, forms, data): that is the unit suite and `/e2e-testing`. Not for judging whether a design is good: that is `/mockups-creating` and the user.
 
 ## Approach
 

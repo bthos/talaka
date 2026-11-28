@@ -10,6 +10,30 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — `e2e-testing` skill
+
+- **`/e2e-testing`** builds and checks end-to-end suites against the artifact that ships: a web
+  app's production build behind its own preview server, an unpacked browser extension, or a
+  packaged Electron app. Modes `setup`, `add <flows | ACs>` and `audit`. The runner already in the
+  project wins; otherwise Playwright.
+- Fixtures replace the world at a seam chosen in order: network interception (reusing
+  `/data-mocking`'s handlers), or a test-only entry point outside the source tree that passes
+  fixture providers to the production composition root. Never a runtime flag in shipped code.
+  Injected providers carry no default, because a default value is a static import the bundler keeps.
+- The test build shares the production bundler options, is built once per run into staging and
+  swapped in, and fails loudly on a missing asset. New `bundle-leaks.sh` checks both directions:
+  fixtures absent from production, real endpoints absent from the test build.
+- Templates: a Playwright config (`retries: 0`, pinned locale and timezone), shared fixtures that
+  seal the network and fail any test whose page logs a console error or throws, an MV3 extension
+  fixture (bundled Chromium, id read from the service worker, DNS sealed with
+  `--host-resolver-rules`), and `harness.spec.ts`, where the harness tests its own seal and guard.
+- Every spec is seen red for the reason it exists before it is kept. `test:all` becomes the
+  gate's Test command only after a green local run; the focused test command stays unit-only.
+- `architecture-planning` recommends `/e2e-testing setup` when an AC needs a real browser and no
+  harness exists. The skill is distilled from a real MV3 extension harness: a missing icon that
+  looked like a headless limit, a 34k-line test bundle pulled in by default parameters, and
+  fixture dates that aged out of a 30-day cache window.
+
 ### Added — `tlk`, and `.tlk/` synced between your own devices
 
 - **The `tlk` command.** `init.sh` installs a launcher into `~/.local/bin` (`~/bin` on Git Bash):
