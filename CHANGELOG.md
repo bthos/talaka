@@ -10,6 +10,20 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — measured tokens and cost under omp (#70)
+
+- **`collect-usage.sh` reads omp transcripts.** Under omp it reads the transcript omp names in
+  `PI_SESSION_FILE`; otherwise it searches omp's sessions dir (`~/.omp/agent/sessions/`, honouring
+  `PI_CODING_AGENT_DIR`, `$XDG_DATA_HOME/omp`, `OMP_PROFILE`) by the `cwd` in each file's header.
+  It sums assistant `usage` (input, output, cacheRead, cacheWrite with its 5m/1h split) across the
+  session and its nested subagent files, and `--agent` narrows to one subagent and what it spawned.
+  When both harnesses have transcripts for the project it takes the one this command runs under,
+  else the one written last. `--harness claude|omp` (or `TLK_HARNESS`) forces one; `--transcript
+  <file>` reads any file. A model `pricing.json` does not list (omp runs any provider's models) is
+  priced from omp's own per-turn cost rather than the default Claude rate, and stderr says so. The
+  JSON output gains `harness`, `harness_cost_usd` and `harness_priced_models`. `record-metrics.sh`
+  needs no change: rows recorded under omp come out `"source":"measured"` instead of `none`.
+
 ### Changed — a short README; the details moved to `docs/`
 
 - **README.md** went from about 1,060 lines to about 110: what the kit is, how the pipeline works,
