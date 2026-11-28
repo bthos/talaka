@@ -81,6 +81,7 @@ if $INIT; then
   #   analyze-metrics.sh  reads the rows back so Veles can act on them
   #   pricing.json        turns measured tokens into a measured cost
   #   fetch-pricing.sh    refreshes pricing.json from the published price list
+  #   estimate.sh         estimates a feature from the measured cost of similar past ones
   #
   # A copy the project has edited is never overwritten. A copy nobody touched
   # is refreshed: "never overwrite" used to mean a project installed before a
@@ -109,7 +110,7 @@ if $INIT; then
     { [ -f "$_BLOBS_FILE" ] && grep -v " $t\$" "$_BLOBS_FILE" || true; echo "$b $t"; } > "$tmp"
     mv "$tmp" "$_BLOBS_FILE"
   }
-  for _t in record-metrics.sh collect-usage.sh analyze-metrics.sh fetch-pricing.sh pricing.json; do
+  for _t in record-metrics.sh collect-usage.sh analyze-metrics.sh fetch-pricing.sh estimate.sh pricing.json; do
     _src="$TEMPLATES_DIR/tools/$_t"
     _dest="$TOOLS_DIR/$_t"
     _new_blob=$(_blob_of "$_src")

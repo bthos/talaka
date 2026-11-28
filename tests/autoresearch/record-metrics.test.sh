@@ -275,4 +275,36 @@ test_estimated_row_has_no_model_split() {
     "a guessed row never claims a model"
 }
 
+# _measured_run PROJ USED5_START USED5_END RESET5_START RESET5_END → the row
+_measured_run() {
+  local proj="$1" cfg="$1/fakehome" now; now=$(date +%s)
+  mkdir -p "$cfg/projects/p" "$proj/.tlk/autoresearch/runs"
+  printf 'captured_at=%s\nused_5h=%s\nresets_5h=%s\nused_7d=20\nresets_7d=%s\nused_spend=-1\n' "$now" "$2" "$4" "$(( now + 500000 ))" > "$proj/.tlk/usage.env"
+  ( unset PI_SESSION_FILE TLK_HARNESS; CLAUDE_CONFIG_DIR="$cfg" _run "$proj" --mark-start --agent cmok ) >/dev/null 2>&1
+  printf '{"type":"assistant","cwd":"%s","isSidechain":false,"timestamp":"%s","message":{"model":"claude-opus-5","usage":{"input_tokens":100,"output_tokens":200,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}}}}\n' \
+    "$(cd "$proj" && pwd)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" > "$cfg/projects/p/s.jsonl"
+  printf 'captured_at=%s\nused_5h=%s\nresets_5h=%s\nused_7d=21\nresets_7d=%s\nused_spend=-1\n' "$now" "$3" "$5" "$(( now + 500000 ))" > "$proj/.tlk/usage.env"
+  ( unset PI_SESSION_FILE TLK_HARNESS CLAUDE_CODE_USE_BEDROCK ANTHROPIC_BASE_URL
+    CLAUDE_CONFIG_DIR="$cfg" _run "$proj" --feature 2026-08-10-club-invite-link --agent cmok ) >/dev/null 2>&1
+  tail -n1 "$proj/.tlk/features/2026-08-10-club-invite-link/metrics.jsonl"
+}
+
+test_measured_row_records_the_limit_points_it_took() {
+  command -v jq >/dev/null 2>&1 || { skip_test "jq absent"; return; }
+  local proj; proj=$(_proj_with_feature)
+  local r=$(( $(date +%s) + 9000 ))
+  local row; row=$(_measured_run "$proj" 10 14 "$r" "$r")
+  assert_eq '{"5h":[10,14],"7d":[20,21]}' "$(printf '%s' "$row" | jq -c '.limits')" "start and end used % per window"
+  assert_eq "300" "$(printf '%s' "$row" | jq -r '.models[0].input + .models[0].output')" "per-kind tokens kept for re-pricing"
+  assert_file_absent "$proj/.tlk/autoresearch/runs/.start-cmok.usage" "the saved snapshot goes with the mark"
+}
+
+test_a_window_that_reset_mid_run_is_not_recorded() {
+  command -v jq >/dev/null 2>&1 || { skip_test "jq absent"; return; }
+  local proj; proj=$(_proj_with_feature)
+  local r=$(( $(date +%s) + 9000 ))
+  local row; row=$(_measured_run "$proj" 80 3 "$r" "$(( r + 18000 ))")
+  assert_eq '{"7d":[20,21]}' "$(printf '%s' "$row" | jq -c '.limits')" "the 5h window reset, so only 7d is kept"
+}
+
 run_tests "$@"

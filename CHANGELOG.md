@@ -10,6 +10,36 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — estimates from past work, pace look-ahead, model efficiency
+
+- **`estimate.sh` estimates a feature from what similar features in this project measurably
+  cost.** It matches on acceptance criteria, spec and plan size, files named and kind of work,
+  then reports tokens and cost at p25–p90 (cost re-priced at today's prices), an S/M/L/XL size
+  from this project's own quartiles, per-agent ranges, the provider/model mix, and the features
+  it rests on. Below 5 measured past features it exits 3 instead of guessing. `--write` saves
+  `estimate.json` in the feature folder; the coordinator runs it after `/architecture-planning`.
+  `--agent NAME` alone estimates one run of that worker from the cost log.
+- **Calibration.** Zlydni runs `estimate.sh --close` before archiving: actual ÷ the first
+  estimate goes to `runs/estimates.jsonl`. After three closed estimates, the median ratio scales
+  new estimates (per kind once a kind has three); the raw p50 is kept beside it.
+  `estimate.sh --calibration --report` shows the record.
+- **Overrun and budget gate.** `overrun` is set once a feature has spent more than the p90 of
+  similar ones. `Estimate gate` in `.tlk/PROJECT.md` (`cost=10 size=XL`) makes a large estimate
+  a stop for the user before `@cmok`.
+- **Limit points per model.** When the statusline keeps `.tlk/usage.env` fresh, measured rows
+  record the points of the 5h and 7d windows each run took (`"limits"`); `estimate.sh` learns
+  points per token for each provider/model pair (after 3 runs) and `--need` prints what the
+  next step should take.
+- **`pace.sh --need "5h=N 7d=M"` looks ahead.** It adds `fits=yes|no|unknown`: `no` when the
+  step would push a window to its stop threshold partway, with the wait until the reset in the
+  reason and from `--delay`. Without `--need`, output is unchanged.
+- **`analyze-metrics.sh --report --by-model`** compares, per agent, the provider/model pairs it
+  ran on: tokens and cost per run, accuracy, and a verdict against the agent's most-used pair,
+  only with ≥ 3 runs on each side. Veles reads it to pick model-swap trials, recorded as
+  `--variant model:<provider>/<model>`.
+- New settings: `Estimate gate`, `TALAKA_ESTIMATE_K`, `TALAKA_ESTIMATE_MIN_HISTORY`,
+  `TALAKA_ESTIMATE_MIN_POINTS`, `TALAKA_MODEL_MIN_RUNS`, `TLK_PROVIDER`.
+
 ### Added — metrics rows record provider/model pairs
 
 - **Every measured row in `metrics.jsonl` and `runs/cost.jsonl` now carries `"models"`**: one entry

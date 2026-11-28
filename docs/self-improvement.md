@@ -220,3 +220,22 @@ Set this to any CLI that accepts the prompt on stdin and emits a single `0` or `
 ```
 
 N lives in `PROJECT.md` next to the judge command rather than in `settings.json` `"env"`: that env reaches only Claude's own tool calls, so a ratchet run from a terminal would score with a different N than the same run from an agent.
+
+## Estimates from past work
+
+The same measured rows also answer "what will this cost?". `estimate.sh` works by analogy and never guesses. It finds the archived features that look most like the one at hand: acceptance criteria in `spec.md`, words in its spec and plan, source paths those name, and kind (feature, fix, CLI, side-task). It then reports what those features measurably cost:
+
+- **Range, not a number.** Tokens and cost at p25 / p50 / p75 / p90. Cost is re-priced at today's `pricing.json` from each run's per-kind token counts, so a price change doesn't skew old work.
+- **Size.** S / M / L / XL, the quartile of *this project's* features the p50 falls in.
+- **Per agent, per model.** Ranges per agent, and the provider/model mix the similar features ran on.
+- **Limit points.** Once runs have recorded how many points of the 5h and 7d windows they took (`"limits"`, written when the statusline keeps `.tlk/usage.env` fresh), tokens convert to points per provider/model pair. Different models use up limits at different rates. `estimate.sh --need` hands that to `pace.sh --need`, which says whether the next step fits before a window hits its stop threshold.
+- **Spent, remaining, overrun.** What the feature has spent so far; `overrun` once that passes the p90.
+- **Calibration.** Zlydni closes each estimate after the commit (`estimate.sh --close`): actual ÷ estimated p50 goes to `runs/estimates.jsonl`. After three closed estimates, the median ratio scales later estimates (per kind when there are three of that kind), and the raw p50 is kept beside it.
+- **Gate.** `Estimate gate` in `.tlk/PROJECT.md` (`cost=10 size=XL`) makes a large estimate a stop for the user before the build.
+
+Below `TALAKA_ESTIMATE_MIN_HISTORY` (5) measured features, it exits 3 rather than give a number.
+
+## Which model is cheaper for what
+
+Every measured row records the provider/model pairs it ran on. The same model can cost different money, and use up limits differently, on Anthropic, Bedrock, Vertex, Foundry or a gateway. `analyze-metrics.sh --report --by-model` compares the pairs each agent ran on: tokens and cost per run, accuracy, and a verdict against the agent's most-used pair (`cheaper`, `cheaper, less accurate`, `costlier`, `no clear difference`, or `too few runs`). Those runs were not randomised. A model picked for harder work looks costlier than it is, so a verdict is a reason for a Veles model-swap trial (`--variant model:<provider>/<model>`), not proof. The trial decides it on the composite.
+

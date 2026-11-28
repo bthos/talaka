@@ -154,6 +154,23 @@ Two roles, and they never swap:
 
 The coordinator does not do the workers' jobs. It routes, relays context, and stops for the user.
 
+### Estimates — what similar work cost here
+
+Once `/architecture-planning` returns `done`, and before routing to the test gate, estimate the feature from what similar features in this project actually cost:
+
+```bash
+bash .tlk/autoresearch/tools/estimate.sh <feature-path> --write --report
+# Estimate: L — 2026-11-20-billing (feature; 6 AC, 756 words, 6 files named)
+#   tokens  410k–890k (p50 610k, p90 1.1M)
+#   cost    $6.10–$13.40 (p50 $9.20, p90 $16.50) at today's prices
+```
+
+Tell the user the size and the p50–p90 range in one line, and name two or three of the features it rests on. **Never produce an estimate yourself**: exit `3` means there is not enough measured history yet. Say so once and carry on. The estimate is saved as `estimate.json`. Re-running with `--write` updates it, but the first figures are kept for grading, and Zlydni closes it after the commit so the next estimate is calibrated against this one.
+
+- **Budget gate.** When `.tlk/PROJECT.md` sets `Estimate gate`, e.g. `` `cost=10 size=XL` ``, a feature whose p75 cost (in USD) is above `cost`, or whose size is `size` or larger, is a STOP: ask the user before `@cmok`.
+- **Overrun.** Before each `@cmok` or `@bagnik` re-run in a fix loop, run `estimate.sh <feature-path> --json` and read `overrun`. `true` means the feature has already spent more than the p90 of similar ones, which usually means a rabbit hole. Say so, and consider `@yaga` or `/assumptions-challenging` before another round.
+- **Next step's limit cost.** `estimate.sh <feature-path> --agent <next> --need` prints the limit points that step is expected to take (p75), e.g. `5h=12 7d=3`. It prints nothing until enough runs recorded their points. Pass it to pace, below.
+
 ### Pace — usage-limit modes
 
 Long pipelines outrun the usage limits: they under-use a large headroom, then get cut off mid-step when the window runs dry. Before every routing decision the coordinator reads the pace:
@@ -162,6 +179,16 @@ Long pipelines outrun the usage limits: they under-use a large headroom, then ge
 bash talaka/statusline/tools/pace.sh
 # mode=slow-down window=7d measured=yes reason="7d 38% used, 21% of window elapsed, resets in 5d"
 ```
+
+**Look ahead.** Pace alone only sees how fast the window has been used. With the next step's expected cost it also says whether that step fits:
+
+```bash
+need=$(bash .tlk/autoresearch/tools/estimate.sh <feature-path> --agent cmok --need 2>/dev/null || true)
+bash talaka/statusline/tools/pace.sh --need "$need"
+# mode=normal window= measured=yes fits=no reason="…next step needs ~30 points of 5h: 62 + 30 reaches stop at 90 — wait for the reset in 1h40m…"
+```
+
+`fits=no` means do not start the step now: it would hit a stop threshold halfway through. Wait for the reset (`--delay` with the same `--need` returns the wait), split the step, or route it to a cheaper model. Then log it the way a `stop` is logged. `fits=unknown`, or no `fits=` at all, means there is nothing to look ahead with: decide on `mode=` alone.
 
 The numbers are Claude Code's own `rate_limits`, which only the statusline receives; it writes them to `.tlk/usage.env` on every render and `pace.sh` re-applies the rules to them at the current clock. **Never estimate the limit yourself.** Exit `4` means there is no usable measurement (statusline not installed, snapshot older than 10 minutes, plan without limits): run at `normal` and log that once.
 
@@ -490,7 +517,7 @@ The start mark is what makes the row real: `collect-usage.sh` reads the actual p
 
 **Never pass `--tokens` with a number you estimated about yourself.** Veles ratchets on `accuracy − λ·cost`; a guessed cost term makes the ratchet optimise for whichever worker guessed highest. When nothing can be measured, the row records `null` and says so — which is useful, where a fabricated number is not.
 
-`analyze-metrics.sh --report` reads the rows back, and `fetch-pricing.sh` keeps the price table current.
+`analyze-metrics.sh --report` reads the rows back, `analyze-metrics.sh --report --by-model` compares the provider/model pairs each agent ran on, `estimate.sh` turns past features into an estimate for the next one, and `fetch-pricing.sh` keeps the price table current. Measured rows record which provider served which model (`"models"`), and, when the statusline keeps `.tlk/usage.env` fresh, the limit points each run took (`"limits"`).
 
 ## Kit issues — report what the kit got wrong
 

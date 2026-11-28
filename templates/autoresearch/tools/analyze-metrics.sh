@@ -14,6 +14,17 @@
 #   --agent     Restrict to one agent/skill.
 #   --json      Machine-readable (default for Veles).
 #   --report    Human-readable table.
+#   --by-model  With --report: the model-efficiency table instead (always in --json
+#               as by_model).
+#
+# MODEL EFFICIENCY (by_model). Per agent, per provider/model pair: runs whose
+# tokens were ≥ 90% on that pair, their median tokens and cost per run, and mean
+# accuracy. Each pair is compared with the agent's most-used pair; a verdict
+# ("cheaper", "costlier", "no clear difference") is given only when both have at
+# least TALAKA_MODEL_MIN_RUNS (3) runs; a cheaper pair whose accuracy is more
+# than 0.02 lower is "cheaper, less accurate", never just "cheaper". Runs were not randomised: a model picked
+# for harder work looks costlier than it is. A verdict is a reason to try a
+# model swap (Veles, `variant model:<provider>/<model>`), not proof.
 #
 # Exit codes:
 #   0  produced an analysis
@@ -34,6 +45,9 @@ DAYS=30
 LAST=200
 ONLY_AGENT=""
 MODE="json"
+BY_MODEL=false
+MIN_PAIR_RUNS="${TALAKA_MODEL_MIN_RUNS:-3}"
+case "$MIN_PAIR_RUNS" in ''|*[!0-9]*) MIN_PAIR_RUNS=3 ;; esac
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -42,8 +56,9 @@ while [ $# -gt 0 ]; do
     --agent)  ONLY_AGENT="$2"; shift 2 ;;
     --json)   MODE="json"; shift ;;
     --report) MODE="report"; shift ;;
+    --by-model) BY_MODEL=true; shift ;;
     --log)    COST_LOG="$2"; shift 2 ;;
-    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "analyze-metrics: unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -73,7 +88,8 @@ analysis=$(jq -s \
   --argjson cutoff "$cutoff" \
   --argjson last "$LAST" \
   --arg only "$ONLY_AGENT" \
-  --arg price_note "$price_note" '
+  --arg price_note "$price_note" \
+  --argjson min_pair "$MIN_PAIR_RUNS" '
   [ .[]
     | select(.agent != null)
     | select($only == "" or .agent == $only)
@@ -109,6 +125,41 @@ analysis=$(jq -s \
                        else (($measured|length) / ($rows|length) * 100 | round) end),
       total_cost_usd: (($measured | map(.cost_usd // 0) | add // 0) * 1000 | round / 1000),
       by_agent: $by_agent,
+      by_model: (
+        def med: sort as $s | ($s | length) as $n
+          | if $n == 0 then null elif $n % 2 == 1 then $s[($n - 1) / 2]
+            else ($s[$n / 2 - 1] + $s[$n / 2]) / 2 end;
+        [ $measured[] | select((.models | type) == "array" and (.models | length) > 0 and (.tokens // 0) > 0)
+          | . as $r | (.models | max_by(.tokens // 0)) as $top
+          | select(($top.tokens // 0) >= 0.9 * $r.tokens)
+          | { agent, pair: (($top.provider // "unknown") + "/" + $top.model),
+              tokens, cost_usd: (.cost_usd // 0), accuracy, trial: ((.variant // "") | startswith("model:")) } ]
+        | group_by(.agent)
+        | map(. as $g
+            | ($g | group_by(.pair) | map({
+                pair: .[0].pair, runs: length, trials: (map(select(.trial)) | length),
+                tokens_per_run: (map(.tokens) | med | round),
+                cost_per_run: (map(.cost_usd) | med | . * 1000 | round / 1000),
+                accuracy_n: (map(select(.accuracy != null)) | length),
+                accuracy_mean: ((map(select(.accuracy != null) | .accuracy)) as $a
+                  | if ($a | length) == 0 then null else (($a | add) / ($a | length) * 100 | round / 100) end) })
+              | sort_by(-.runs)) as $pairs
+            | ($pairs[0]) as $base
+            | { agent: $g[0].agent, baseline: $base.pair,
+                pairs: ($pairs | map(. + (
+                  if .pair == $base.pair then { vs_baseline: null }
+                  else
+                    (if $base.cost_per_run > 0 then (.cost_per_run / $base.cost_per_run * 100 | round / 100) else null end) as $ratio
+                    | (if .accuracy_mean != null and $base.accuracy_mean != null
+                       then ((.accuracy_mean - $base.accuracy_mean) * 100 | round / 100) else null end) as $dacc
+                    | { vs_baseline: { cost_ratio: $ratio, accuracy_delta: $dacc,
+                        verdict: (if .runs < $min_pair or $base.runs < $min_pair or $ratio == null then "too few runs"
+                                  elif $ratio <= 0.8 and ($dacc == null or $dacc >= -0.02) then "cheaper"
+                                  elif $ratio <= 0.8 then "cheaper, less accurate"
+                                  elif $ratio >= 1.25 and ($dacc == null or $dacc <= 0.02) then "costlier"
+                                  else "no clear difference" end) } }
+                  end))) })
+        | map(select((.pairs | length) > 0))),
       # What Veles should mutate next: the costliest agent, preferring one whose
       # accuracy is not already perfect — there is no composite headroom in
       # making a 1.0-accuracy agent cheaper if the cheapening costs accuracy.
@@ -131,6 +182,26 @@ fi
 
 if [ "$MODE" = "json" ]; then
   printf '%s\n' "$analysis"
+  exit 0
+fi
+
+if $BY_MODEL; then
+  printf '%s' "$analysis" | jq -r '
+    def pad($n): (tostring) as $s | $s + (" " * ([$n - ($s|length), 0] | max));
+    def lpad($n): (tostring) as $s | (" " * ([$n - ($s|length), 0] | max)) + $s;
+    "Model efficiency — measured runs, per agent and provider/model pair",
+    (if .price_note == null then empty else .price_note end),
+    (if (.by_model | length) == 0 then "No measured run records its provider/model yet (rows from before the \"models\" field)." else empty end),
+    (.by_model[]
+     | "", "\(.agent)  (baseline \(.baseline))",
+       ("  " + ("pair" | pad(40)) + ("runs" | lpad(5)) + ("tok/run" | lpad(10)) + ("$/run" | lpad(9)) + ("  acc" | pad(7)) + "  vs baseline"),
+       (.pairs[]
+        | "  " + (.pair | pad(40)) + (.runs | lpad(5)) + (.tokens_per_run | lpad(10)) + (.cost_per_run | lpad(9))
+          + "  " + ((if .accuracy_mean == null then "-" else (.accuracy_mean | tostring) end) | pad(5))
+          + "  " + (if .vs_baseline == null then "—"
+                   else "×\(.vs_baseline.cost_ratio // "?") cost, \(if .vs_baseline.accuracy_delta == null then "acc ?" else "acc \(if .vs_baseline.accuracy_delta >= 0 then "+" else "" end)\(.vs_baseline.accuracy_delta)" end) — \(.vs_baseline.verdict)" end))),
+    "",
+    "Runs were not randomised: a model picked for harder work looks costlier. Treat a verdict as a reason for a Veles model trial, not proof."'
   exit 0
 fi
 

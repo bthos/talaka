@@ -22,7 +22,7 @@ test_fresh_install_copies_every_tool() {
   local proj; proj=$(make_tmp_project)
   _init "$proj"
   local t
-  for t in record-metrics.sh collect-usage.sh analyze-metrics.sh fetch-pricing.sh pricing.json; do
+  for t in record-metrics.sh collect-usage.sh analyze-metrics.sh fetch-pricing.sh estimate.sh pricing.json; do
     assert_file_exists "$proj/.tlk/autoresearch/tools/$t" "$t installed"
   done
   assert_file_contains "$proj/.tlk/autoresearch/tools/.kit-blobs" "record-metrics.sh" \

@@ -60,7 +60,15 @@
 # provider/model pair the run used — {provider, model, tokens, cost_usd,
 # price_source} — so cost can be compared per model and per provider later. The
 # same model can be served by anthropic, bedrock, vertex, foundry, a gateway or
-# (under omp) any provider omp names; collect-usage.sh works out which.
+# (under omp) any provider omp names; collect-usage.sh works out which. Each
+# entry also keeps its per-kind token counts, so estimate.sh can re-price old
+# work at today's prices.
+#
+# LIMIT POINTS. When the talaka statusline keeps .tlk/usage.env fresh, the
+# start mark saves the usage-limit windows, and a measured row records
+# "limits": {"5h":[used% at start, used% now], "7d":[…]} for each window that did
+# not reset during the run. Other sessions on the account spend from the same
+# windows, so it is an upper bound. Otherwise "limits" is null.
 #
 # Anything missing is recorded as null. Run from project root.
 
@@ -128,7 +136,7 @@ while [ $# -gt 0 ]; do
     --cost-per-token) cost_per_tok="$2"; shift 2 ;;
     --log-file=*) LOG_FILE="${1#--log-file=}"; shift ;;
     --log-file) LOG_FILE="${2:-}"; shift 2 ;;
-    -h|--help)        sed -n '2,65p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)        sed -n '2,73p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -140,9 +148,37 @@ esac
 start_file="$RUNS_DIR/.start-$agent"
 now=$(date +%s)
 
+# Usage-limit snapshot (.tlk/usage.env, written by the talaka statusline): the
+# 5h and 7d windows' used % and reset times. Read only when fresh, and only the
+# known integer keys — never sourced.
+usage_snapshot="$ARTEFACTS/usage.env"
+read_usage() {  # read_usage FILE [any-age] → U_5H U_R5 U_7D U_R7 (empty when unknown)
+  U_5H=""; U_R5=""; U_7D=""; U_R7=""
+  local key val cap=0
+  [ -f "$1" ] || return 1
+  while IFS='=' read -r key val || [ -n "$key" ]; do
+    val=${val%$'\r'}
+    case "$val" in ''|*[!0-9-]*) continue ;; esac
+    case "$key" in
+      captured_at) cap=$val ;;
+      used_5h) U_5H=$val ;; resets_5h) U_R5=$val ;;
+      used_7d) U_7D=$val ;; resets_7d) U_R7=$val ;;
+    esac
+  done < "$1"
+  [ "${2:-}" = any-age ] || [ $(( now - cap )) -le 600 ] || { U_5H=""; U_7D=""; return 1; }
+  return 0
+}
+
 # --mark-start: persist the entry time and stop. No row is written.
 if $mark_start; then
   printf '%s\n' "$now" > "$start_file"
+  # The limit windows as they stood at the start, so the row can say how many
+  # points of each window this run took (estimate.sh learns points per token).
+  rm -f "$start_file.usage"
+  if read_usage "$usage_snapshot"; then
+    printf 'used_5h=%s\nresets_5h=%s\nused_7d=%s\nresets_7d=%s\ncaptured_at=%s\n' \
+      "$U_5H" "$U_R5" "$U_7D" "$U_R7" "$now" > "$start_file.usage"
+  fi
   echo "$now"
   exit 0
 fi
@@ -268,7 +304,8 @@ if [ -n "$since" ] && [ -x "$collector" ]; then
       tokens="$measured_tokens"
       cost_usd="$measured_cost"
       source_kind="measured"
-      models=$(printf '%s' "$usage_json" | jq -c '[.by_pair[]? | {provider, model, tokens, cost_usd, price_source}]' 2>/dev/null || echo null)
+      models=$(printf '%s' "$usage_json" | jq -c '[.by_pair[]? | {provider, model, tokens, cost_usd, price_source,
+        input, output, cache_read, cache_write_5m, cache_write_1h, cache_write_untyped}]' 2>/dev/null || echo null)
       [ -n "$models" ] || models="null"
     fi
   else
@@ -300,8 +337,29 @@ if [ "$cost_usd" = "null" ] \
   ')
 fi
 
-json_line=$(printf '{"ts":"%s","run_id":"%s","feature":"%s","agent":"%s","variant":"%s","tokens":%s,"wall_ms":%s,"cost_usd":%s,"accuracy":%s,"source":"%s","models":%s}' \
-  "$ts" "$run_id" "$feature" "$agent" "$variant" "$tokens" "$wall_ms" "$cost_usd" "$accuracy" "$source_kind" "$models")
+# Limit points this run took: the used % of each window at the start mark and
+# now. Only when both snapshots are fresh and the window did not reset between
+# them (same resets_at, give or take a minute) — a reset makes the delta
+# meaningless. Other sessions on the same account spend from the same window,
+# so this is an upper bound for this run, and readers treat it as one.
+limits="null"
+if [ "$source_kind" = measured ] && [ -f "$start_file.usage" ] && read_usage "$usage_snapshot"; then
+  n5=$U_5H; nr5=$U_R5; n7=$U_7D; nr7=$U_R7
+  if read_usage "$start_file.usage" any-age; then
+    parts=""
+    same() { [ -n "$1" ] && [ -n "$2" ] && [ "$1" -gt 0 ] && [ $(( $1 - $2 )) -le 60 ] && [ $(( $2 - $1 )) -le 60 ]; }
+    if [ -n "$U_5H" ] && [ -n "$n5" ] && [ "$U_5H" -ge 0 ] && [ "$n5" -ge "$U_5H" ] && same "$U_R5" "$nr5"; then
+      parts="\"5h\":[$U_5H,$n5]"
+    fi
+    if [ -n "$U_7D" ] && [ -n "$n7" ] && [ "$U_7D" -ge 0 ] && [ "$n7" -ge "$U_7D" ] && same "$U_R7" "$nr7"; then
+      parts="${parts:+$parts,}\"7d\":[$U_7D,$n7]"
+    fi
+    [ -z "$parts" ] || limits="{$parts}"
+  fi
+fi
+
+json_line=$(printf '{"ts":"%s","run_id":"%s","feature":"%s","agent":"%s","variant":"%s","tokens":%s,"wall_ms":%s,"cost_usd":%s,"accuracy":%s,"source":"%s","models":%s,"limits":%s}' \
+  "$ts" "$run_id" "$feature" "$agent" "$variant" "$tokens" "$wall_ms" "$cost_usd" "$accuracy" "$source_kind" "$models" "$limits")
 
 # Per-feature metrics file. $feature is already resolved to an existing
 # directory above, so this only ever appends inside a real feature/archive/audit
@@ -312,7 +370,7 @@ printf '%s\n' "$json_line" >> "$feature/metrics.jsonl"
 printf '%s\n' "$json_line" >> "$COST_LOG"
 
 # The mark belongs to this run; a later run must take its own.
-rm -f "$start_file"
+rm -f "$start_file" "$start_file.usage"
 
 echo "$json_line"
 echo "record-metrics: appended to $feature/metrics.jsonl and $COST_LOG" >&2

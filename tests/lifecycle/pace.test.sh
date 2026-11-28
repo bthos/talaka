@@ -169,4 +169,40 @@ test_snapshot_temp_file_removed_on_term() {
   assert_file_absent "$d/usage.env" "no half-finished snapshot"
 }
 
+test_need_says_whether_the_next_step_fits() {
+  local proj out; proj=$(make_tmp_project)
+  _snap "$proj" 5 62 $((2*H)) 41 $((4*DAY))
+  out=$(_pace "$proj" --need "5h=12 7d=3")
+  assert_contains "$out" "fits=yes" "62 + 12 stays under stop5h=90"
+  out=$(_pace "$proj" --need "5h=30 7d=3")
+  assert_contains "$out" "mode=normal" "the mode itself is unchanged"
+  assert_contains "$out" "fits=no" "62 + 30 reaches stop5h=90"
+  assert_contains "$out" "wait for the reset in 2h" "and the reason says what to do"
+  out=$(_pace "$proj" --need "7d=60")
+  assert_contains "$out" "fits=no" "the 7d window counts too"
+  out=$(_pace "$proj" --need "")
+  assert_not_contains "$out" "fits=" "an empty --need (nothing learned yet) is ignored"
+}
+
+test_need_that_does_not_fit_delays_until_the_reset() {
+  local proj d; proj=$(make_tmp_project)
+  _snap "$proj" 5 62 $((30*60)) 41 $((4*DAY))
+  d=$(_pace "$proj" --delay --need "5h=40")
+  assert_eq "yes" "$([ "$d" -ge 1700 ] && [ "$d" -le 1800 ] && echo yes || echo "no ($d)")" "wakes when the 5h window resets"
+  assert_eq "$(_pace "$proj" --delay)" "$(_pace "$proj" --delay --need "5h=5")" "a step that fits keeps the mode's cadence"
+}
+
+test_need_without_a_measurement_is_unknown() {
+  local proj out; proj=$(make_tmp_project)
+  out=$(_pace "$proj" --need "5h=10" || true)
+  assert_contains "$out" "fits=unknown" "no snapshot, no verdict"
+}
+
+test_need_rejects_a_malformed_value() {
+  local proj rc=0; proj=$(make_tmp_project)
+  _snap "$proj" 5 30 $((2*H)) 41 $((4*DAY))
+  _pace "$proj" --need "5h=lots" >/dev/null 2>&1 || rc=$?
+  assert_eq "2" "$rc" "usage error"
+}
+
 run_tests "$@"

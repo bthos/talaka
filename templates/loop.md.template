@@ -154,6 +154,7 @@ bash talaka/statusline/tools/pace.sh --delay   # seconds until the next wake, fo
 - `stop` is a stop condition like the ones above: log the exact resume point and do not start the iteration's technique.
 - `slow-down` rules out `@veles` rounds and other optional sweeps; pick the cheapest technique that still moves the goal, or log the deferral and wait.
 - In `/loop` **dynamic** mode (no interval), pass `--delay`'s number as `ScheduleWakeup` `delaySeconds`: `60` in speed-up, `1200` in normal (and when unmeasured), `1800` in slow-down, and in stop the time until the deciding window resets (clamped to `3600` — a later wake reads the pace again).
+- **Look ahead before an expensive technique.** `bash .tlk/autoresearch/tools/estimate.sh --agent <name> --need` prints the limit points one run of that worker usually takes, e.g. `5h=12 7d=3` (nothing until enough runs recorded points). Pass it on: `pace.sh --need "$need"`. `fits=no` means the run would hit a stop threshold partway. Pick a cheaper technique or wait; in dynamic mode, `pace.sh --delay --need "$need"` gives the wait.
 - Log only mode switches, never every reading.
 
 ---
@@ -182,9 +183,11 @@ A nightly maintenance wake worth scheduling, in order:
 ```bash
 bash .tlk/autoresearch/tools/fetch-pricing.sh --check || bash .tlk/autoresearch/tools/fetch-pricing.sh
 bash .tlk/autoresearch/tools/analyze-metrics.sh --days 7 --report
+bash .tlk/autoresearch/tools/analyze-metrics.sh --days 30 --report --by-model
+bash .tlk/autoresearch/tools/estimate.sh --calibration --report
 ```
 
-Then hand `suggested_target` to `@veles` for one round. The price refresh is first because every cost number below it depends on the table being current — a ranking built on last quarter's prices sends Veles after the wrong prompt.
+Then hand `suggested_target` to `@veles` for one round. A `cheaper` verdict in the by-model table is a candidate for a model-swap trial; a calibration far from ×1 says estimates are running high or low, which is worth one line in the log. The price refresh is first because every cost number below it depends on the table being current — a ranking built on last quarter's prices sends Veles after the wrong prompt.
 
 ---
 
