@@ -10,6 +10,21 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — risk tiers and up-front triage
+
+- **Tiers** (#101). Side-tasks are T3, the pipeline T2. T1 is a feature whose mistake is hard to
+  undo (schema or migration, auth, payments, deleting data, a public contract):
+  requirements-eliciting writes `Tier:` into the spec, and the coordinator runs a lenses
+  challenge of the spec and UX before architecture. Raising a tier is free; only the user lowers
+  a T1. Bagnik's gate does not change with the tier.
+- **Triage before anything is opened** (#64). `side-task.sh new --triage "files=N areas=N
+  contract=yes|no ux=yes|no designs=N"` refuses (exit 3) when a signal is over the Side-task
+  promotion limits, a contract changes, UX is needed or there is more than one design, and says
+  which; `--force` overrides. The triage line is kept in `brief.md`. The coordinator triages each
+  mid-feature request itself and asks only when the signals disagree.
+- **`side-task.sh scope ST-NNN <path>…`** adds files found to belong after the build to the
+  brief's Scope, with a log line.
+
 ### Added — the kit tells you when it waits for you
 
 - **STOP notifications** (#108). `shared/notify/tools/notify.sh run`, called by the memory Stop

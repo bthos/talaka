@@ -19,6 +19,8 @@
 #
 # Usage (run from the project root):
 #   side-task.sh new <slug> [--title <t>] [--kind <k>] [--related <feature>] [--trigger <text>]
+#                    [--triage "files=N areas=N contract=yes|no ux=yes|no designs=N"] [--force]
+#   side-task.sh scope <ST-id> <path>…   (add files or areas to Scope after the fact, logged)
 #   side-task.sh status [--all]
 #   side-task.sh set <ST-id> <open|in-progress|verified|committed|blocked>
 #   side-task.sh close <ST-id> [--no-commit]
@@ -27,6 +29,15 @@
 #   side-task.sh index
 #
 # Kinds: bug | chore | test | investigation | ops
+#
+# Triage (issue #64): the coordinator decides feature-or-side-task before it
+# opens anything, from what it can read without asking — files and top-level
+# areas a first read puts in play, a public/storage/message contract change,
+# UX, more than one design to choose between. `--triage` takes those signals.
+# Any signal over the Side-task promotion limits in .tlk/PROJECT.md (default
+# files=5 areas=2), contract=yes, ux=yes or designs above 1 means a feature:
+# `new` refuses (exit 3) and says why, unless --force. The triage line is kept
+# in brief.md so a later promotion can be audited against it.
 #
 # Lifecycle: open → in-progress → verified (Bagnik passed) → committed (Zlydni)
 # → closed (archived). Also: blocked, and promoted (became a feature).
@@ -192,10 +203,48 @@ _log_entry() {  # _log_entry DIR RESULT — a progress entry in the pipeline's f
 # ---------------------------------------------------------------------------
 # Commands
 # ---------------------------------------------------------------------------
+# Promotion limits from .tlk/PROJECT.md: "- **Side-task promotion:** `files=5 areas=2 gaps=3`".
+_limits() {  # sets LIM_FILES LIM_AREAS
+  LIM_FILES=5; LIM_AREAS=2
+  local line spec kv
+  [ -f "$ARTEFACTS/PROJECT.md" ] || return 0
+  line=$(grep -E '^[[:space:]]*-[[:space:]]+\*\*Side-task promotion:\*\*' "$ARTEFACTS/PROJECT.md" 2>/dev/null | head -n1 || true)
+  spec=${line#*\`}; spec=${spec%%\`*}
+  for kv in $spec; do
+    case "$kv" in
+      files=*) [[ ${kv#files=} =~ ^[0-9]+$ ]] && LIM_FILES=${kv#files=} ;;
+      areas=*) [[ ${kv#areas=} =~ ^[0-9]+$ ]] && LIM_AREAS=${kv#areas=} ;;
+    esac
+  done
+}
+
+# _triage "files=3 areas=1 contract=no ux=no designs=1" → REPLY = reasons it is a feature ("" = side-task)
+_triage() {
+  local kv k v why=""
+  _limits
+  for kv in $1; do
+    k=${kv%%=*}; v=${kv#*=}
+    case "$k" in
+      files)    [[ $v =~ ^[0-9]+$ ]] || die "new: --triage files= takes a number"
+                [ "$v" -gt "$LIM_FILES" ] && why+="${why:+, }$v files (limit $LIM_FILES)" ;;
+      areas)    [[ $v =~ ^[0-9]+$ ]] || die "new: --triage areas= takes a number"
+                [ "$v" -gt "$LIM_AREAS" ] && why+="${why:+, }$v top-level areas (limit $LIM_AREAS)" ;;
+      contract) case "$v" in yes) why+="${why:+, }changes a contract" ;; no) ;; *) die "new: --triage contract= takes yes or no" ;; esac ;;
+      ux)       case "$v" in yes) why+="${why:+, }needs UX" ;; no) ;; *) die "new: --triage ux= takes yes or no" ;; esac ;;
+      designs)  [[ $v =~ ^[0-9]+$ ]] || die "new: --triage designs= takes a number"
+                [ "$v" -gt 1 ] && why+="${why:+, }$v designs to choose between" ;;
+      *)        die "new: unknown triage signal '$k' (files, areas, contract, ux, designs)" ;;
+    esac
+  done
+  REPLY="$why"
+}
+
 cmd_new() {
-  local slug="" title="" kind="bug" related="" trigger=""
+  local slug="" title="" kind="bug" related="" trigger="" triage="" force=false
   while [ $# -gt 0 ]; do
     case "$1" in
+      --triage)  triage="${2:-}"; shift 2 ;;
+      --force)   force=true; shift ;;
       --title)   title="${2:-}"; shift 2 ;;
       --kind)    kind="${2:-}"; shift 2 ;;
       --related) related="${2:-}"; shift 2 ;;
@@ -209,6 +258,17 @@ cmd_new() {
   [[ $slug =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "new: slug must be lowercase letters, digits and dashes: '$slug'"
   case " $KINDS " in *" $kind "*) ;; *) die "new: --kind must be one of: $KINDS" ;; esac
   [ -n "$title" ] || title="${slug//-/ }"
+
+  local triage_line="—"
+  if [ -n "$triage" ]; then
+    _triage "$triage"
+    if [ -n "$REPLY" ]; then
+      $force || die "new: triage says this is a feature: $REPLY. Open one instead (new-feature.sh, then /requirements-eliciting), or pass --force and say why in --trigger." 3
+      triage_line="$triage → feature signals ($REPLY), opened as a side-task with --force"
+    else
+      triage_line="$triage → side-task"
+    fi
+  fi
 
   # The related feature is a link, not a container: resolve it so the pointer
   # names a real folder, and refuse a typo rather than link nowhere.
@@ -245,6 +305,7 @@ cmd_new() {
 - **Opened:** $today
 - **Related feature:** $feat_rel
 - **Promoted to:** —
+- **Triage:** $triage_line
 
 ## Trigger
 
@@ -339,6 +400,31 @@ cmd_status() {
     for line in "${archived_gaps[@]}"; do printf '  %s\n' "$line"; done
   fi
   return 0
+}
+
+cmd_scope() {  # scope ST-NNN <path>… — files found to belong after the build are recorded, not slipped in
+  local id="${1:-}"; shift || true
+  _valid_id "$id" || die "scope: expected an id like ST-001, then the files or areas to add"
+  [ $# -gt 0 ] || die "scope: name at least one file or area to add"
+  _find "$id"; local dir="$REPLY"
+  [[ $dir == "$ST_ARCHIVE"/* ]] && die "scope: $id is already closed or promoted" 3
+  local file="$dir/brief.md" line out="" in_scope=false added=false p
+  local add=""; for p in "$@"; do add+="$p"$'\n'; done
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    if [[ $line == "## Scope" ]]; then in_scope=true; out+="$line"$'\n'; continue; fi
+    if $in_scope && [[ $line == "## "* ]]; then
+      $added || { out+="$add"$'\n'; added=true; }
+      in_scope=false
+    fi
+    if $in_scope && [ "$line" = "$TODO" ]; then out+="$add"; added=true; continue; fi
+    out+="$line"$'\n'
+  done < "$file"
+  $added || out+="$add"
+  printf '%s' "$out" > "$file"
+  _log_entry "$dir" "$id: Scope amended after the fact: $*."
+  _write_index
+  success "$id: added to Scope — $*"
 }
 
 cmd_set() {
@@ -444,10 +530,11 @@ case "$sub" in
   new)       cmd_new "$@" ;;
   status)    cmd_status "$@" ;;
   set)       cmd_set "$@" ;;
+  scope)     cmd_scope "$@" ;;
   close)     cmd_close "$@" ;;
   promote)   cmd_promote "$@" ;;
   path)      cmd_path "$@" ;;
   index)     _write_index; [ -f "$ST_INDEX" ] && { _rel "$ST_INDEX"; echo "$REPLY"; } ;;
   -h|--help|help|"") usage ;;
-  *)         die "unknown command: $sub (new | status | set | close | promote | path | index)" ;;
+  *)         die "unknown command: $sub (new | status | set | scope | close | promote | path | index)" ;;
 esac

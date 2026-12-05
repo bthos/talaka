@@ -323,7 +323,7 @@ The coordinator's decision function. Keyed on the last return entry.
 | requirements-eliciting | spec | done | `/ux-designing` **+** `@mokash` (parallel, if user-facing flows) | — |
 | ux-designing | UX | done | `/mockups-creating` **+** `@mokash` (parallel) | — |
 | mockups-creating | mockups | done | — | **STOP** — user approves mockups |
-| User (`uat.sh accept`) | UAT | pass | `/architecture-planning` | — |
+| User (`uat.sh accept`) | UAT | pass | `/architecture-planning` — on a **T1** feature, the lenses challenge first (see *Risk tiers*) | — |
 | User (`uat.sh reject`) | UAT | fail | The step its `Recommend:` names (`/mockups-creating` by default; `/ux-designing` or `/requirements-eliciting` with `--back`), carrying the reason and `uat/round-N/` | — |
 | User (`uat.sh reject-scope`) | UAT | fail | `/requirements-eliciting` with the new scope | — |
 | architecture-planning | arch + tests | done | `@bagnik` (test gate) | — |
@@ -369,6 +369,18 @@ bash talaka/shared/project/tools/uat.sh reject-scope <feature-path> "why"
 ```
 
 `reject` is a quality verdict: the mockups, UX or spec are not good enough. `reject-scope` is the user changing what they want. If you cannot tell which, ask in one line. It writes the user's return entry to `handoff-log.md` (the rows above route on it), a row to `uat.jsonl`, and a copy of the spec and UX as they were. From round 2 on it prints which files changed since the last round: show that list when you present the next round, so the user can review what changed instead of everything.
+
+### Risk tiers
+
+How much process a change gets follows how expensive a mistake in it would be:
+
+| Tier | What | Lane |
+|------|------|------|
+| **T3** | Small work: a bug, a chore, a stale test | Side-task (see *Side-tasks*) |
+| **T2** | An ordinary feature | The pipeline as drawn above |
+| **T1** | A feature whose mistake is hard to undo: a data schema or migration, auth and permissions, payments and billing, deleting user data, a public API or message contract others consume | The pipeline, plus a **lenses challenge** of the spec and UX before `/architecture-planning` |
+
+`requirements-eliciting` writes the tier into `spec.md` (`- **Tier:** T1 — <the signal>`, or `T2`). On a T1 feature, after the UAT pass (or after the spec when there is no UX), run `/assumptions-challenging` once per lens, then the cruxes pass, and carry the cruxes to `/architecture-planning`. In `slow-down` pace, a single-voice challenge instead; in `stop`, nothing until the reset. Any worker may recommend raising a tier and you raise it; lowering a T1 is the user's call, never yours. Bagnik's gate is the same in every tier.
 
 ### Loop breaking
 
@@ -512,6 +524,15 @@ Each side-task is a folder, `.tlk/side-tasks/<YYYY-MM-DD>-<slug>/`, with an id `
 `.tlk/side-tasks/INDEX.md` is regenerated on every change. Closed and promoted side-tasks move to `.tlk/archive/side-tasks/` — never into a feature, so archiving a feature moves or hides none of them. `status` keeps listing a closed task's open known gaps: a gap outlives its task.
 
 **Intake rule (coordinator).** When the user's message is unrelated to the active feature, open a side-task **before** acting, and say so in one line (`Opened ST-004 (bug): stale login test — .tlk/side-tasks/2026-10-12-stale-login-test/`). A mid-feature interjection is never a silent edit to the active feature. Questions, and work that is part of the active feature, are not side-tasks.
+
+**Triage first, without asking.** Before opening anything, decide feature or side-task yourself from what you can read: a first look at the code tells you how many files and top-level areas are in play, whether a public, storage or message contract changes, whether it needs UX, and whether there is more than one design to choose between. Pass those signals to `new`:
+
+```bash
+bash talaka/shared/side-tasks/tools/side-task.sh new <slug> --kind bug --title "…" \
+     --triage "files=2 areas=1 contract=no ux=no designs=1"
+```
+
+Exit `3` means the signals say feature: open one (`new-feature.sh`, then `/requirements-eliciting`) and say so in one line, as you would for a side-task. Ask the user only when the signals disagree with each other (a one-file change that alters a contract), never as a routine step. `--force` overrides, with the reason in `--trigger`. The triage line stays in `brief.md`, so a later promotion can be checked against it. Files that turn out to belong after the build go in with `side-task.sh scope ST-NNN <path>…`, which logs it — never a silent edit to Scope.
 
 **Route.** No spec, UX, mockup or architecture phase — the brief replaces them.
 

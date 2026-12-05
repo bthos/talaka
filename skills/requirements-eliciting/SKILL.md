@@ -35,6 +35,7 @@ When updating specs:
 
 ### Mandatory Sections
 
+- **Tier** — one line near the top: `- **Tier:** T1 — <signal>` when a mistake would be hard to undo (a data schema or migration, auth and permissions, payments and billing, deleting user data, a public API or message contract others consume), else `- **Tier:** T2`. T1 adds a lenses challenge before architecture (`.tlk/PIPELINE.md` → *Risk tiers*). When unsure, T1: raising is cheap, an unchallenged irreversible decision is not. Only the user lowers a T1.
 - **Open questions** — Mandatory section in every spec. List unresolved items.
 - **Deferred decisions** — Document what was deferred and why. Use `talaka/shared/deferred/tools/defer.sh` to create structured, trackable entries. Add "Cmok: implement [X] for now; revisit in [condition]" when deferring.
 - **Architecture & test implications** — Subsection: key dependencies, storage/API surface, constraints that affect architecture-planning and Cmok.
