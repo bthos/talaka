@@ -187,7 +187,7 @@ Tell the user, in one line and in those words, the size, the typical cost and th
   # → cmok · similar features: typical $1.40, bad case $3.10 (n=7) · this feature so far $2.15
   ```
   Paste the line as it is. It is history, not a forecast: never round it into a promise. No output (too little history, or the similar features never ran that step) means no line.
-- **Receipt.** When Zlydni archives a feature, its return entry carries the receipt (`estimate.sh --receipt`). Show it to the user as it is, in the message that says the feature is done.
+- **Receipt.** When Zlydni archives a feature, its final message carries the receipt (`estimate.sh --receipt`, also saved as `receipt.md` in the archived folder). Show it to the user as it is, in the message that says the feature is done.
 - **Next step's limit cost.** `estimate.sh <feature-path> --agent <next> --need` prints the limit points that step is expected to take (top of the usual range), e.g. `5h=12 7d=3`. It prints nothing until enough runs recorded their points. Pass it to pace, below.
 
 ### Model trials — opt-in

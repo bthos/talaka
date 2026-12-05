@@ -134,7 +134,7 @@ When commit completes:
    bash .tlk/autoresearch/tools/estimate.sh --close <feature-path> 2>/dev/null || true
    ```
 
-   Then write the feature's receipt: what it measurably cost per worker, wall time, fix loops, UAT rounds, and the estimate beside the actual. It is saved as `receipt.md` and travels with the folder. Put its lines, unchanged, under the `Result:` of your return entry, so the coordinator shows them when it reports the feature done. Print it for an abandoned or failed feature too; that is where it says the most. Skip silently if the tool is missing or exits non-zero:
+   Then write the feature's receipt: what it measurably cost per worker, wall time, fix loops, UAT rounds, and the estimate beside the actual. It is saved as `receipt.md` and travels with the folder. Your return entry is already written by now, so put the receipt's lines, unchanged, in your final message to the coordinator, which shows them when it reports the feature done. Print it for an abandoned or failed feature too; that is where it says the most. Skip silently if the tool is missing or exits non-zero:
    ```bash
    bash .tlk/autoresearch/tools/estimate.sh --receipt <feature-path> --write 2>/dev/null || true
    ```
