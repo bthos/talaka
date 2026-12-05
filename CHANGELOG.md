@@ -10,6 +10,15 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — `tlk why`
+
+- **`memory/tools/why.sh <what>`** (`tlk why`) shows how a decision came to be (#100): curated
+  memory entries matching an entity, file, word or `mem_` id, each with its whole `supersedes`
+  chain newest first (when, from which feature, what it replaced), then the archived
+  handoff-log `Result:`/`Why:` lines that mention it. With no argument, the latest changes of
+  mind. Read-only; exit 1 when nothing was recorded. PIPELINE.md lists it for agents about to
+  reverse a decision.
+
 ### Changed — a Yaga bug ends as a regression test
 
 - Yaga's findings and return entry gain `Repro:` — the smallest steps that trigger the bug, or

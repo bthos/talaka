@@ -101,6 +101,10 @@ talaka/memory/tools/init.sh
 talaka/memory/tools/search.sh "auth flow"
 talaka/memory/tools/search.sh "auth flow" --layer l3 --top-k 10
 
+# Why is it like this? A decision's history: what replaced what, and when
+talaka/memory/tools/why.sh auth            # also: tlk why src/session.ts · tlk why mem_1a2b3c4d
+talaka/memory/tools/why.sh                 # the latest changes of mind
+
 # Write memory (agents call these; you can too)
 talaka/memory/tools/log.sh --type decision --confidence high "Adopt trunk-based dev."
 talaka/memory/tools/session.sh feature 2025-06-03-login
