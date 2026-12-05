@@ -601,7 +601,13 @@ function build(){NOW=new Date();
     it.stage=it.archived?"ship":stage;
     const rets=it.entries.filter(e=>e.kind==="return");const last=rets[rets.length-1];
     it.last=it.entries[it.entries.length-1]||null;
-    it.stop=!!(last&&last.rec&&/^STOP\b/i.test(last.rec))&&!it.inArchive&&it.status!=="done";
+    // Waiting for the user: the last routing event — a return entry, or a note the coordinator wrote
+    // itself (`[Coordinator] STOP — why`, for stops of its own: loop breaking, a gate, pace) — is a STOP.
+    // feature-status.sh --waiting applies the same rule; the STOP notification reads it from there.
+    const route_=it.entries.filter(e=>e.kind==="return"||(e.kind==="note"&&e.who==="coordinator")).pop();
+    const coordStop=!!(route_&&route_.kind==="note"&&/^STOP\b/i.test(route_.note||""));
+    it.stopEntry=coordStop?route_:(route_&&route_.kind==="return"&&route_.rec&&/^STOP\b/i.test(route_.rec)?route_:null);
+    it.stop=!!it.stopEntry&&!it.inArchive&&it.status!=="done";
     it.blocked=!!(last&&(last.status==="blocked"||(last.blk&&!/^none\b/i.test(last.blk))))&&!it.inArchive&&it.status!=="done";
     it.loops=it.entries.filter(e=>e.kind==="return"&&e.who==="bagnik"&&e.status==="fail"&&!/test gate/i.test(e.ctx)).length;
     it.lastT=it.last?it.last.t:new Date(it.mtime*1000)}
@@ -682,7 +688,7 @@ function build(){NOW=new Date();
 function buildInbox(){const K=META.kit||"talaka",out=[];const art=META.art;
   for(const it of [...M.features,...M.goals,...M.other,...M.sides]){
     if(it.inArchive||(it.goal&&it.status==="done")||(it.kind==="side"&&["closed","promoted"].includes(it.status)))continue;const l=it.entries.filter(e=>e.kind==="return").pop();
-    if(it.stop)out.push({sev:"stop",title:`${it.title} is waiting for you`,why:`${aname(l.who)} returned with “${l.rec}”.${l.f.why?" "+l.f.why:""}`,cmd:`cat ${art}/${it.dir}/handoff-log.md`,open:["item",it.dir],t:l.t});
+    if(it.stop){const z=it.stopEntry;out.push({sev:"stop",title:`${it.title} is waiting for you`,why:z.kind==="note"?`The coordinator stopped: ${z.note.replace(/^STOP\s*[—–:-]?\s*/i,"")}`:`${aname(z.who)} returned with “${z.rec}”.${z.f.why?" "+z.f.why:""}`,cmd:`cat ${art}/${it.dir}/handoff-log.md`,open:["item",it.dir],t:z.t})}
     if(it.kind==="feature"&&it.loops>=2)out.push({sev:"loop",title:`Fix loop is not converging: ${it.title}`,why:`Bagnik has failed code QA ${it.loops} times. The protocol suggests a Yaga side loop instead of another build.`,cmd:`@yaga investigate ${art}/${it.dir}`,open:["item",it.dir],t:it.lastT});
     if(it.blocked&&!it.stop)out.push({sev:"warn",title:`${it.title} is blocked`,why:`${aname(l.who)}: ${l.blk&&!/^none/i.test(l.blk)?l.blk:l.result}`,cmd:`cat ${art}/${it.dir}/handoff-log.md`,open:["item",it.dir],t:l.t});
     if(it.deferred)out.push({sev:"warn",title:`${it.deferred} deferred decision${it.deferred>1?"s":""} open in ${it.title}`,why:it.deferredList.filter(d=>d.status==="open").map(d=>`${d.id} ${d.title}${d.f.trigger?" (when: "+d.f.trigger+")":""}`).join(" · "),cmd:`cat ${art}/${it.dir}/deferred.md`,open:["item",it.dir,"deferred"],t:new Date(it.files.get("deferred.md").mtime*1000)});
@@ -838,9 +844,15 @@ function mountGraph(host,{nodes,links,draw,onClick,labelK=1.25,seed,len,charge})
   return{pz,select(id){nodeEls.forEach((el,k)=>el.classList.toggle("sel",k===id))}}}
 
 /* ============================================================ views */
-function route(){closeDrawer();closePal();const v=(location.hash||"#today").slice(1);S.view=VIEWS.some(x=>x[0]===v)?v:"today";renderRail();renderTop();
+// Deep links: #item/<dir>, #fact/<mem_id>, #file/<path> open that object over Today (or Files).
+// The terminal prints them (STOP notifications, the coordinator); once opened, the hash falls back
+// to the plain view so a refresh does not reopen the drawer.
+function route(){closeDrawer();closePal();let v=(location.hash||"#today").slice(1);let deep=null;
+  const dm=v.match(/^(item|fact|file)\/(.+)$/);if(dm){let id=dm[2];try{id=decodeURIComponent(id)}catch(e){}deep=[dm[1],id];v=dm[1]==="file"?"files":"today"}
+  S.view=VIEWS.some(x=>x[0]===v)?v:"today";renderRail();renderTop();
   if(!M)return;pendingData=false;$("#newData").hidden=true;
-  main.className="main";main.scrollTop=0;({today:vToday,work:vWork,cost:vCost,memory:vMemory,research:vResearch,wiki:vWiki,map:vMap,settings:vSettings,files:vFiles})[S.view]()}
+  main.className="main";main.scrollTop=0;({today:vToday,work:vWork,cost:vCost,memory:vMemory,research:vResearch,wiki:vWiki,map:vMap,settings:vSettings,files:vFiles})[S.view]();
+  if(deep){try{history.replaceState(null,"","#"+S.view)}catch(e){}open(deep[0],deep[1])}}
 addEventListener("hashchange",route);
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(M&&["today","cost","work","research"].includes(S.view))route()},180)});
 
@@ -894,7 +906,7 @@ function vToday(){const d7=daily(7),d30=daily(30),spend7=d7.reduce((s,d)=>s+d.to
         <p>${esc(i.why)}</p>${cmdBox(i.cmd)}</div></div>`}).join("")||empty("All clear","No STOPs, loops, open deferred decisions, patches or conflicts.")}</div></section>
     <section class="panel"><div class="ph"><h2>Recent activity</h2><span class="r muted" style="font-size:12px">All handoff logs in flight</span></div>
       <div class="feed">${feed.map(({e,it})=>`<div class="fe${e.kind==="progress"?" prog":""}" ${oa("item",it.dir)}><span class="tm num">${(NOW-e.t)<20*36e5?hm(e.t):dsh(e.t)}</span><div style="min-width:0">
-        <div class="ln">${chip(e.who,{sm:true})}<span class="muted">·</span><span>${esc(it.title)}</span>${statusBadge(e)}</div><div class="rs">${esc(e.result)}</div></div></div>`).join("")||empty("No activity yet","Handoff entries appear here as workers log them.")}</div></section>
+        <div class="ln">${chip(e.who,{sm:true})}<span class="muted">·</span><span>${esc(it.title)}</span>${statusBadge(e)}</div><div class="rs">${esc(e.result)}</div></div></div>`).join("")||empty("No activity yet","Handoff entries appear here as workers log them. A feature starts with a spec.","/requirements-eliciting")}</div></section>
   </div></div>`}
 function meter(l,w){if(!w)return `<div class="meter"><span class="muted">${l}</span><span class="muted" style="font-size:12px">no data</span><span></span></div>`;
   return `<div class="meter"><span class="muted">${l}</span><div class="mbar" data-tip="${w.used}% used${w.elapsed!=null?` · ${w.elapsed}% of the window elapsed · resets in ${fmtLeft(w.left)}`:""}"><i style="width:${Math.min(100,w.used)}%"></i>${w.elapsed!=null?`<u style="left:${w.elapsed}%"></u>`:""}</div><span class="num">${w.used}%</span></div>`}
@@ -938,7 +950,7 @@ function goalCard(g){const st={open:["b-good","● running"],paused:["b-warn","�
   <span class="chain">${tech.slice(-24).map(w=>chip(w,{sm:true,bare:true})).join("")}</span>
   ${g.status==="paused"?`<span class="resume"><b>Paused:</b> ${esc(g.reason||"—")}${g.resume?`<br><b>Resume:</b> ${esc(g.resume)}`:""}</span>`:g.last?`<span class="muted" style="font-size:12.5px">${esc(g.last.result)}</span>`:""}</button>`}
 function gantt(){const host=$("#wbody");const items=[...M.features,...M.goals.filter(g=>g.status!=="done")].filter(i=>i.entries.length);
-  if(!items.length){host.innerHTML=`<section class="panel">${empty("Nothing to plot","The timeline shows handoff entries of features and open goals.")}</section>`;return}
+  if(!items.length){host.innerHTML=`<section class="panel">${empty("Nothing to plot","The timeline shows handoff entries of features and open goals. A feature starts with a spec.","/requirements-eliciting")}</section>`;return}
   const W=Math.max(640,host.clientWidth||900);const ts=items.flatMap(i=>i.entries.map(e=>+e.t));
   const t0=Math.min(...ts)-DAY/2,t1=Math.max(+NOW,Math.max(...ts))+DAY/4,lw=Math.min(210,W*.3),pr=14,rh=40,H=items.length*rh+34;const x=t=>lw+(t-t0)/(t1-t0)*(W-lw-pr);
   const days=(t1-t0)/DAY,step=days>120?14:days>40?7:1;
@@ -1132,7 +1144,7 @@ function smallMult(t){const rs=M.rounds.filter(r=>r.target===t&&r.prop!=null);co
    environment settings in .claude/settings*.json). PROJECT.md and program.md
    values are read here, from the files themselves, so they are live in Live mode. */
 let setQ="",setKind=store.get("setkind","all");
-const SET_AREAS=["Pipeline","Side-tasks","Memory","Metrics & cost","AutoResearch","Pace & statusline","Kit issues","Dashboard","Wiki","Design","Sync","Install"];
+const SET_AREAS=["Pipeline","Side-tasks","Memory","Metrics & cost","AutoResearch","Pace & statusline","Notifications","Kit issues","Dashboard","Wiki","Design","Sync","Install"];
 const SET_KIND={env:["env","Environment — .claude/settings.local.json → env"],project:["PROJECT.md","A line in .tlk/PROJECT.md"],file:["file","A value in another file"],flag:["flag","A command-line default"],constant:["fixed","Built into the kit — changing it means editing the kit"]};
 async function loadParams(){TLK._p=null;try{await loadScript("params.js?t="+Date.now())}catch(e){}return TLK._p}
 function resolveParam(r,P){const [name,kind,def,unit,area,setIn,readBy,effect,match]=r;let value=def,source="default";

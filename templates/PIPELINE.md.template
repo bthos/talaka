@@ -155,6 +155,15 @@ Two roles, and they never swap:
 
 The coordinator does not do the workers' jobs. It routes, relays context, and stops for the user.
 
+**When you stop for the user**, the log has to say so, or the dashboard's Today view and the STOP notification cannot see it:
+
+- A worker's return that recommends `STOP` already says it. Nothing to add.
+- A stop of your own — loop breaking, the estimate gate, pace `stop`, asking to authorise Yaga — gets one note in the feature's `handoff-log.md`, written before you ask:
+  ```markdown
+  ## YYYY-MM-DD HH:MM [Coordinator] STOP — <what you need from the user, in one line>
+  ```
+- If `.tlk/dashboard/index.html` exists, end your question with the item's link, so the user lands on it: `file://<absolute path to .tlk>/dashboard/index.html#item/features/<slug>` (`side-tasks/<dir>`, `goals/<dir>` for those). `bash talaka/shared/project/tools/feature-status.sh --waiting` lists what waits, by the same rule.
+
 ### Estimates — what similar work cost here
 
 Once `/architecture-planning` returns `done`, and before routing to the test gate, estimate the feature from what similar features in this project actually cost:

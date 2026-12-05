@@ -136,6 +136,8 @@ Names carry no unit suffix: **every duration is in seconds**, and each value's u
 |---|---|---|---|
 | `TALAKA_COST_PER_TOKEN` | unset | `record-metrics.sh` | Flat $/token for rows passed `--tokens` without a measurement. Unset on purpose: an invented rate makes an unmeasured row look priced. Measured rows are priced from `pricing.json` and ignore it. |
 | `TALAKA_COST_PER_MIN` | `0` | `record-metrics.sh` | $/minute of wall clock added to `cost_usd`. The API bills tokens, not time — set it only if your team really prices agent minutes. |
+| `TALAKA_NOTIFY` | `off` | `shared/notify/tools/notify.sh`, run by the memory Stop hook | `desktop` notifies you (osascript, notify-send, a Windows balloon; else the terminal bell) when a feature stops for you, once per stop, with the reason and a dashboard link; `bell` only rings. `notify.sh test` checks the channel. |
+| `TALAKA_NOTIFY_CMD` | unset | `shared/notify/tools/notify.sh` | Your own command, run as `<cmd> "<title>" "<message>" "<link>"` instead of the desktop channel — a one-line script can push to your phone. The kit itself makes no network call. |
 | `TALAKA_WIKI_DIR` | `wiki` | `knowledge-curating/new-wiki.sh` | Where the committed knowledge wiki lives, relative to the project root. |
 | `TALAKA_ISSUES_REPO` | `bthos/talaka` | `shared/feedback/tools/kit-issue.sh` | Repository field reports are filed on — point it at your fork. |
 | `TALAKA_PROMPT_TIMEOUT` | `15` s | `shared/lifecycle/tools/init.sh` | Seconds `init.sh` waits for an answer at its interactive prompts. Set it in your terminal, not `settings.json`. |

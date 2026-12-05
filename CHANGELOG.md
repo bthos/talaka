@@ -10,6 +10,23 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — the kit tells you when it waits for you
+
+- **STOP notifications** (#108). `shared/notify/tools/notify.sh run`, called by the memory Stop
+  hook (`tick.sh`), sends a notification for each new stop: the feature, who stopped, the reason
+  and a dashboard link. Once per stop; a stop that clears and comes back is new. Off by default:
+  `TALAKA_NOTIFY=desktop` (osascript, notify-send, a Windows balloon, else the terminal bell) or
+  `bell`; `TALAKA_NOTIFY_CMD` routes it through your own command. The kit makes no network call.
+- **`feature-status.sh --waiting [--tsv]`** lists what waits for the user. One rule, shared with
+  the dashboard's Today view: the last routing event (a return entry, or a coordinator note) is a
+  STOP. Progress entries do not count.
+- **The coordinator logs its own stops** as `## <date> <time> [Coordinator] STOP — why` (loop
+  breaking, the estimate gate, pace, Yaga authorisation). Before, only workers' STOP returns
+  reached Today.
+- **Dashboard deep links** (#114): `index.html#item/<dir>`, `#fact/<mem_id>` and `#file/<path>`
+  open that object; the coordinator ends a STOP question with one. Two empty states that named no
+  command now do (#115).
+
 ### Added — `tlk why`
 
 - **`memory/tools/why.sh <what>`** (`tlk why`) shows how a decision came to be (#100): curated
