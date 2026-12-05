@@ -91,6 +91,22 @@ for dir in "$ARCHIVE_DIR"/features/*/; do
     criteria="(no Acceptance Criteria section found — see full spec)"
   fi
 
+  # The user's quality rejections at UAT (uat.sh reject, never reject-scope)
+  # become requirements too: an output that repeats a rejected mistake fails
+  # them. This is the only human verdict on the steps above UAT.
+  uat_reasons=""
+  if [ -f "${dir}uat.jsonl" ]; then
+    while IFS= read -r line; do
+      case "$line" in *'"verdict":"reject"'*) ;; *) continue ;; esac
+      why=${line#*\"reason\":\"}; why=${why%%\",\"back\"*}
+      why=${why//\\\"/\"}
+      [ -n "$why" ] && uat_reasons+="- Does not repeat what the user rejected at UAT: ${why}"$'\n'
+    done < "${dir}uat.jsonl"
+  fi
+  if [ -n "$uat_reasons" ]; then
+    criteria+=$'\n\n'"### From UAT (earlier versions were rejected for these reasons)"$'\n\n'"${uat_reasons%$'\n'}"
+  fi
+
   # Extract the Bagnik → Zlydni code QA pass entry from handoff-log.
   # This section contains per-AC verification with file:line evidence,
   # test results, security/PII checks — exactly what the judge needs.

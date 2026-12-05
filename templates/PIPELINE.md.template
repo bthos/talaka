@@ -313,7 +313,9 @@ The coordinator's decision function. Keyed on the last return entry.
 | requirements-eliciting | spec | done | `/ux-designing` **+** `@mokash` (parallel, if user-facing flows) | — |
 | ux-designing | UX | done | `/mockups-creating` **+** `@mokash` (parallel) | — |
 | mockups-creating | mockups | done | — | **STOP** — user approves mockups |
-| *(user approved)* | UAT | — | `/architecture-planning` | — |
+| User (`uat.sh accept`) | UAT | pass | `/architecture-planning` | — |
+| User (`uat.sh reject`) | UAT | fail | The step its `Recommend:` names (`/mockups-creating` by default; `/ux-designing` or `/requirements-eliciting` with `--back`), carrying the reason and `uat/round-N/` | — |
+| User (`uat.sh reject-scope`) | UAT | fail | `/requirements-eliciting` with the new scope | — |
 | architecture-planning | arch + tests | done | `@bagnik` (test gate) | — |
 | Bagnik | test gate | pass | `@cmok` (build) | — |
 | Bagnik | test gate | fail | `/architecture-planning` (fix tests/arch) | — |
@@ -346,6 +348,16 @@ The coordinator's decision function. Keyed on the last return entry.
 | Zlydni | side-task commit | done | — (`side-task.sh close` already ran; resume the active feature) | — |
 
 **Parallel docs (Mokash):** Mokash is the only worker the coordinator launches alongside another. Launch it with `background: true` in Claude Code; in IDEs without a background flag, launch it in the same turn with the same context. Mokash returns to the coordinator like everyone else and routes nowhere.
+
+**Recording the UAT verdict.** When the user answers the mockups stop, record the verdict before routing, in their words:
+
+```bash
+bash talaka/shared/project/tools/uat.sh accept       <feature-path> ["what made it good enough"]
+bash talaka/shared/project/tools/uat.sh reject       <feature-path> "why" [--back ux|spec]
+bash talaka/shared/project/tools/uat.sh reject-scope <feature-path> "why"
+```
+
+`reject` is a quality verdict: the mockups, UX or spec are not good enough. `reject-scope` is the user changing what they want. If you cannot tell which, ask in one line. It writes the user's return entry to `handoff-log.md` (the rows above route on it), a row to `uat.jsonl`, and a copy of the spec and UX as they were. From round 2 on it prints which files changed since the last round: show that list when you present the next round, so the user can review what changed instead of everything.
 
 ### Loop breaking
 

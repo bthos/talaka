@@ -10,6 +10,20 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — UAT verdicts are recorded
+
+- **`shared/project/tools/uat.sh accept|reject|reject-scope <feature> ["why"]`** records the user's
+  verdict at the mockups stop (#92): a `[User] → Coordinator [UAT] pass|fail` return entry the
+  routing table now has rows for (a rejection goes back to mockups, or to UX or the spec with
+  `--back`; a scope change to the spec), a `uat.jsonl` row with a hash of every document and
+  mockup, and `uat/round-N/` copies of the spec and UX. From round 2 it prints the files changed
+  since the last round. `status` lists the rounds.
+- **Quality rejections reach Veles.** `build-eval-set.sh` adds each `reject` reason to the eval
+  entry's requirements, so the skills above UAT are scored against what the user turned down.
+  `reject-scope` never counts.
+- mockups-creating reads the last rejection before a new round; the dashboard shows the user's
+  entries as *You*.
+
 ### Added — the cost of a step, and of a feature, where decisions are made
 
 - **`estimate.sh --receipt <feature>` prints what a feature cost, as it happened** (#110):
