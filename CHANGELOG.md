@@ -10,6 +10,18 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — the cost of a step, and of a feature, where decisions are made
+
+- **`estimate.sh --receipt <feature>` prints what a feature cost, as it happened** (#110):
+  measured cost and tokens per worker, wall time from the first to the last dated handoff entry,
+  fix loops (Bagnik FAILs), UAT rounds and rejections, limit points, and the estimate beside the
+  actual. Estimated and unmeasured rows are counted and named, never priced. Needs no history.
+  `--write` saves `receipt.md`; Zlydni writes it before archiving and puts it in its return entry.
+- **`estimate.sh <feature> --agent <next> --line`** prints one line for the coordinator's routing
+  message: what that step cost in similar features (typical, bad case, n) and what this feature
+  has spent so far (#103). Empty when the similar features never ran the step; exit 3 below the
+  history minimum, as before. The estimate JSON gains `by_agent_cost` and `step.cost_usd`.
+
 ### Added — estimates from past work, pace look-ahead, model efficiency
 
 - **`estimate.sh` estimates a feature from what similar features in this project measurably

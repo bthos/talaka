@@ -232,6 +232,8 @@ The same measured rows also answer "what will this cost?". `estimate.sh` works b
 - **Spent, remaining, overrun.** What the feature has spent so far; `overrun` once that passes the bad case.
 - **Calibration.** Zlydni closes each estimate after the commit (`estimate.sh --close`): actual ÷ the typical estimate goes to `runs/estimates.jsonl`. After three closed estimates, the median ratio scales later estimates (per kind when there are three of that kind), and the unadjusted typical figure is kept beside it.
 - **Gate.** `Estimate gate` in `.tlk/PROJECT.md` (`cost=10 size=XL`) makes a large estimate a stop for the user before the build.
+- **Price on the route.** `estimate.sh <feature> --agent <next> --line` prints one line the coordinator adds when it announces a step: `→ cmok · similar features: typical $1.40, bad case $3.10 (n=7) · this feature so far $2.15`. History, labelled as such; nothing when there is none.
+- **Receipt.** `estimate.sh --receipt <feature>` says what a feature cost as it happened: measured cost per worker, wall time, fix loops, UAT rounds, limit points, and the estimate beside the actual. It needs no history. Zlydni saves it as `receipt.md` before archiving and shows it in its return entry, for every archived feature, finished or not.
 
 Below `TALAKA_ESTIMATE_MIN_HISTORY` (5) measured features, it exits 3 rather than give a number.
 

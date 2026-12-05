@@ -13,9 +13,10 @@
 # says so (exit 3) instead of producing a number.
 #
 # Usage (from the project root):
-#   estimate.sh <feature> [--agent NAME] [--json|--report|--need] [--write] [--k N]
-#   estimate.sh --agent NAME [--json|--report|--need]
+#   estimate.sh <feature> [--agent NAME] [--json|--report|--need|--line] [--write] [--k N]
+#   estimate.sh --agent NAME [--json|--report|--need|--line]
 #   estimate.sh --close <feature>
+#   estimate.sh --receipt <feature> [--json] [--write]
 #   estimate.sh --calibration [--json|--report]
 #
 #   <feature>      A feature, side-task or goal folder (path or bare slug).
@@ -26,6 +27,10 @@
 #   --need         One line for `pace.sh --need`: limit points the step (or, with
 #                  no --agent, the rest of the feature) is expected to take at
 #                  p75, e.g. `5h=12 7d=3`. Empty when points are not learned yet.
+#   --line         One line for the coordinator's routing message: what the
+#                  --agent step cost in similar features, and what this feature
+#                  has spent so far. History, not a forecast. Empty when the
+#                  similar features never ran that agent.
 #   --write        Save the estimate as <feature>/estimate.json.
 #   --k N          Similar features to use (default TALAKA_ESTIMATE_K, 7).
 #   --close        Compare <feature>/estimate.json with what the feature actually
@@ -37,6 +42,12 @@
 #                  adjusted for how big the feature was. analyze-metrics.sh
 #                  --by-model compares models on these.
 #   --calibration  How far off past estimates were (actual ÷ estimated p50).
+#   --receipt      What a feature cost, as it happened: measured cost per worker,
+#                  wall time, fix loops (Bagnik FAILs), UAT rounds, limit points,
+#                  and the estimate beside the actual when there was one. Needs
+#                  no history. With --write it is also saved as <feature>/
+#                  receipt.md; Zlydni runs it before archiving. Only measured
+#                  rows are priced; the others are counted and named.
 #
 # What it reports:
 #   tokens, cost_usd    p25 / p50 / p75 / p90 (percentiles) over the similar
@@ -92,20 +103,23 @@ FEATURE=""
 AGENT=""
 MODE="json"
 WRITE=false
+JSON_ASKED=false
 ACTION="estimate"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --agent)       AGENT="${2:-}"; shift 2 ;;
-    --json)        MODE=json; shift ;;
+    --json)        MODE=json; JSON_ASKED=true; shift ;;
     --report)      MODE=report; shift ;;
     --need)        MODE=need; shift ;;
+    --line)        MODE=line; shift ;;
+    --receipt)     ACTION=receipt; FEATURE="${2:-}"; shift 2 ;;
     --write)       WRITE=true; shift ;;
     --k)           K="${2:-}"; shift 2 ;;
     --close)       ACTION=close; FEATURE="${2:-}"; shift 2 ;;
     --calibration) ACTION=calibration; shift ;;
     --pricing)     PRICING="${2:-}"; shift 2 ;;
-    -h|--help)     sed -n '2,75p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)     sed -n '2,87p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*)            echo "estimate: unknown arg: $1" >&2; exit 2 ;;
     *)             [ -z "$FEATURE" ] || { echo "estimate: one feature at a time" >&2; exit 2; }
                    FEATURE="$1"; shift ;;
@@ -118,6 +132,9 @@ done
 [ "$K" -ge 1 ] || K=1
 if [ "$ACTION" = estimate ] && [ -z "$FEATURE" ] && [ -z "$AGENT" ]; then
   echo "estimate: name a feature, an --agent, or both (see --help)" >&2; exit 2
+fi
+if [ "$MODE" = line ] && [ -z "$AGENT" ]; then
+  echo "estimate: --line needs --agent (the step about to run)" >&2; exit 2
 fi
 command -v jq >/dev/null 2>&1 || { echo "estimate: jq required — no estimate" >&2; exit 3; }
 # No price table: jq reads a literal null (not /dev/null, which a native Windows
@@ -338,6 +355,99 @@ if [ "$ACTION" = close ]; then
   exit 0
 fi
 
+# --- --receipt ------------------------------------------------------------------------
+# What the feature cost, as it happened. No history needed and nothing estimated:
+# every number is a sum or a count of something a file records.
+if [ "$ACTION" = receipt ]; then
+  [ -n "$FEATURE" ] || { echo "estimate: --receipt needs a feature" >&2; exit 2; }
+  dir=$(resolve "$FEATURE") || { echo "estimate: '$FEATURE' is not a feature folder" >&2; exit 2; }
+  metrics_file="$dir/metrics.jsonl"; log_file="$dir/handoff-log.md"; est_file="$dir/estimate.json"
+  [ -f "$metrics_file" ] || { metrics_file=$(mktemp); TMP_FILES+=( "$metrics_file" ); }
+  [ -f "$log_file" ]     || { log_file=$(mktemp);     TMP_FILES+=( "$log_file" ); }
+  est='null'
+  [ -f "$est_file" ] && est=$(jq -c '.' "$est_file" 2>/dev/null || echo null)
+  [ -n "$est" ] || est=null
+  receipt=$(jq -n -c --rawfile m "$metrics_file" --rawfile log "$log_file" --argjson est "$est" \
+    --arg slug "${dir##*/}" --arg kind "$(kind_of "$dir")" --slurpfile pr_arr "$PRICING" "$JQ_LIB"'
+    ($pr_arr[0] // null) as $pr
+    | ($m | split("\n") | map(fromjson? // empty)) as $all
+    | [ $all[] | select(.source == "measured") ] as $meas
+    | ([ $meas[].agent ] | unique | map(. as $a
+        | { agent: $a, runs: ([ $meas[] | select(.agent == $a) ] | length),
+            tokens: ([ $meas[] | select(.agent == $a) | .tokens // 0 ] | add),
+            cost_usd: ([ $meas[] | select(.agent == $a) | row_cost($pr) ] | add | r3) })
+       | sort_by(-.cost_usd)) as $by_agent
+    # The handoff-log, entry by entry: header, then its Result line.
+    | ($log | split("\n") | reduce .[] as $l ([];
+        if ($l | test("^##[[:space:]]")) then . + [{ h: ($l | sub("^##\\s+"; "")), result: null }]
+        elif length > 0 and .[-1].result == null and ($l | test("^\\s*Result\\s*:"; "i"))
+          then .[-1].result = ($l | sub("^\\s*Result\\s*:\\s*"; ""; "i"))
+        else . end)) as $entries
+    | [ $entries[] | (.h | capture("^(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2})[ T](?<t>[0-9]{1,2}:[0-9]{2})")?) as $c
+        | select($c != null) | ($c.d + " " + ($c.t | if length == 4 then "0" + . else . end)) ] as $stamps
+    | [ $entries[] | select(.h | test("→\\s*Coordinator"))
+        | (.h | sub("^([0-9]{4}-[0-9]{2}-[0-9]{2}[ T])?[0-9]{1,2}:[0-9]{2}\\s+"; "")) as $h
+        | ($h | split("→")[0] | gsub("[\\[\\]@]"; "") | gsub("^\\s+|\\s+$"; "") | ascii_downcase) as $who
+        | ($h | split("→")[1:] | join("→") | sub("^\\s*Coordinator"; "")) as $rest
+        | { who: $who,
+            ctx: ((($rest | capture("\\[(?<c>[^\\]]+)\\]")? | .c) // "") | ascii_downcase | gsub("^\\s+|\\s+$"; "")),
+            status: ($rest | gsub("\\[[^\\]]*\\]"; " ") | gsub("^\\s+"; "") | split(" ")[0] // "" | ascii_downcase),
+            result: (.result // "") } ] as $returns
+    | ([ $returns[] | select((.who == "bagnik" or .who == "багнік")
+         and (.status == "fail" or (.result | test("^FAIL\\b")))) ] | length) as $fails
+    | [ $returns[] | select(.ctx == "uat") ] as $uat
+    | (if ($stamps | length) >= 2 then
+         (($stamps | sort) as $s | (($s[-1] + ":00Z" | sub(" "; "T") | fromdate) - ($s[0] + ":00Z" | sub(" "; "T") | fromdate)))
+       else null end) as $secs
+    | { feature: $slug, kind: $kind,
+        cost_usd: ($by_agent | map(.cost_usd) | add // 0 | r3),
+        tokens: ($by_agent | map(.tokens) | add // 0),
+        by_agent: $by_agent,
+        rows: { measured: ($meas | length),
+                estimated: ([ $all[] | select(.source == "estimated") ] | length),
+                unmeasured: ([ $all[] | select(.source != "measured" and .source != "estimated") ] | length) },
+        started: ($stamps | sort | .[0] // null), finished: ($stamps | sort | .[-1] // null),
+        wall_seconds: $secs,
+        fix_loops: $fails,
+        uat: { rounds: ($uat | length), rejected: ([ $uat[] | select(.status == "fail") ] | length) },
+        limit_points: ([ "5h", "7d" ] | map(. as $w
+            | [ $meas[] | select(.limits != null and .limits[$w] != null) | (.limits[$w][1] - .limits[$w][0]) ] as $d
+            | select(($d | length) > 0) | { key: $w, value: ($d | add) }) | from_entries
+            | if . == {} then null else . end),
+        estimate: (if $est == null then null else
+            { size: ($est.first.size // $est.size),
+              typical_usd: ($est.first.cost_usd.p50 // $est.cost_usd.p50),
+              bad_case_usd: ($est.first.cost_usd.p90 // $est.cost_usd.p90),
+              ratio: ($est.actual.ratio // null) } end) }') \
+    || { echo "estimate: could not read $dir" >&2; exit 3; }
+  text=$(printf '%s' "$receipt" | jq -r '
+    def money: if . == null then "?" else (. * 100 | round) as $c
+      | "$" + (($c / 100 | floor) | tostring) + "." + (($c % 100) | tostring | if length == 1 then "0" + . else . end) end;
+    def kt: if . == null then "?" elif . >= 1000000 then ((. / 100000 | round) / 10 | tostring) + "M"
+            else ((. / 1000 | round) | tostring) + "k" end;
+    def dur: if . == null then "?" else (. / 60 | floor) as $m | ($m / 1440 | floor) as $d | (($m % 1440) / 60 | floor) as $h
+      | if $d > 0 then "\($d) d \($h) h" elif $h > 0 then "\($h) h \($m % 60) min" else "\($m) min" end end;
+    "Receipt — \(.feature) (\(.kind))",
+    "  cost       \(.cost_usd | money) measured, \(.tokens | kt) tokens"
+      + (if (.by_agent | length) == 0 then "" else " — " + (.by_agent | map("\(.agent) \(.cost_usd | money)") | join(" · ")) end),
+    (if .started == null then "  time       not dated in the log"
+     else "  time       \(.started) → \(.finished) (\(.wall_seconds | dur))" end),
+    "  fix loops  \(.fix_loops) (Bagnik FAILs)" + (if .uat.rounds == 0 then "" else " · UAT rounds \(.uat.rounds), \(.uat.rejected) rejected" end),
+    (if .limit_points == null then empty else "  limits     " + (.limit_points | to_entries | map("\(.key) \(.value) pts") | join(" · ")) end),
+    (if .estimate == null then empty else
+      "  estimate   \(.estimate.size // "?"): typical \(.estimate.typical_usd | money), bad case \(.estimate.bad_case_usd | money)"
+      + (if .estimate.ratio == null then "" else " — actual ×\(.estimate.ratio) of typical tokens" end) end),
+    "  counted    \(.rows.measured) measured row(s)"
+      + (if (.rows.estimated + .rows.unmeasured) == 0 then ""
+         else "; not priced: \(.rows.estimated) estimated, \(.rows.unmeasured) unmeasured" end)')
+  if $WRITE; then
+    { printf '# Receipt — %s\n\n```\n%s\n```\n\n<!-- estimate.sh --receipt; data: -->\n<!-- %s -->\n' "${dir##*/}" "$text" "$receipt"; } > "$dir/receipt.md"
+    echo "estimate: wrote $dir/receipt.md" >&2
+  fi
+  if [ "$MODE" = json ] && [ "$JSON_ASKED" = true ]; then printf '%s\n' "$receipt" | jq '.'; else printf '%s\n' "$text"; fi
+  exit 0
+fi
+
 # --- Estimate ------------------------------------------------------------------------
 target_dir=""
 target='null'
@@ -413,6 +523,9 @@ else
       | ($agents | map(. as $a | { key: $a, value: (
           $near | map([ .rows[] | select(.agent == $a) | .tokens ] | add // 0) | spread | map_values(. * $f) | rr) })
         | from_entries) as $by_agent
+      | ($agents | map(. as $a | { key: $a, value: (
+          $near | map([ .rows[] | select(.agent == $a) | row_cost($pr) ] | add // 0) | spread | map_values(. * $f) | rc) })
+        | from_entries) as $by_agent_cost
       | (if $agent == "" then null else $by_agent[$agent] end) as $step
       | ($all_tokens | { q1: q(0.25), q2: q(0.5), q3: q(0.75) }) as $qs
       | { n: $n, enough: true, k: ($near | length), basis: "features",
@@ -424,7 +537,8 @@ else
           calibration: { factor: (if $f == 1 then null else $f end), n: $cal.n },
           pairs: ($pairs | map_values(. * 100 | round / 100)),
           by_agent: $by_agent,
-          step: (if $step == null then null else { agent: $agent, tokens: $step,
+          by_agent_cost: $by_agent_cost,
+          step: (if $step == null then null else { agent: $agent, tokens: $step, cost_usd: $by_agent_cost[$agent],
                    window_points: { p50: points($step.p50; $pairs; $rates), p75: points($step.p75; $pairs; $rates) } } end),
           window_points: { p50: points($tok.p50; $pairs; $rates), p75: points($tok.p75; $pairs; $rates) },
           spent: { runs: ($spent_rows | length), tokens: $spent_t,
@@ -489,6 +603,17 @@ case "$MODE" in
        elif .basis == "runs" then .window_points.p75
        else .remaining_points end) as $p
       | if $p == null then empty else ($p | to_entries | map("\(.key)=\(.value | ceil)") | join(" ")) end' ;;
+  line)
+    printf '%s' "$result" | jq -r '
+      def money: if . == null then "?" else (. * 100 | round) as $c
+        | "$" + (($c / 100 | floor) | tostring) + "." + (($c % 100) | tostring | if length == 1 then "0" + . else . end) end;
+      if .basis == "runs" then
+        "→ \(.agent) · past runs: typical \(.cost_usd.p50 | money), bad case \(.cost_usd.p90 | money) (n=\(.n))"
+      elif .step == null then empty
+      else
+        "→ \(.step.agent) · similar features: typical \(.step.cost_usd.p50 | money), bad case \(.step.cost_usd.p90 | money) (n=\(.k))"
+        + " · this feature so far \(.spent.cost_usd | money)"
+      end' ;;
   report)
     # Plain words, not percentile codes. The JSON keeps p25/p50/p75/p90.
     #   typical      p50: the middle of the similar features — half cost less, half more
