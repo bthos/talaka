@@ -59,7 +59,8 @@ Idea → requirements-eliciting (spec) → ux-designing (UX) + Mokash (docs, par
      → Zlydni (commit + archive)
 
     [side-loop] Yaga — invoked ad-hoc on hard bugs:
-       /bugs-diagnosing (hypothesis) → @yaga (instrument + observe) → @cmok (fix)
+       /bugs-diagnosing (hypothesis) → @yaga (instrument + observe)
+       → /architecture-planning (red-first regression test) → @cmok (fix)
        → @bagnik (gate) → @yaga (strip instrumentation) → @zlydni
 
     [side-task] small work that belongs to no feature (see Side-tasks below):
@@ -328,7 +329,8 @@ The coordinator's decision function. Keyed on the last return entry.
 | any worker | any | blocked | Read `Blockers:`; route to the worker that owns the blocker, or STOP | depends |
 | any worker | any | progress | — (nothing; that worker is still running) | — |
 | *(side-loop)* user authorises | — | — | `/bugs-diagnosing` then `@yaga` | **STOP** first — user authorises |
-| Yaga | investigation | done | `@cmok` (fix the confirmed root cause) | — |
+| Yaga | investigation | done | `/architecture-planning` (regression test from Yaga's `Repro:`, red-first) — or `@cmok` when `Repro:` says `not testable` | — |
+| architecture-planning | regression test | done | `@cmok` (fix the confirmed root cause; the new test is its expected red) | — |
 | Bagnik | code QA (Yaga-originated) | pass | `@yaga` (strip instrumentation) | — |
 | Yaga | strip | done | `@bagnik` (re-gate the stripped tree) | — |
 | consistency-auditing | audit | done | `@cmok` (apply fixes) | — |
@@ -431,6 +433,8 @@ What the coordinator must include when launching each worker:
 **→ Cmok (fix):** Feature path. Failed check. Error output. Affected files. Suggested fix. Prior fix attempts. The exact failing test names — Cmok re-runs those plus its focused set, not the whole suite.
 **→ Zlydni:** Feature path. Changed files. Confirmation that Bagnik's code QA passed.
 **→ Cmok / Bagnik / Zlydni (side-task):** Side-task path(s) and id(s) instead of a feature path, plus the brief's Scope. Bagnik: **state the context explicitly — "side-task gate"**, and list every side-task in the batch. Zlydni: confirmation that Bagnik's side-task gate passed.
+**→ architecture-planning (regression test):** Feature or side-task path. Investigation dir. Yaga's `Repro:` and root cause from `findings.md`. State the context explicitly — "regression test": one test that fails for the root cause's reason, run with `--expect-red`, nothing else.
+**→ Bagnik (code QA, Yaga-originated):** Everything for code QA, plus the regression test's name and the progress entry where it ran red.
 **→ Yaga:** Bug description. Investigation dir (if `/bugs-diagnosing` created one). Failing repro/test command. Affected files.
 
 **Bagnik context is set by the coordinator, not inferred.** Bagnik has two roles — test gate and code QA — and no longer has a caller to infer them from. The coordinator states which one in the invocation prompt. Fix loops repeat until Bagnik passes, subject to *Loop breaking* above.

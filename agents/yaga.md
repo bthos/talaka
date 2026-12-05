@@ -52,9 +52,10 @@ bash talaka/memory/tools/session.sh agent yaga
    - **Suggested fix scope** — files and the smallest change that resolves the mechanism.
    - **Evidence** — quoted excerpts from `runtime.jsonl` (server mode) or the pasted read-back entries (offline mode), with line numbers from `instrumentation-log.md`.
    - **Out-of-scope** — anything you noticed but is not the cause; leave for a separate ticket.
+   - **Repro** — the smallest input, state and steps that trigger the bug, and the wrong result they produce, precise enough for architecture-planning to write a failing test from without re-investigating. The bug becomes a permanent regression test: you have already paid for the reproduction, and writing it down now is the cheapest it will ever be. If no automated test can reach it (hardware, a device-only path, a third-party outage), write `not testable — <why>` instead.
 10. **Stop the server** (server mode). `curl -X POST 127.0.0.1:<port>/shutdown`. Confirm `server.json` shows a `stopped` timestamp. In offline mode there is none to stop — say so in the return.
 11. **Log and return** with the fix package below. **Do not fix the code yourself** — Yaga investigates, Cmok implements — and **do not invoke Cmok**. The coordinator routes your findings to it.
-12. **End of the investigation pass.** The coordinator runs Cmok, then Bagnik. When Bagnik's code QA passes, it invokes you again for the cleanup pass, and you resume at step 13. Do not wait or poll for that — you have already returned.
+12. **End of the investigation pass.** The coordinator runs architecture-planning (a red-first regression test from your Repro), then Cmok, then Bagnik. When Bagnik's code QA passes, it invokes you again for the cleanup pass, and you resume at step 13. Do not wait or poll for that — you have already returned.
 13. **Strip instrumentation.**
     ```bash
     bash talaka/shared/debug/tools/debug-strip.sh <investigation-id>
@@ -113,9 +114,10 @@ Investigation: .tlk/debug/<slug>/
 Suggested fix scope: [files + smallest change].
 Evidence: see findings.md (lines from instrumentation-log.md, excerpts from runtime.jsonl).
 Out-of-scope: [list or "none"].
+Repro: [smallest input/state/steps → wrong result; or "not testable — why"].
 Artifacts: findings.md, hypothesis.md, instrumentation-log.md, runtime.jsonl
-Recommend: @cmok (implement the confirmed fix)
-Why: mechanism is verified; the fix is a small, scoped change.
+Recommend: /architecture-planning (regression test from the repro, red-first) — or @cmok when Repro is "not testable"
+Why: mechanism is verified; pin it with a failing test before the fix so it cannot come back unnoticed.
 Still open: instrumentation is live in the tree — @yaga needs a cleanup pass once Bagnik passes code QA on the fix.
 ```
 

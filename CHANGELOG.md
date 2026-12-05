@@ -10,6 +10,14 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — a Yaga bug ends as a regression test
+
+- Yaga's findings and return entry gain `Repro:` — the smallest steps that trigger the bug, or
+  `not testable — why` (#97). The coordinator routes a confirmed root cause to
+  `/architecture-planning` (context *regression test*: one red-first test, `--expect-red`)
+  before `@cmok`, and Bagnik's code QA of a Yaga-originated fix fails without that test, red
+  before the fix and green after it. Yaga still writes no tests; the role boundary is unchanged.
+
 ### Added — UAT verdicts are recorded
 
 - **`shared/project/tools/uat.sh accept|reject|reject-scope <feature> ["why"]`** records the user's
