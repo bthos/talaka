@@ -61,4 +61,32 @@ test_reject_needs_a_reason_and_scope_goes_to_the_spec() {
   assert_eq "2" "$rc" "an unknown feature is an error"
 }
 
+test_diff_shows_what_changed_since_the_last_verdict() {
+  # #105: the delta is for the review before the next verdict, not after it.
+  local proj; proj=$(_proj)
+  local d="$proj/.tlk/features/2026-11-01-export"
+  assert_contains "$(_uat "$proj" diff 2026-11-01-export)" "no verdict recorded yet"
+  _uat "$proj" reject 2026-11-01-export "JSON export is missing" >/dev/null
+  assert_contains "$(_uat "$proj" diff 2026-11-01-export)" "nothing changed (4 file(s) as reviewed)"
+  printf '# Spec\nCSV and JSON\n' > "$d/spec.md"
+  printf '<svg id="2"/>' > "$d/mockups/main.svg"
+  printf '<svg/>' > "$d/mockups/json.svg"
+  rm "$d/mockups/dialog.svg"
+  printf 'progress\n' >> "$d/handoff-log.md"
+  local out; out=$(_uat "$proj" diff 2026-11-01-export)
+  assert_contains "$out" "Since UAT round 1 (reject — JSON export is missing):"
+  assert_contains "$out" "changed  mockups/main.svg"
+  assert_contains "$out" "changed  spec.md"
+  assert_contains "$out" "new      mockups/json.svg"
+  assert_contains "$out" "removed  mockups/dialog.svg"
+  assert_contains "$out" "(1 file(s) unchanged)"
+  assert_not_contains "$out" "handoff-log.md" "the log is not something the user reviews"
+  assert_contains "$out" "--- spec.md (round 1)"
+  assert_contains "$out" "+CSV and JSON"
+  assert_contains "$out" "-CSV only"
+  assert_not_contains "$(_uat "$proj" diff 2026-11-01-export --names)" "+CSV and JSON" "--names: the list only"
+  _uat "$proj" accept 2026-11-01-export >/dev/null
+  assert_contains "$(_uat "$proj" diff 2026-11-01-export)" "Since UAT round 2 (accept):" "compares with the latest round"
+}
+
 run_tests "$@"

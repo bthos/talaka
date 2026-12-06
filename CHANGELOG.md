@@ -10,6 +10,15 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — delta UAT (#105)
+
+- **`uat.sh diff <feature> [--names]`** shows what changed since the last verdict, before the
+  user gives the next one: documents and mockups changed, new and removed (by content hash),
+  then a unified diff of `spec.md` and `ux-design.md` against the copies kept at that round.
+  The coordinator runs it when it presents a repeat round.
+- **Dashboard → feature → UAT tab**: every round's verdict and reason, the files written since
+  the last one, and the spec and UX diff — only the changes, or *Show all*.
+
 ### Added — coordinator conformance report (#90)
 
 - **`shared/project/tools/replay.sh <feature> | --all`** replays a handoff-log against the

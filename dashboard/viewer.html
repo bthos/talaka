@@ -298,6 +298,12 @@ svg.hl .lk.on{stroke:var(--accent);stroke-width:2}
 .md .wl{color:var(--accent);cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
 .md .wl.broken{color:var(--crit-ink);text-decoration-style:dashed}
 .fm{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.diff{font-family:var(--mono);font-size:12px;line-height:1.55;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.diff .dl{white-space:pre-wrap;overflow-wrap:anywhere;padding:0 10px 0 0;display:flex;gap:8px}
+.diff .dl i{font-style:normal;color:var(--muted);flex:0 0 18px;text-align:center;user-select:none}
+.diff .dl.add{background:color-mix(in srgb,var(--good) 14%,transparent)}
+.diff .dl.del{background:color-mix(in srgb,var(--crit) 12%,transparent);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--crit) 45%,transparent)}
+.diff .dl.gap{color:var(--muted);justify-content:center;background:var(--panel-2)}
 pre.raw{font-family:var(--mono);font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;color:var(--ink)}
 
 /* palette */
@@ -502,7 +508,7 @@ const cacheKey=f=>(META.root||META.project||META.art)+"|"+f.path;
 const txt=p=>{const t=TEXT.get(p);return t&&t.sig===sig(FILES.get(p)||{})?t.text:null};
 function areaOf(path){const a=META.art+"/",w=META.wiki+"/";if(path.startsWith(a))return["A",path.slice(a.length)];if(path.startsWith(w))return["W",path.slice(w.length)];return["?",path]}
 function isHot(f){if(!f.text)return false;const [ar,rel]=areaOf(f.path);if(ar==="W")return rel.endsWith(".md");if(ar!=="A")return false;
-  if(/^(features|archive|goals|audits|maps|debug|side-tasks)\/.+\/(handoff-log\.md|deferred\.md|summary\.md|goal\.md|metrics\.jsonl|estimate\.json|LESSONS\.md|brief\.md|outcome\.md)$/.test(rel))return true;
+  if(/^(features|archive|goals|audits|maps|debug|side-tasks)\/.+\/(handoff-log\.md|deferred\.md|summary\.md|goal\.md|metrics\.jsonl|estimate\.json|uat\.jsonl|LESSONS\.md|brief\.md|outcome\.md)$/.test(rel))return true;
   if(rel.startsWith("memory/"))return rel!=="memory/index.jsonl";
   return rel.startsWith("autoresearch/runs/")||rel.startsWith("proposed-patches/")||ART_TOPS.includes(rel)}
 async function ensure(list,onProgress){
@@ -1325,7 +1331,7 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
   const by={};it.rows.filter(r=>r.source==="measured"&&r.cost!=null).forEach(r=>by[r.agent]=(by[r.agent]||0)+r.cost);const bmax=Math.max(...Object.values(by),0.01);
   const docs=[...it.files.keys()].filter(n=>!/^(handoff-log\.md|metrics\.jsonl|deferred\.md)$/.test(n)).sort();
   const facts=M.facts.filter(f=>{const fs=fsrc(f);return fs&&(fs.includes("/"+it.slug)||fs===it.slug)});
-  const tabs=[["timeline","Timeline"],...(it.goal?[["goal","Goal"]]:[]),["docs",`Files · ${docs.length}`],["cost","Cost"],...(it.est?[["estimate",`Estimate · ${esc(it.est.size||"?")}`]]:[]),...(it.deferredList.length?[["deferred",`Deferred · ${it.deferred}/${it.deferredList.length}`]]:[]),["memory",`Memory · ${facts.length}`]];
+  const tabs=[["timeline","Timeline"],...(it.goal?[["goal","Goal"]]:[]),["docs",`Files · ${docs.length}`],["cost","Cost"],...(it.est?[["estimate",`Estimate · ${esc(it.est.size||"?")}`]]:[]),...(it.deferredList.length?[["deferred",`Deferred · ${it.deferred}/${it.deferredList.length}`]]:[]),...(uatRounds(it).length?[["uat",`UAT · ${uatRounds(it).length}`]]:[]),["memory",`Memory · ${facts.length}`]];
   const T={
     timeline:()=>{if(!e.length)return '<p class="muted">No handoff entries yet.</p>';let last="";return e.slice().reverse().map(z=>{const d=dsh(z.t);const dh=d!==last?`<div class="day">${d}${z.approx?' <span class="approx" data-tip="The log records only the time; the date is inferred from the file\'s modification time.">≈</span>':""}</div>`:"";last=d;
       return dh+`<div class="ent${z.kind==="progress"?" prog":""}" style="--c:${AG[akey(z.who)].c}"><div class="eh"><span${tAttr(z)}>${hm(z.t)}</span>${chip(z.who,{sm:true})}${z.kind==="return"?'<span class="muted">→ Coordinator</span>':""}${z.ctx?`<span class="chip">${esc(z.ctx)}</span>`:""}${statusBadge(z)}</div>
@@ -1352,6 +1358,7 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
         return `<tr class="${d?"c":""}" ${d?oa("item",d):""}><td>${esc(human(n.slug))}</td><td>${esc(n.kind)}</td><td class="r num">${kfmt(n.tokens)}</td><td class="r num">${usd(n.cost_usd)}</td><td class="r num">${n.distance}</td></tr>`}).join("")}</tbody></table></div>`:""}
       <p class="note">An estimate by analogy: what the most similar archived features in this project measurably cost. Refresh it with:</p>${cmdBox(`bash ${META.art}/autoresearch/tools/estimate.sh ${META.art}/${it.dir} --write --report`)}`},
     deferred:()=>it.deferredList.map(d=>`<div class="ent" style="--c:${d.status==="open"?"var(--warn)":"var(--line-2)"}"><div class="eh"><span class="mono">${esc(d.id)}</span><b>${esc(d.title)}</b><span class="badge ${d.status==="open"?"b-warn":"b-info"}">${esc(d.status)}</span></div><dl class="eb">${Object.entries(d.f).filter(([k])=>k!=="status").map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>`).join(""),
+    uat:()=>`<div id="uatv"><p class="note">Loading…</p></div>`,
     memory:()=>facts.length?facts.map(f=>`<div class="ent" style="--c:${GCOL[GROUP(f.type)]};cursor:pointer" ${oa("fact",f.id)}><div class="eh"><span class="tm">${esc(f.decided)}</span><span class="chip">${esc(f.type)}</span>${f.supersededBy?'<span class="badge b-info">superseded</span>':""}</div><div style="font-size:13px">${esc(f.text)}</div></div>`).join(""):'<p class="muted">No curated facts name this folder as their source yet.</p>'};
   const cur=tab&&T[tab]?tab:"timeline";const lastT=e.length?e[e.length-1].t:it.lastT;
   B.innerHTML=`<div class="stats"><div><b>${usd(it.cost)}</b><span>spend</span></div><div><b>${e.filter(z=>z.kind==="return").length}</b><span>returns</span></div><div><b>${it.start?dsh(it.start):"—"}</b><span>started</span></div><div><b>${ago(lastT)}</b><span>last entry</span></div></div>
@@ -1359,8 +1366,37 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
   const show=k=>{$$(".tabs button",B).forEach(b=>b.classList.toggle("on",b.dataset.t===k));$("#tb",B).innerHTML=T[k]();
     if(k==="docs"){const showDoc=async n=>{const f=it.files.get(n);const v=$("#docv",B);$$("[data-doc]",B).forEach(b=>b.classList.toggle("newdata",b.dataset.doc===n));if(!f.text){v.innerHTML='<p class="note">Binary file; open it from disk.</p>';return}
         v.innerHTML='<p class="note">Loading…</p>';await ensure([f]);const t=txt(f.path);if(!$("#docv",B))return;v.innerHTML=t==null?'<p class="note">Could not read this file.</p>':(/\.md$/.test(n)?md(t):`<pre class="raw">${esc(t)}</pre>`)};
-      $$("[data-doc]",B).forEach(b=>b.onclick=()=>showDoc(b.dataset.doc));const first=docs.find(n=>/spec\.md$/.test(n))||docs.find(n=>/\.md$/.test(n));if(first)showDoc(first)}};
+      $$("[data-doc]",B).forEach(b=>b.onclick=()=>showDoc(b.dataset.doc));const first=docs.find(n=>/spec\.md$/.test(n))||docs.find(n=>/\.md$/.test(n));if(first)showDoc(first)}
+    if(k==="uat")uatView(it,B)};
   $$(".tabs button",B).forEach(b=>b.onclick=()=>show(b.dataset.t));show(cur)}
+
+/* UAT rounds (uat.sh) and what changed since the last verdict (#105): the user reviews
+   the delta before the next one. "Show all" keeps the whole document one click away. */
+const UAT_SKIP=/^(handoff-log\.md|LESSONS\.md|deferred\.md|outcome\.md|receipt\.md|estimate\.json|trials\.json|[^/]*\.jsonl|uat\/.*|\..*)$/;
+function uatRounds(it){const f=it.files.get("uat.jsonl");const t=f?txt(f.path):null;return t?parseJsonl(t).filter(r=>r&&r.round):[]}
+function lineDiff(a,b){const A=a.split(/\r?\n/),B=b.split(/\r?\n/),n=A.length,m=B.length,w=m+1;if(n*m>4e6)return null;
+  const L=new Uint32Array((n+1)*w);for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i*w+j]=A[i]===B[j]?L[(i+1)*w+j+1]+1:Math.max(L[(i+1)*w+j],L[i*w+j+1]);
+  const out=[];let i=0,j=0;while(i<n&&j<m){if(A[i]===B[j]){out.push({t:" ",s:A[i]});i++;j++}else if(L[(i+1)*w+j]>=L[i*w+j+1])out.push({t:"-",s:A[i++]});else out.push({t:"+",s:B[j++]})}
+  while(i<n)out.push({t:"-",s:A[i++]});while(j<m)out.push({t:"+",s:B[j++]});return out}
+function diffHtml(d,all){if(!d)return '<p class="note">Too long to compare here; run uat.sh diff in a terminal.</p>';
+  const keep=d.map(()=>all);if(!all)d.forEach((x,k)=>{if(x.t!==" ")for(let q=Math.max(0,k-3);q<=Math.min(d.length-1,k+3);q++)keep[q]=true});
+  let h="",gap=false;d.forEach((x,k)=>{if(!keep[k]){gap=true;return}if(gap){h+='<div class="dl gap">⋯</div>';gap=false}h+=`<div class="dl ${x.t==="+"?"add":x.t==="-"?"del":""}"><i>${x.t==="+"?"+":x.t==="-"?"−":""}</i><span>${esc(x.s)||" "}</span></div>`});
+  if(gap)h+='<div class="dl gap">⋯</div>';return `<div class="diff">${h}</div>`}
+async function uatView(it,B){const R=uatRounds(it),last=R[R.length-1],host=()=>$("#uatv",B);if(!last||!host())return;
+  const at=last.ts?Date.parse(last.ts)/1000:null,old=last.files||{},cur=[...it.files.entries()].filter(([n])=>!UAT_SKIP.test(n));
+  // Changed: a file the verdict saw that was written after it (the snapshot carries no hashes; uat.sh diff compares content).
+  const changed=cur.filter(([n,f])=>n in old&&at&&f.mtime>at).map(([n])=>n),added=cur.filter(([n])=>!(n in old)).map(([n])=>n),
+    gone=Object.keys(old).filter(n=>!it.files.has(n)),docs=["spec.md","ux-design.md"].filter(n=>changed.includes(n)&&it.files.has(`uat/round-${last.round}/${n}`));
+  await ensure(docs.flatMap(n=>[it.files.get(n),it.files.get(`uat/round-${last.round}/${n}`)]));if(!host())return;
+  const all=store.get("uat-all","0")==="1",badge=v=>`<span class="badge ${v==="accept"?"b-good":v==="reject"?"b-warn":"b-info"}">${esc(v)}</span>`;
+  const list=(l,label,cls)=>l.map(n=>`<div class="hb" style="grid-template-columns:80px minmax(0,1fr)"><span class="badge ${cls}">${label}</span><span class="mono" style="font-size:12px">${esc(n)}</span></div>`).join("");
+  const none=!changed.length&&!added.length&&!gone.length;
+  host().innerHTML=`<table class="tbl"><thead><tr><th class="r">Round</th><th>Verdict</th><th>Why</th><th>When</th></tr></thead><tbody>${R.map(r=>`<tr><td class="r num">${r.round}</td><td>${badge(r.verdict)}${r.back?` <span class="muted">→ ${esc(r.back)}</span>`:""}</td><td>${esc(r.reason||"—")}</td><td class="num">${r.ts?esc(dsh(new Date(r.ts))):"—"}</td></tr>`).join("")}</tbody></table>
+    <div class="ph" style="padding:0"><h3 style="font-size:13px;margin:6px 0">Since round ${last.round}</h3><span class="r"><button class="chip link" id="uatall">${all?"Only changes":"Show all"}</button></span></div>
+    ${none?'<p class="muted">Nothing the user reviewed has changed since this verdict.</p>':list(changed,"changed","b-warn")+list(added,"new","b-good")+list(gone,"removed","b-crit")}
+    ${docs.map(n=>{const a=txt(it.files.get(`uat/round-${last.round}/${n}`).path),b=txt(it.files.get(n).path);return a==null||b==null?"":`<h3 class="mh" style="margin:10px 0 6px">${esc(n)} <span class="muted">— round ${last.round} → now</span></h3>${diffHtml(lineDiff(a,b),all)}`}).join("")}
+    <p class="note">Changed means written after the verdict. For an exact comparison by content:</p>${cmdBox(`bash ${META.kit||"talaka"}/shared/project/tools/uat.sh diff ${META.art}/${it.dir}`)}`;
+  const t=$("#uatall",B);if(t)t.onclick=()=>{store.set("uat-all",all?"0":"1");uatView(it,B)}}
 
 /* ============================================================ command palette */
 let pal=null;
