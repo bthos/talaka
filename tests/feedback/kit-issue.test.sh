@@ -11,7 +11,7 @@ _proj() {
   # Only shared/ — the tool needs lib.sh and nothing else, and a full kit copy
   # per test is most of this file's runtime on Git Bash.
   mkdir -p "$proj/talaka" "$proj/.stub-bin"
-  cp -r "$KIT_ROOT/shared" "$proj/talaka/"
+  cp -R "$KIT_ROOT/shared" "$proj/talaka/"
   write_file "$proj/.stub-bin/gh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GH_CALLS"

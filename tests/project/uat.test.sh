@@ -8,7 +8,7 @@ _proj() {
   local proj; proj=$(make_tmp_project)
   local d="$proj/.tlk/features/2026-11-01-export"
   mkdir -p "$d/mockups" "$proj/talaka"
-  cp -r "$KIT_ROOT/shared" "$proj/talaka/"
+  cp -R "$KIT_ROOT/shared" "$proj/talaka/"
   printf '# Spec\nCSV only\n' > "$d/spec.md"
   printf '# UX\n' > "$d/ux-design.md"
   printf '<svg/>' > "$d/mockups/main.svg"

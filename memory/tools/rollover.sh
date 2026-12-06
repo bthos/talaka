@@ -22,7 +22,7 @@ DRY_RUN=false
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=true
 
 if [ -f "$SESSION" ]; then
-  if find "$SESSION" -mmin +1440 2>/dev/null | grep -q .; then
+  if [ -n "$(find "$SESSION" -mmin +1440 2>/dev/null)" ]; then
     if $DRY_RUN; then
       echo "  (dry-run) would clear In-flight decisions in $SESSION (>24h stale)"
     else

@@ -9,7 +9,7 @@ have_jq() { command -v jq >/dev/null 2>&1; }
 _proj() {
   local proj; proj=$(make_tmp_project)
   mkdir -p "$proj/talaka"
-  cp -r "$KIT_ROOT/shared" "$KIT_ROOT/statusline" "$proj/talaka/"
+  cp -R "$KIT_ROOT/shared" "$KIT_ROOT/statusline" "$proj/talaka/"
   printf '%s' "$proj"
 }
 _sl() { ( cd "$1" && bash talaka/statusline/tools/install-statusline.sh "${@:2}" ); }

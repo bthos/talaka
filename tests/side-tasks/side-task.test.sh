@@ -8,8 +8,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 _proj() {
   local proj; proj=$(make_tmp_project)
   mkdir -p "$proj/talaka/skills" "$proj/.tlk/features/2026-10-01-login"
-  cp -r "$KIT_ROOT/shared" "$proj/talaka/"
-  cp -r "$KIT_ROOT/skills/requirements-eliciting" "$proj/talaka/skills/"
+  cp -R "$KIT_ROOT/shared" "$proj/talaka/"
+  cp -R "$KIT_ROOT/skills/requirements-eliciting" "$proj/talaka/skills/"
   printf '# Handoff Log — 2026-10-01-login\n' > "$proj/.tlk/features/2026-10-01-login/handoff-log.md"
   printf '%s' "$proj"
 }

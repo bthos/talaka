@@ -60,9 +60,9 @@ has_ext() { # has_ext SUFFIX — any manifest whose name ends in SUFFIX
   return 1
 }
 # An npm-style dependency key: "name": — exact, so "msw" does not match "mswjs".
-npm_dep() { printf '%s' "$deps" | grep -qF "\"$1\":"; }
+npm_dep() { grep -qF "\"$1\":" <<<"$deps"; }
 # A token anywhere in the manifests (python / go / jvm / ruby / .NET names).
-dep_re()  { printf '%s' "$deps" | grep -qiE "$1"; }
+dep_re()  { grep -qiE "$1" <<<"$deps"; }
 
 list=()
 add() { list+=( "$1" ); }
@@ -135,7 +135,7 @@ dep_re 'xunit|nunit|mstest' && add dotnet-test
 emit tests
 
 sb=no
-{ [ -d "$root/.storybook" ] || npm_dep storybook || printf '%s' "$deps" | grep -qF '"@storybook/'; } && sb=yes
+{ [ -d "$root/.storybook" ] || npm_dep storybook || grep -qF '"@storybook/' <<<"$deps"; } && sb=yes
 echo "storybook=$sb"
 
 # --- API clients -------------------------------------------------------------
@@ -166,9 +166,9 @@ while IFS= read -r f; do
     *.graphql|*.graphqls|*.gql) contracts+=( "graphql:$rel" ) ;;
     *.wsdl) contracts+=( "wsdl:$rel" ) ;;
     *)
-      if head -c 4096 "$f" 2>/dev/null | grep -qE '^[[:space:]]*"?(openapi|swagger)"?[[:space:]]*:'; then
+      if grep -qE '^[[:space:]]*"?(openapi|swagger)"?[[:space:]]*:' < <(head -c 4096 "$f" 2>/dev/null); then
         contracts+=( "openapi:$rel" )
-      elif head -c 4096 "$f" 2>/dev/null | grep -qE '^[[:space:]]*"?asyncapi"?[[:space:]]*:'; then
+      elif grep -qE '^[[:space:]]*"?asyncapi"?[[:space:]]*:' < <(head -c 4096 "$f" 2>/dev/null); then
         contracts+=( "asyncapi:$rel" )
       fi ;;
   esac

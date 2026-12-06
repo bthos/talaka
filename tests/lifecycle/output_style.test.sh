@@ -12,7 +12,7 @@ _project_with_kit() {
   mkdir -p "$proj/talaka"
   # Symlink where possible; copy the two dirs the script needs otherwise.
   ln -s "$KIT_ROOT/shared" "$proj/talaka/shared" 2>/dev/null \
-    || cp -r "$KIT_ROOT/shared" "$proj/talaka/shared"
+    || cp -R "$KIT_ROOT/shared" "$proj/talaka/shared"
   printf '%s' "$proj"
 }
 

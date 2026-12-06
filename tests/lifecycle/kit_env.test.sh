@@ -11,7 +11,7 @@ _project_with_kit() {
   local proj; proj=$(make_tmp_project)
   mkdir -p "$proj/talaka"
   ln -s "$KIT_ROOT/shared" "$proj/talaka/shared" 2>/dev/null \
-    || cp -r "$KIT_ROOT/shared" "$proj/talaka/shared"
+    || cp -R "$KIT_ROOT/shared" "$proj/talaka/shared"
   printf '%s' "$proj"
 }
 
