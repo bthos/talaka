@@ -509,7 +509,7 @@ const txt=p=>{const t=TEXT.get(p);return t&&t.sig===sig(FILES.get(p)||{})?t.text
 function areaOf(path){const a=META.art+"/",w=META.wiki+"/";if(path.startsWith(a))return["A",path.slice(a.length)];if(path.startsWith(w))return["W",path.slice(w.length)];return["?",path]}
 function isHot(f){if(!f.text)return false;const [ar,rel]=areaOf(f.path);if(ar==="W")return rel.endsWith(".md");if(ar!=="A")return false;
   if(/^(features|archive|goals|audits|maps|debug|side-tasks)\/.+\/(handoff-log\.md|deferred\.md|summary\.md|goal\.md|metrics\.jsonl|estimate\.json|uat\.jsonl|LESSONS\.md|brief\.md|outcome\.md)$/.test(rel))return true;
-  if(rel.startsWith("memory/"))return rel!=="memory/index.jsonl";
+  if(rel.startsWith("memory/"))return!/^memory\/(index\.jsonl|search-hits\.tsv)$/.test(rel);
   return rel.startsWith("autoresearch/runs/")||rel.startsWith("proposed-patches/")||ART_TOPS.includes(rel)}
 async function ensure(list,onProgress){
   const need=list.filter(f=>f&&f.text&&(TEXT.get(f.path)||{}).sig!==sig(f));if(!need.length)return 0;
@@ -630,7 +630,7 @@ function build(){NOW=new Date();
 
   /* memory */
   const facts=[],fby=new Map();let l2=0,l2Days=0;
-  const memFiles=A.filter(([rel])=>rel.startsWith("memory/")&&!/^memory\/(SCHEMA\.md|index\.jsonl)$/.test(rel));
+  const memFiles=A.filter(([rel])=>rel.startsWith("memory/")&&!/^memory\/(SCHEMA\.md|index\.jsonl|search-hits\.tsv)$/.test(rel));
   const daily=new Map();
   for(const [rel,f] of memFiles){const base=rel.slice(7);const dm=base.match(/^(\d{4}-\d{2}-\d{2})\.md(\.compact)?$/);const t=txt(f.path);if(t==null)continue;
     if(dm){const prev=daily.get(dm[1]);if(!prev||dm[2])daily.set(dm[1],{t,f})}

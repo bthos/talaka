@@ -108,6 +108,11 @@ talaka/memory/tools/search.sh "auth flow" --layer l3 --top-k 10
 talaka/memory/tools/why.sh auth            # also: tlk why src/session.ts · tlk why mem_1a2b3c4d
 talaka/memory/tools/why.sh                 # the latest changes of mind
 
+# Context diet: skills and agents that never ran in the last 10 features, and
+# curated entries no search returned (search.sh logs its L3 hits to
+# .tlk/memory/search-hits.tsv; TALAKA_SEARCH_LOG=0 turns that off). Removes nothing.
+talaka/shared/project/tools/diet.sh                # tlk diet · --features N · --json
+
 # Write memory (agents call these; you can too)
 talaka/memory/tools/log.sh --type decision --confidence high "Adopt trunk-based dev."
 talaka/memory/tools/session.sh feature 2025-06-03-login

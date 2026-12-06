@@ -10,6 +10,19 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — context diet (#99)
+
+- **`diet.sh` / `tlk diet [--features N] [--json]`** lists what the project carries and never
+  uses, for you to decide on: skills and agents with no run in the last N features (default 10)
+  — no `cost.jsonl` row and no Skill call, subagent launch or slash command in the project's
+  Claude Code transcripts — and curated (L3) memory entries no search returned. Without
+  transcripts, a skill that records no metrics of its own is listed as *unknown* rather than
+  unused. Nothing is removed. Skills correlated with gate failures (the idea's third list) are
+  left out: correlation over a handful of features would mislead more than it helps.
+- **`memory/tools/search.sh` logs its L3 hits** to `.tlk/memory/search-hits.tsv` (time, then the
+  ids it returned), both backends, last 10000 searches. `TALAKA_SEARCH_LOG=0` turns it off. The
+  dashboard does not read it.
+
 ### Added — `tlk watch` (#102)
 
 - **`feature-status.sh --watch [--interval N] [--once]`**: a live view for a second terminal or
