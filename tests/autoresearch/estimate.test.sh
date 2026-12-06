@@ -126,6 +126,9 @@ test_write_then_close_calibrates_later_estimates() {
     assert_eq "2" "$(jq -r '.actual.ratio' "$d/estimate.json")" "actual is ×2 the estimate"
   done
   assert_eq "3" "$(grep -c . "$proj/.tlk/autoresearch/runs/estimates.jsonl")" "one calibration row per close"
+  assert_eq "true" "$(tail -n1 "$proj/.tlk/autoresearch/runs/estimates.jsonl" \
+    | jq -r '.est_p25_tokens <= .est_p50_tokens and .est_p50_tokens <= .est_p75_tokens and .est_p25_tokens != null')" \
+    "the row keeps the usual range (p25–p75) for the calibration chart"
   assert_eq "2" "$(_est "$proj" --calibration 2>/dev/null | jq -r '.factor')" "median ratio ×2"
 
   _feature "$proj/.tlk/features/2026-11-09-next" 2 120 1

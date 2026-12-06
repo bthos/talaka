@@ -350,7 +350,8 @@ if [ "$ACTION" = close ]; then
   mkdir -p "$RUNS_DIR"
   rel="$dir"; case "$dir" in "$PROJECT_ROOT"/*) rel="${dir#"$PROJECT_ROOT"/}" ;; esac
   printf '%s' "$closed" | jq -c --arg f "$rel" '{ts: .actual.closed_at, feature: $f, kind,
-      est_p50_tokens: (.first.tokens.p50 // .tokens.p50), est_p90_tokens: (.first.tokens.p90 // .tokens.p90),
+      est_p25_tokens: (.first.tokens.p25 // .tokens.p25), est_p50_tokens: (.first.tokens.p50 // .tokens.p50),
+      est_p75_tokens: (.first.tokens.p75 // .tokens.p75), est_p90_tokens: (.first.tokens.p90 // .tokens.p90),
       est_p50_cost: (.first.cost_usd.p50 // .cost_usd.p50), size: (.first.size // .size),
       actual_tokens: .actual.tokens, actual_cost: .actual.cost_usd, ratio: .actual.ratio, n: .n,
       by_agent: .actual.by_agent}' >> "$EST_LOG"

@@ -10,6 +10,17 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — estimate calibration chart (#112)
+
+- **Cost → Estimates vs actual** plots every closed estimate: the typical estimate across, the
+  tokens the feature actually took up, on log scales, with the on-target diagonal and a ×1.5
+  band. Hover names the feature and its usual range; a click opens its Estimate tab. Hidden
+  below three closed estimates.
+- A new figure beside it: **in the usual range** — how many features landed inside the
+  estimate's p25–p75. A well-calibrated estimate lands there about half the time.
+- `estimate.sh --close` now keeps `est_p25_tokens` and `est_p75_tokens` in
+  `runs/estimates.jsonl`. Older rows take the range from the feature's own `estimate.json`.
+
 ### Added — context diet (#99)
 
 - **`diet.sh` / `tlk diet [--features N] [--json]`** lists what the project carries and never

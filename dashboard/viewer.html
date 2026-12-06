@@ -1063,10 +1063,34 @@ function modelFair(){const med=a=>{const s=a.filter(v=>v!=null).sort((x,y)=>x-y)
       ps.forEach((p,i)=>{const r=i&&b.c>0&&p.c!=null?p.c/b.c:null;h+=`<tr><td>${i?"":chip(rowWho(a),{sm:true})}</td><td class="mono" style="font-size:12px">${esc(p.pair)}</td><td class="r num">${p.n}</td><td class="r num">${p.w==null?"—":"×"+p.w.toFixed(2)}</td><td class="r num">${usd(p.c)}</td><td style="white-space:normal;min-width:140px">${i?(r==null?"":"×"+r.toFixed(2)+" ")+badge(verdict(r,p.n,b.n)):"—"}</td></tr>`})}
     h+=`</tbody></table>`}
   return h}
+/* Calibration (#112): each closed estimate as a point, the typical estimate across, what it
+   actually took up. Log scales: features differ by orders of magnitude. On the diagonal the
+   estimate was right; the shaded band is within ×1.5. Hidden below three points. */
+function estItem(e){const slug=String(e.feature||"").split("/").pop();return M.items.find(i=>i.dir.split("/").pop()===slug)||null}
+function estBand(e){if(e.est_p25_tokens!=null&&e.est_p75_tokens!=null)return[e.est_p25_tokens,e.est_p75_tokens];
+  const it=estItem(e),t=it&&it.est&&((it.est.first||it.est).tokens);return t&&t.p25!=null&&t.p75!=null?[t.p25,t.p75]:null}
+function calChart(E){const P=E.filter(e=>e.est_p50_tokens>0&&e.actual_tokens>0);if(P.length<3)return "";
+  const W=360,H=240,pl=40,pr=8,pt=8,pb=32,L=Math.log10;
+  const vs=P.flatMap(e=>[e.est_p50_tokens,e.actual_tokens]),mn=Math.min(...vs),mx=Math.max(...vs);
+  const ticks=[];for(let k=Math.floor(L(mn));k<=Math.ceil(L(mx));k++)ticks.push(10**k,3*10**k);
+  const tk=ticks.filter(v=>v>=ticks.filter(t=>t<=mn).pop()&&v<=ticks.find(t=>t>=mx));
+  let lo=L(tk[0]),hi=L(tk[tk.length-1]);if(hi-lo<1)hi=lo+1;
+  const x=v=>pl+(L(v)-lo)/(hi-lo)*(W-pl-pr),y=v=>H-pb-(L(v)-lo)/(hi-lo)*(H-pt-pb);
+  const a=10**lo,b=10**hi;let s=`<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Estimated typical tokens against actual tokens, one point per closed feature">`;
+  for(const v of tk){s+=`<line class="gl" x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}"/><line class="gl" x1="${x(v)}" x2="${x(v)}" y1="${pt}" y2="${H-pb}"/><text class="ax" x="${pl-6}" y="${y(v)+4}" text-anchor="end">${kfmt(v)}</text><text class="ax" x="${x(v)}" y="${H-pb+15}" text-anchor="${v===tk[tk.length-1]?"end":"middle"}">${kfmt(v)}</text>`}
+  const cl=v=>Math.min(b,Math.max(a,v));
+  s+=`<path d="M${x(a)},${y(cl(a*1.5))} L${x(cl(b/1.5))},${y(b)} L${x(b)},${y(b)} L${x(b)},${y(cl(b/1.5))} L${x(cl(a*1.5))},${y(a)} L${x(a)},${y(a)}Z" fill="var(--accent-soft)" opacity=".7"/>`;
+  s+=`<line x1="${x(a)}" y1="${y(a)}" x2="${x(b)}" y2="${y(b)}" stroke="var(--line-2)" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+  s+=`<text class="ax" x="${W-pr-4}" y="${y(b)+14}" text-anchor="end">on target</text>`;
+  P.forEach(e=>{const it=estItem(e),bd=estBand(e),name=it?it.title:human(String(e.feature||"").split("/").pop());
+    const tp=`<b>${esc(name)}</b>${e.size?` · ${esc(e.size)}`:""}<br>estimated ${kfmt(e.est_p50_tokens)}${bd?` (usual ${kfmt(bd[0])}–${kfmt(bd[1])})`:""} · actual ${kfmt(e.actual_tokens)}<br>×${e.ratio}${bd?(e.actual_tokens>=bd[0]&&e.actual_tokens<=bd[1]?" · inside the usual range":" · outside the usual range"):""}`;
+    s+=`<g data-tip="${esc(tp)}" ${it?oa("item",it.dir,"estimate")+' style="cursor:pointer"':""}><circle cx="${x(e.est_p50_tokens)}" cy="${y(e.actual_tokens)}" r="10" fill="transparent"/><circle cx="${x(e.est_p50_tokens)}" cy="${y(e.actual_tokens)}" r="4.5" fill="var(--accent)" stroke="var(--panel)" stroke-width="2"/></g>`});
+  s+=`<text class="ax" x="${(pl+W-pr)/2}" y="${H-4}" text-anchor="middle">estimated typical tokens →</text><text class="ax" x="${pl+6}" y="${pt+12}">↑ actual tokens</text></svg>`;
+  return `<div style="margin:4px 0 10px">${s}<div class="muted" style="font-size:12px">Above the diagonal the work took more than estimated. The band is within ×1.5.</div></div>`}
 function estPanel(){const E=M.estimates,open=M.items.filter(i=>i.est&&!i.est.actual&&!i.inArchive);
   if(!E.length&&!open.length)return empty("No estimates yet",`After architecture-planning the coordinator runs estimate.sh. It needs 5 measured archived features first.`,`bash ${META.art}/autoresearch/tools/estimate.sh <feature> --report`);
   const rs=E.map(e=>e.ratio).sort((a,b)=>a-b),medr=rs.length?rs[Math.floor((rs.length-1)/2)]:null;
-  return `${E.length>=3?`<div class="stats"><div><b>×${medr.toFixed(2)}</b><span data-tip="Actual tokens ÷ the typical estimate, for each closed feature; this is the middle of those. ×1 means estimates are on target, above 1 that they run low.">actual ÷ estimate, middle</span></div><div><b>${E.filter(e=>e.ratio>=.67&&e.ratio<=1.5).length}/${E.length}</b><span>within ×1.5</span></div></div>`:`<p class="muted" style="margin-top:0">${E.length} closed estimate(s); calibration starts at 3.</p>`}
+  return `${E.length>=3?`<div class="stats"><div><b>×${medr.toFixed(2)}</b><span data-tip="Actual tokens ÷ the typical estimate, for each closed feature; this is the middle of those. ×1 means estimates are on target, above 1 that they run low.">actual ÷ estimate, middle</span></div><div><b>${E.filter(e=>e.ratio>=.67&&e.ratio<=1.5).length}/${E.length}</b><span>within ×1.5</span></div>${(()=>{const B=E.map(e=>[e,estBand(e)]).filter(([,bd])=>bd);return B.length?`<div><b>${B.filter(([e,bd])=>e.actual_tokens>=bd[0]&&e.actual_tokens<=bd[1]).length}/${B.length}</b><span data-tip="Features whose actual tokens fell inside the estimate's usual range (p25–p75, the middle half). A well-calibrated estimate lands there about half the time.">in the usual range</span></div>`:""})()}</div>${calChart(E)}`:`<p class="muted" style="margin-top:0">${E.length} closed estimate(s); calibration starts at 3.</p>`}
     ${open.map(i=>`<div class="hb c" style="grid-template-columns:minmax(0,1fr) 110px;cursor:pointer" ${oa("item",i.dir,"estimate")}><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(i.title)} <span class="chip">${esc(i.est.size||"?")}</span>${i.overrun?' <span class="badge b-warn">over</span>':""}</span><span class="num" style="text-align:right">${kfmt(i.tokens)} <span class="muted" data-tip="spent / typical estimate">/ ${kfmt(i.est.tokens.p50)}</span></span></div>`).join("")}
     ${E.slice(-8).reverse().map(e=>`<div class="hb" style="grid-template-columns:minmax(0,1fr) 60px 56px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(human(String(e.feature||"").split("/").pop()))} ${e.size?`<span class="chip">${esc(e.size)}</span>`:""}</span><span class="num muted" style="text-align:right">${kfmt(e.actual_tokens)}</span><span class="num" style="text-align:right;color:${e.ratio>1.5||e.ratio<.67?"var(--warn-ink)":"inherit"}">×${e.ratio}</span></div>`).join("")}`}
 function costTable(rows){const by=new Map();rows.forEach(r=>{const k=r.dir||"(no folder)";if(!by.has(k))by.set(k,[]);by.get(k).push(r)});
