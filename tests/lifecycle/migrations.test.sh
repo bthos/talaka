@@ -235,4 +235,36 @@ test_user_prices_never_overwrites() {
   assert_file_exists "$proj/.tlk/autoresearch/pricing.json" "both copies left"
 }
 
+# --- 003 — price tools renamed ---------------------------------------------
+_blob_of() { tr -d '\r' < "$1" | git hash-object --stdin; }
+
+test_price_tools_untouched_old_copies_are_removed() {
+  local proj; proj=$(_proj); local t="$proj/.tlk/autoresearch/tools"
+  mkdir -p "$t"
+  echo 'old kit copy' > "$t/prices.sh"; echo 'old kit lib' > "$t/prices.jq"; echo 'mine' > "$t/estimate.sh"
+  printf '%s prices.sh\n%s prices.jq\n%s estimate.sh\n' "$(_blob_of "$t/prices.sh")" "$(_blob_of "$t/prices.jq")" "$(_blob_of "$t/estimate.sh")" > "$t/.kit-blobs"
+  local out; out=$(_migrate "$proj" 2>&1) || fail "migrations failed: $out"
+  assert_file_absent "$t/prices.sh" "an untouched copy goes"
+  assert_file_absent "$t/prices.jq"
+  assert_file_not_contains "$t/.kit-blobs" "prices.sh" "and its install record"
+  assert_file_contains "$t/.kit-blobs" "estimate.sh" "other records stay"
+  assert_contains "$out" "now price.sh"
+}
+
+test_price_tools_edited_old_copy_is_kept() {
+  local proj; proj=$(_proj); local t="$proj/.tlk/autoresearch/tools"
+  mkdir -p "$t"; echo 'kit copy' > "$t/prices.sh"
+  printf '%s prices.sh\n' "$(_blob_of "$t/prices.sh")" > "$t/.kit-blobs"
+  echo '# my edit' >> "$t/prices.sh"
+  local out; out=$(_migrate "$proj" 2>&1) || fail "migrations failed: $out"
+  assert_file_contains "$t/prices.sh" "# my edit" "your edits are not deleted"
+  assert_contains "$out" "has your edits and is kept"
+}
+
+test_price_tools_no_autoresearch_is_a_no_op() {
+  local proj; proj=$(_proj)
+  local out; out=$(_migrate "$proj" 2>&1) || fail "migrations failed: $out"
+  assert_file_contains "$proj/.tlk/.migrations" "003-price-tool-names"
+}
+
 run_tests "$@"

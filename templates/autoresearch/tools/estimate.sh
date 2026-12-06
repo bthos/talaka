@@ -95,12 +95,12 @@ COST_LOG="$RUNS_DIR/cost.jsonl"
 EST_LOG="$RUNS_DIR/estimates.jsonl"
 # Two price tables, as in collect-usage.sh: the kit's list prices and the
 # user's own (prices.json: this project's, then yours for every project in
-# ~/.config/talaka/, #121). prices.jq holds the one lookup over them.
+# ~/.config/talaka/, #121). price.jq holds the one lookup over them.
 PRICING="$SELF_DIR/pricing.json"
 [ -f "$ARTEFACTS/autoresearch/tools/pricing.json" ] && PRICING="$ARTEFACTS/autoresearch/tools/pricing.json"
 USER_PRICES="$ARTEFACTS/autoresearch/prices.json"
 GLOBAL_PRICES="${TALAKA_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/talaka}/prices.json"
-PRICES_JQ="$SELF_DIR/prices.jq"
+PRICES_JQ="$SELF_DIR/price.jq"
 
 K="${TALAKA_ESTIMATE_K:-7}"
 MIN_HISTORY="${TALAKA_ESTIMATE_MIN_HISTORY:-5}"
@@ -149,7 +149,7 @@ command -v jq >/dev/null 2>&1 || { echo "estimate: jq required — no estimate" 
 TMP_FILES=()
 cleanup() { [ ${#TMP_FILES[@]} -eq 0 ] || rm -f "${TMP_FILES[@]}"; return 0; }
 trap cleanup EXIT
-[ -f "$PRICES_JQ" ] || { echo "estimate: prices.jq missing next to this script — re-run update.sh" >&2; exit 3; }
+[ -f "$PRICES_JQ" ] || { echo "estimate: price.jq missing next to this script — re-run update.sh" >&2; exit 3; }
 _NULL_JSON=""
 _null_json() {
   [ -n "$_NULL_JSON" ] || { _NULL_JSON=$(mktemp); TMP_FILES+=( "$_NULL_JSON" ); printf 'null\n' > "$_NULL_JSON"; }
@@ -229,7 +229,7 @@ feature_json() {  # feature_json DIR → {slug,path,kind,ac,words,files,rows}
     '{slug: $slug, path: $path, kind: $kind, ac: $ac, words: $words, files: $files, rows: .}'
 }
 
-# Shared jq: pricing (prices.jq, the same rules as collect-usage.sh) and
+# Shared jq: pricing (price.jq, the same rules as collect-usage.sh) and
 # quantiles. $pr is any_table: false when neither price table exists.
 JQ_LIB="$(cat "$PRICES_JQ")"'
   def price($pr; $prov; $model):

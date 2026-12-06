@@ -1,5 +1,5 @@
-# prices.jq — the one price lookup, shared by collect-usage.sh, estimate.sh and
-# prices.sh (issue #118). Callers prepend this file to their jq program and bind
+# price.jq — the one price lookup, shared by collect-usage.sh, estimate.sh and
+# price.sh (issue #118). Callers prepend this file to their jq program and bind
 #   --slurpfile kit_arr  <kit table>   tools/pricing.json: Anthropic's list prices,
 #                                      refreshed by update.sh and fetch-pricing.sh
 #   --slurpfile user_arr <user table>  autoresearch/prices.json: this project's

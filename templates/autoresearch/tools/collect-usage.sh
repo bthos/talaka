@@ -48,7 +48,7 @@
 #                      to the kit template next to this script.
 #   --prices           The user's price table: any model, negotiated rates,
 #                      provider globs, aliases. Default:
-#                      <artefacts>/autoresearch/prices.json (see prices.sh).
+#                      <artefacts>/autoresearch/prices.json (see price.sh).
 #   --json             Full breakdown (default). `by_pair` lists usage per
 #                      provider/model pair: tokens, cost, and which price was
 #                      used. TLK_PROVIDER names the provider for turns whose
@@ -339,7 +339,7 @@ fi
 #                       This project's in <artefacts>/autoresearch/, yours for
 #                       every project in ~/.config/talaka/ (#121); the
 #                       project's wins.
-# The lookup itself lives in prices.jq, shared with estimate.sh.
+# The lookup itself lives in price.jq, shared with estimate.sh.
 # ---------------------------------------------------------------------------
 if [ -z "$PRICING" ]; then
   if [ -f "$ARTEFACTS/autoresearch/tools/pricing.json" ]; then
@@ -366,9 +366,9 @@ fi
 if [ -z "$PRICING" ] && [ -z "$USER_PRICES" ] && [ -z "$GLOBAL_PRICES" ]; then
   echo "collect-usage: no pricing.json — reporting tokens, cost null." >&2
 fi
-PRICES_JQ="$SELF_DIR/prices.jq"
+PRICES_JQ="$SELF_DIR/price.jq"
 if [ ! -f "$PRICES_JQ" ]; then
-  echo "collect-usage: prices.jq missing next to this script — re-run update.sh." >&2
+  echo "collect-usage: price.jq missing next to this script — re-run update.sh." >&2
   exit 1
 fi
 
@@ -587,11 +587,11 @@ if [ "$n" -eq 0 ]; then
 fi
 
 unpriced=$(printf '%s' "$result" | jq -r '.unpriced_models | join(",")')
-[ -z "$unpriced" ] || echo "collect-usage: no price for model(s): $unpriced — priced at the default model's rate. Price them: prices.sh set <model> --input N --output N" >&2
+[ -z "$unpriced" ] || echo "collect-usage: no price for model(s): $unpriced — priced at the default model's rate. Price them: price.sh set <model> --input N --output N" >&2
 harness_priced=$(printf '%s' "$result" | jq -r '.harness_priced_models | join(",")')
 [ -z "$harness_priced" ] || echo "collect-usage: no price for model(s): $harness_priced — priced from the $HARNESS transcript's own cost figure." >&2
 first_party=$(printf '%s' "$result" | jq -r '.first_party_priced | join(",")')
-[ -z "$first_party" ] || echo "collect-usage: no provider price for $first_party — priced at Anthropic's list price. For the real rate: prices.sh set <model> --provider <name> …" >&2
+[ -z "$first_party" ] || echo "collect-usage: no provider price for $first_party — priced at Anthropic's list price. For the real rate: price.sh set <model> --provider <name> …" >&2
 
 # Say it out loud when the price table has never been fetched. A cost computed
 # from seed values is a real number from a possibly stale table, and the

@@ -10,17 +10,26 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — `tlk price` (was `tlk prices`)
+
+- The command is `tlk price`, and its scripts are `price.sh` and `price.jq`
+  (were `prices.sh`, `prices.jq`). No alias: the old name is gone. The data
+  files `prices.json` and `pricing.json` keep their names.
+- Migration 003 removes the old installed copies from
+  `.tlk/autoresearch/tools/` on the next `update.sh` when they are untouched;
+  an edited copy is kept with a warning, for you to carry your edits over.
+
 ### Added — your prices for every project, synced (#121)
 
 - **`~/.config/talaka/prices.json`**: your token prices for all your projects
   (`$XDG_CONFIG_HOME/talaka`, or `TALAKA_USER_DIR`). The lookup is now *this project's
   `prices.json` → yours → the kit's `pricing.json`*; a project overrides only the models it
   names. Rows priced from it record `price_source: "global"`.
-- **`prices.sh set | unset | alias | unalias` write your table for every project by default**;
+- **`price.sh set | unset | alias | unalias` write your table for every project by default**;
   `--project` writes this project's. *Behaviour change:* before, they wrote the project's.
-- **`prices.sh promote [<model>…]`** moves this project's entries into your table. One your table
+- **`price.sh promote [<model>…]`** moves this project's entries into your table. One your table
   prices differently stays in the project and is named (exit 1); nothing is overwritten.
-- `prices.sh show` prints both tables; `which` says which one a price comes from. The dashboard
+- `price.sh show` prints both tables; `which` says which one a price comes from. The dashboard
   reads your table too (Cost → Prices).
 - **`tlk sync` syncs it between your devices** on branch **`me`** of the same repo, in personal
   mode: every project sync (command, hooks, `init.sh`) syncs it too, and a new device gets your
@@ -38,18 +47,18 @@ tags yet — entries are dated and grouped by submodule HEAD).
   now just *Maintenance*. `components` moves to *Setup*.
 - **`tlk help`** (also `--help`) lists every action with its description, grouped, instead of
   bare labels.
-- `tlk replay <slug>` replays that feature (it ran `--all` and ignored the slug); `tlk prices
-  --all` lists every model and its price (`prices.sh missing --all` = `prices.sh used`).
+- `tlk replay <slug>` replays that feature (it ran `--all` and ignored the slug); `tlk price
+  --all` lists every model and its price (`price.sh missing --all` = `price.sh used`).
 
 ### Added — every model in use, and the command that prices it
 
-- **`prices.sh used [--json]`**: every provider/model in measured rows, unpriced first, with its
-  tokens, today's price and the table it comes from. `prices.sh missing` now prints the
-  `prices.sh set <model> --input N --output N` line for each unpriced model.
+- **`price.sh used [--json]`**: every provider/model in measured rows, unpriced first, with its
+  tokens, today's price and the table it comes from. `price.sh missing` now prints the
+  `price.sh set <model> --input N --output N` line for each unpriced model.
 - **Cost → Prices → Models in use** replaces *Unpriced models*: every model, where its price came
-  from, and a Copy button with the `prices.sh set` command on each unpriced one. A model priced
+  from, and a Copy button with the `price.sh set` command on each unpriced one. A model priced
   since its rows were written (in `prices.json` or a newer `pricing.json`) no longer shows as
-  unpriced. `prices.json` is still written only by `prices.sh`, never automatically: an
+  unpriced. `prices.json` is still written only by `price.sh`, never automatically: an
   empty entry would price a model at $0 instead of warning about it.
 
 ### Added — estimate calibration chart (#112)

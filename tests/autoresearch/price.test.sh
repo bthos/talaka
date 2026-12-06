@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# prices.sh edits your own price tables (#118, #121): the one for every project
+# price.sh edits your own price tables (#118, #121): the one for every project
 # (~/.config/talaka/prices.json, the default) and this project's
 # (.tlk/autoresearch/prices.json, --project). The project's wins, then yours,
 # then the kit's table, which stays the kit's. The kit never writes yours.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
-TOOL="$KIT_ROOT/templates/autoresearch/tools/prices.sh"
+TOOL="$KIT_ROOT/templates/autoresearch/tools/price.sh"
 
 _need_jq() {
   command -v jq >/dev/null 2>&1 && return 0
-  skip_test "jq absent — prices.sh needs it"
+  skip_test "jq absent — price.sh needs it"
   return 1
 }
 # Each project gets its own "every project" table, so tests never share one.
@@ -65,7 +65,7 @@ test_missing_names_every_model_priced_at_the_default_rate() {
   _p "$proj" set gpt-9 --input 1 --output 1 >/dev/null
   assert_eq "llama-local" "$(_p "$proj" missing --json | jq -r 'map(.model) | join(",")')" "priced now, so gone from the list"
   assert_contains "$(_p "$proj" missing)" "llama-local"
-  assert_contains "$(_p "$proj" missing)" "prices.sh set llama-local --input N --output N" "each one comes with the command that prices it"
+  assert_contains "$(_p "$proj" missing)" "price.sh set llama-local --input N --output N" "each one comes with the command that prices it"
 
   # used: every model, priced or not, unpriced first, with today's price and its table.
   out=$(_p "$proj" used --json)
@@ -86,7 +86,7 @@ test_a_broken_table_is_not_overwritten() {
 }
 
 test_missing_all_is_used() {
-  # `tlk prices --all` runs prices.sh missing --all.
+  # `tlk price --all` runs price.sh missing --all.
   _need_jq || return
   local proj; proj=$(make_tmp_project)
   mkdir -p "$proj/.tlk/autoresearch/runs"

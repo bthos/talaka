@@ -18,7 +18,7 @@ composite = accuracy_score − λ · cost_normalized
 
 Rows tagged `"estimated"` (a `--tokens N` the caller asserted) and `"none"` (nothing measurable) exist so the gap is visible. They are **not** inputs to the composite.
 
-Two price tables, two owners. `tools/pricing.json` is the kit's: Anthropic's list prices, the date they were checked, and the cache multipliers. `update.sh` and `tools/fetch-pricing.sh` refresh it; do not edit it. `prices.json` (beside this file) is yours: any model Anthropic does not sell (GPT, Gemini, a local model under omp), a partner's or gateway's real rate (Bedrock, Vertex, Foundry, `elitea-*`), and aliases for a gateway's model ids. It wins over the kit's table, and the kit never writes it — `bash tools/prices.sh set` (or `alias`) does, when you run it. `bash tools/prices.sh missing` lists the models priced at a guess, most tokens first.
+Two price tables, two owners. `tools/pricing.json` is the kit's: Anthropic's list prices, the date they were checked, and the cache multipliers. `update.sh` and `tools/fetch-pricing.sh` refresh it; do not edit it. `prices.json` (beside this file) is yours: any model Anthropic does not sell (GPT, Gemini, a local model under omp), a partner's or gateway's real rate (Bedrock, Vertex, Foundry, `elitea-*`), and aliases for a gateway's model ids. It wins over the kit's table, and the kit never writes it — `bash tools/price.sh set` (or `alias`) does, when you run it. `bash tools/price.sh missing` lists the models priced at a guess, most tokens first.
 
 `λ = 0.3` means accuracy is the primary objective; cost is penalised but never dominates. Tweak only with deliberate intent — most teams should leave it alone.
 
