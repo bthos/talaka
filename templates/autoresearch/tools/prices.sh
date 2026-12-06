@@ -28,7 +28,7 @@
 #       Models in runs/cost.jsonl that no table prices today, with their token
 #       totals and the command that prices each — the list to fill in first.
 #       Exit 0 either way.
-#   prices.sh used [--json]
+#   prices.sh used [--json]   (also: prices.sh missing --all)
 #       Every model in runs/cost.jsonl, priced or not: tokens, the price it
 #       gets today and from which table. Unpriced ones first.
 #   prices.sh which <model> [--provider P]
@@ -135,7 +135,14 @@ case "$cmd" in
   show)
     if [ -f "$USER_FILE" ]; then jq . "$USER_FILE"; else echo "prices: no $USER_FILE yet — prices.sh set … creates it"; fi ;;
   missing|used)
-    json=false; [ "${1:-}" = --json ] && json=true
+    json=false
+    for a in "$@"; do
+      case "$a" in
+        --json) json=true ;;
+        --all)  cmd=used ;;   # `tlk prices --all`: tlk runs `missing` by default
+        *) die "$cmd: unknown arg: $a" ;;
+      esac
+    done
     if [ ! -s "$COST_LOG" ]; then
       $json && echo '[]' || echo "prices: no measured rows yet ($COST_LOG)"
       exit 0

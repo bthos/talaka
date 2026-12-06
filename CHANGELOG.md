@@ -10,6 +10,18 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — `tlk` actions, described plainly
+
+- Every action's label and description rewritten: what it is in a few words, then one sentence
+  on what you get and the arguments it takes. No internals (memory layers, hashes, script names).
+  Keys are unchanged.
+- A new **Reports** group (`replay`, `diet`, `prices`, `issues`) out of *Maintenance & memory*,
+  now just *Maintenance*. `components` moves to *Setup*.
+- **`tlk help`** (also `--help`) lists every action with its description, grouped, instead of
+  bare labels.
+- `tlk replay <slug>` replays that feature (it ran `--all` and ignored the slug); `tlk prices
+  --all` lists every model and its price (`prices.sh missing --all` = `prices.sh used`).
+
 ### Added — every model in use, and the command that prices it
 
 - **`prices.sh used [--json]`**: every provider/model in measured rows, unpriced first, with its

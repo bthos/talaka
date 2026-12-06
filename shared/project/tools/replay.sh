@@ -53,6 +53,8 @@ while [ $# -gt 0 ]; do
         FEATURE="$1"; shift ;;
   esac
 done
+# A named feature wins over --all: `tlk replay <slug>` reaches here as --all <slug>.
+[ -z "$FEATURE" ] || [ -n "$DUMP" ] || ALL=false
 [ -n "$DUMP" ] || $ALL || [ -n "$FEATURE" ] || { echo "replay: name a feature, or --all (see --help)" >&2; exit 2; }
 
 if [ -z "$TABLE" ]; then

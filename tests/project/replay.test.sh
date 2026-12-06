@@ -170,4 +170,14 @@ test_every_documented_return_header_parses() {
   assert_eq "" "$bad" "return headers replay cannot read (worker, context, status)"
 }
 
+test_a_named_feature_wins_over_all() {
+  # `tlk replay <slug>` runs replay.sh --all <slug>: the slug is what was asked for.
+  local art; art="$(make_tmp_project)/.tlk"
+  _log "$art" features/2026-11-01-billing <<'LOG'
+## 2026-11-01 09:30 requirements-eliciting → Coordinator [spec] done
+Recommend: /ux-designing
+LOG
+  assert_eq "$(_rp "$art" 2026-11-01-billing --tsv)" "$(_rp "$art" --all 2026-11-01-billing --tsv)" "same report as without --all"
+}
+
 run_tests "$@"

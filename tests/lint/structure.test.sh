@@ -414,4 +414,12 @@ test_tracked_shell_scripts_are_executable() {
   done < <(git -C "$KIT_ROOT" ls-files -s -- '*.sh')
 }
 
+test_tlk_action_texts_have_no_field_separator() {
+  # kit.sh splits each registry row on "|": one inside a label or description
+  # cuts it short in the menu and in --help (it once ate half of `why`).
+  local bad
+  bad=$(grep -nE '^[[:space:]]*c?add [a-z-]+ .*"[^"]*\|[^"]*"' "$KIT_ROOT/kit.sh" || true)
+  [ -z "$bad" ] || fail "kit.sh registry text contains '|': $bad"
+}
+
 run_tests "$@"

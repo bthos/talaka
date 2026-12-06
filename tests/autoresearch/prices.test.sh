@@ -81,4 +81,16 @@ test_a_broken_table_is_not_overwritten() {
   assert_eq "not json" "$(cat "$proj/.tlk/autoresearch/prices.json")" "left for the user to fix"
 }
 
+test_missing_all_is_used() {
+  # `tlk prices --all` runs prices.sh missing --all.
+  _need_jq || return
+  local proj; proj=$(make_tmp_project)
+  mkdir -p "$proj/.tlk/autoresearch/runs"
+  echo '{"source":"measured","models":[{"provider":"anthropic","model":"claude-opus-5","tokens":9,"price_source":"first-party"}]}' \
+    > "$proj/.tlk/autoresearch/runs/cost.jsonl"
+  assert_eq "$(_p "$proj" used --json)" "$(_p "$proj" missing --all --json)"
+  local rc=0; _p "$proj" missing --bogus >/dev/null 2>&1 || rc=$?
+  assert_eq "2" "$rc" "an unknown arg is a usage error"
+}
+
 run_tests "$@"

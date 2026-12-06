@@ -61,14 +61,15 @@ The `tlk` command (installed with the kit) works from any folder of a project th
 
 ```bash
 tlk                      # the menu
+tlk help                 # every action, one line each, grouped
 tlk status               # where each feature stands
-tlk watch                # a live view of the work in flight, for a second terminal
+tlk watch                # a live view, for a second terminal
 tlk dashboard            # one page: what waits for you, cost, memory, history
 tlk memory "flaky login" # search what the agents have learned
-tlk why auth             # how a decision came to be: what it replaced, and when
-tlk replay               # did the coordinator follow its routing table?
-tlk diet                 # skills, agents and memory the project never uses
+tlk why auth             # how a decision came to be and what it replaced
 ```
+
+Reports for a look back: `tlk replay` (did the coordinator follow its routing table?), `tlk diet` (skills, agents and memory the project never uses), `tlk prices` (models with no price yet).
 
 A small bug or chore that comes up mid-feature gets its own side-task, so it isn't mixed into the feature's history. The coordinator opens one by itself and tells you.
 
