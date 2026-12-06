@@ -368,7 +368,9 @@ bash talaka/shared/project/tools/uat.sh reject       <feature-path> "why" [--bac
 bash talaka/shared/project/tools/uat.sh reject-scope <feature-path> "why"
 ```
 
-`reject` is a quality verdict: the mockups, UX or spec are not good enough. `reject-scope` is the user changing what they want. If you cannot tell which, ask in one line. It writes the user's return entry to `handoff-log.md` (the rows above route on it), a row to `uat.jsonl`, and a copy of the spec and UX as they were. From round 2 on it prints which files changed since the last round: show that list when you present the next round, so the user can review what changed instead of everything.
+`reject` is a quality verdict: the mockups, UX or spec are not good enough. `reject-scope` is the user changing what they want. If you cannot tell which, ask in one line. It writes the user's return entry to `handoff-log.md` (the rows above route on it), a row to `uat.jsonl`, and a copy of the spec and UX as they were.
+
+**Presenting a repeat round.** Before you ask for the next verdict, run `bash talaka/shared/project/tools/uat.sh diff <feature-path>` and show its output: the documents and mockups changed, added or removed since the last verdict, and the spec and UX diff. The user reviews what changed instead of everything; the whole feature is still there if they ask, and the dashboard's UAT tab shows the same delta with a *Show all* switch.
 
 ### Risk tiers
 
@@ -391,6 +393,8 @@ Fix loops (`Bagnik ⇄ Cmok`, `Bagnik ⇄ architecture-planning`) have **no iter
 - **Two workers each recommending the other** → the log shows the cycle. Break it; do not follow either recommendation.
 
 An agent cannot detect any of these — it sees only its own invocation. This is the reason routing lives here.
+
+Breaking a loop, or any other step off this table, is a decision the log has to explain: write the `[Coordinator]` note *before* the step. `bash talaka/shared/project/tools/replay.sh <feature>` replays a log against this table and calls a step off it with no note in between a `deviation`.
 
 ### Principles
 

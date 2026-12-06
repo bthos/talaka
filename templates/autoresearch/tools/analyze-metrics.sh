@@ -78,7 +78,9 @@ command -v jq >/dev/null 2>&1 || { echo "analyze-metrics: jq required" >&2; exit
 
 # Price-table provenance. A cost ranking is only as current as the prices under
 # it, so say how old they are rather than presenting dollars as settled fact.
-PRICE_FILE="$(dirname "$0")/pricing.json"
+# The same kit table collect-usage.sh and estimate.sh read (issue #118).
+PRICE_FILE="$ARTEFACTS/autoresearch/tools/pricing.json"
+[ -f "$PRICE_FILE" ] || PRICE_FILE="$(dirname "$0")/pricing.json"
 price_note=""
 if [ -f "$PRICE_FILE" ]; then
   _fetched=$(jq -r '._fetched // ""' "$PRICE_FILE" 2>/dev/null || echo "")
@@ -90,6 +92,9 @@ if [ -f "$PRICE_FILE" ]; then
       price_note="prices: fetched $(( ( $(date +%s) - _fs ) / 86400 ))d ago"
     fi
   fi
+fi
+if [ -f "$ARTEFACTS/autoresearch/prices.json" ]; then
+  price_note="${price_note:+$price_note; }your own rates: prices.json"
 fi
 
 cutoff=$(( $(date +%s) - DAYS * 86400 ))

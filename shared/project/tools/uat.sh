@@ -7,6 +7,7 @@
 #   shared/project/tools/uat.sh reject       <feature> "why" [--back ux|mockups|spec]
 #   shared/project/tools/uat.sh reject-scope <feature> "why"
 #   shared/project/tools/uat.sh status       <feature>
+#   shared/project/tools/uat.sh diff         <feature> [--names]
 #
 #   accept        The mockups (and the spec and UX under them) are approved.
 #   reject        They are not good enough. --back says which step redoes them:
@@ -17,6 +18,12 @@
 #                 ("different feature", "drop the export"). Goes back to the
 #                 spec and never into the eval set.
 #   status        The rounds so far.
+#   diff          What changed since the last verdict, for the user to review
+#                 before giving the next one (#105): changed, new and removed
+#                 documents and mockups, then a unified diff of spec.md and
+#                 ux-design.md against the copies kept at that round. --names
+#                 lists the files only. The whole feature stays one `cat` away;
+#                 this is the delta.
 #
 # Each verdict:
 #   - appends a return entry from the user to the feature's handoff-log.md
@@ -35,16 +42,17 @@ set -euo pipefail
 case "$0" in */*) _self_dir="${0%/*}" ;; *) _self_dir="." ;; esac
 source "$_self_dir/../../lifecycle/tools/lib.sh"
 
-usage() { sed -n '5,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '5,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 VERDICT="${1:-}"; FEATURE="${2:-}"
-case "$VERDICT" in accept|reject|reject-scope|status) ;; -h|--help) usage ;; *) usage ;; esac
+case "$VERDICT" in accept|reject|reject-scope|status|diff) ;; -h|--help) usage ;; *) usage ;; esac
 [ -n "$FEATURE" ] || usage
 shift 2
-REASON="" BACK="mockups"
+REASON="" BACK="mockups" NAMES_ONLY=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --back) BACK="${2:-}"; shift 2 ;;
+    --names) NAMES_ONLY=true; shift ;;
     -*)     err "uat: unknown option $1"; exit 2 ;;
     *)      [ -z "$REASON" ] || { err "uat: one reason, quoted"; exit 2; }
             REASON="$1"; shift ;;
@@ -78,29 +86,77 @@ if [ "$VERDICT" = status ]; then
   exit 0
 fi
 
-case "$VERDICT" in reject|reject-scope)
-  [ -n "$REASON" ] || { err "uat: $VERDICT needs a reason — it is what the next step is asked to fix"; exit 2; } ;;
-esac
-round=$((round + 1))
-
-# What the user looked at: the feature's documents and mockups, not its logs.
 json_escape() {
   local s="$1"
   s=${s//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\t'/\\t}; s=${s//$'\r'/}; s=${s//$'\n'/\\n}
   printf '%s' "$s"
 }
+# What the user looked at: the feature's documents and mockups, not its logs.
+# One line per file: <hash> <relative path>.
+reviewed_files() {
+  local f rel h
+  while IFS= read -r f; do
+    rel=${f#"$dir"/}
+    case "$rel" in
+      handoff-log.md|LESSONS.md|deferred.md|outcome.md|receipt.md|estimate.json|trials.json|*.jsonl|uat/*|.*) continue ;;
+    esac
+    h=$(kit_sha256_file "$f") || continue
+    printf '%s %s\n' "$h" "$rel"
+  done < <(find "$dir" -type f 2>/dev/null | LC_ALL=C sort)
+}
+
+if [ "$VERDICT" = diff ]; then
+  [ "$round" -gt 0 ] || { echo "UAT: no verdict recorded yet for ${dir##*/} — nothing to compare with"; exit 0; }
+  v=${last_files#*\"verdict\":\"}; v=${v%%\"*}
+  why=${last_files#*\"reason\":\"}; why=${why%%\",\"*}
+  # The last round's files, from its "files" object: one `"path":"hash"` per file.
+  old=$(printf '%s' "${last_files#*\"files\":\{}" | grep -oE '"([^"\\]|\\.)*":"[0-9a-f]{64}"' || true)
+  changed=() added=() removed=() same=0
+  while IFS=' ' read -r h rel; do
+    [ -n "$rel" ] || continue
+    case "$old" in
+      *"\"$(json_escape "$rel")\":\"$h\""*) same=$((same + 1)) ;;
+      *"\"$(json_escape "$rel")\":\""*)     changed+=( "$rel" ) ;;
+      *)                                    added+=( "$rel" ) ;;
+    esac
+  done < <(reviewed_files)
+  while IFS= read -r pair; do
+    [ -n "$pair" ] || continue
+    rel=${pair#\"}; rel=${rel%%\":\"*}
+    [ -e "$dir/$rel" ] || removed+=( "$rel" )
+  done <<<"$old"
+  echo "Since UAT round $round ($v${why:+ — $why}):"
+  if [ ${#changed[@]} -eq 0 ] && [ ${#added[@]} -eq 0 ] && [ ${#removed[@]} -eq 0 ]; then
+    echo "  nothing changed ($same file(s) as reviewed)"; exit 0
+  fi
+  for rel in ${changed[@]+"${changed[@]}"}; do echo "  changed  $rel"; done
+  for rel in ${added[@]+"${added[@]}"};   do echo "  new      $rel"; done
+  for rel in ${removed[@]+"${removed[@]}"}; do echo "  removed  $rel"; done
+  [ "$same" -eq 0 ] || echo "  ($same file(s) unchanged)"
+  $NAMES_ONLY && exit 0
+  for f in spec.md ux-design.md; do
+    case " ${changed[*]-} " in *" $f "*) ;; *) continue ;; esac
+    if [ -f "$dir/uat/round-$round/$f" ]; then
+      echo
+      diff -u -L "$f (round $round)" -L "$f (now)" "$dir/uat/round-$round/$f" "$dir/$f" || true
+    fi
+  done
+  exit 0
+fi
+
+case "$VERDICT" in reject|reject-scope)
+  [ -n "$REASON" ] || { err "uat: $VERDICT needs a reason — it is what the next step is asked to fix"; exit 2; } ;;
+esac
+round=$((round + 1))
+
 files_json="" changed=()
-while IFS= read -r f; do
-  rel=${f#"$dir"/}
-  case "$rel" in
-    handoff-log.md|LESSONS.md|deferred.md|outcome.md|receipt.md|estimate.json|trials.json|*.jsonl|uat/*|.*) continue ;;
-  esac
-  h=$(kit_sha256_file "$f") || continue
+while IFS=' ' read -r h rel; do
+  [ -n "$rel" ] || continue
   files_json+="${files_json:+,}\"$(json_escape "$rel")\":\"$h\""
   if [ -n "$last_files" ]; then
     case "$last_files" in *"\"$(json_escape "$rel")\":\"$h\""*) ;; *) changed+=( "$rel" ) ;; esac
   fi
-done < <(find "$dir" -type f 2>/dev/null | LC_ALL=C sort)
+done < <(reviewed_files)
 
 mkdir -p "$dir/uat/round-$round"
 for f in spec.md ux-design.md; do

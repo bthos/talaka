@@ -204,6 +204,8 @@ register_actions() {
   # ---- daily ----
   add status   2 daily "Feature pipeline status"         "Show spec / UX / tech-plan / handoff state for every active feature under $ARTEFACTS_NAME/features/." \
        "$KIT/shared/project/tools/feature-status.sh"
+  add watch    2 daily "Watch the work in flight"        "A live view for a second terminal or tmux pane: the feature in flight, who is working on it and for how long, what waits for you, its spend, the pace, the latest log entries. q quits." \
+       "$KIT/shared/project/tools/feature-status.sh::--watch"
   add sidetask 2 daily "Side-tasks"                      "Small tracked work outside any feature ($ARTEFACTS_NAME/side-tasks/): open ones, verified-but-uncommitted, open known gaps." \
        "$KIT/shared/side-tasks/tools/side-task.sh::status"
   add memory   2 daily "Search memory"                   "Top-k retrieval across all memory layers (L1..L4). Prompts for a query." \
@@ -228,6 +230,10 @@ register_actions() {
        "$KIT/memory/tools/rollover.sh"
     add claude-check 2 maint "Audit Claude install"       "Run a lightweight check of local Claude/skills/plugins/settings." \
       "$KIT/shared/audit/tools/lean-claude.sh"
+  add replay   2 maint "Coordinator conformance"         "Replay every archived feature's handoff-log against the Routing Table: where the coordinator followed it, stopped, used judgement or deviated. One feature: replay.sh <slug>." \
+       "$KIT/shared/project/tools/replay.sh::--all"
+  add prices   2 maint "Unpriced models"                 "Models in measured cost rows that no price table prices, most tokens first. Price one: prices.sh set <model> --input N --output N." \
+       "$KIT/templates/autoresearch/tools/prices.sh::missing"
   add patches  2 maint "Review proposed patches"         "Walk through $ARTEFACTS_NAME/proposed-patches/ interactively; accept or skip each." \
        "$KIT/shared/learning/tools/apply-patches.sh"
 }

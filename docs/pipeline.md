@@ -102,6 +102,8 @@ These are **coordinator vocabulary**: you type them to start a step, and the coo
 
 See `.tlk/PIPELINE.md` (Coordinator Protocol section) — referenced from `CLAUDE.md` and `AGENTS.md` via the managed include block — for the worker contract, both log entry formats (progress and return), the coordinator's routing table, loop-breaking rules, the test-scope split between Cmok and Bagnik, and the per-worker invocation checklists.
 
+**Does the coordinator follow its own table?** `bash talaka/shared/project/tools/replay.sh <feature>` replays a feature's `handoff-log.md` against the Routing Table in your `.tlk/PIPELINE.md`, offline and with no model calls. Each return entry gets a verdict: `ok` (the next step is one the table names), `stop` (the table said STOP and the log stopped), `judgement` (the table leaves it to the coordinator: blocked, "continue where the pipeline was"), `explained` (off the table, with a `[Coordinator]` note giving the reason), `recommended` (off the table, following the worker's `Recommend:`), `deviation` (off the table and nothing says why), `no-stop` (the table said STOP and a worker ran anyway), `open` (the log ends while a step is due). `--all` prints one line per archived feature; `--tsv` is for scripts. `tlk replay` runs `--all`.
+
 ## Feature artifacts
 
 All feature work lives under `.tlk/`:

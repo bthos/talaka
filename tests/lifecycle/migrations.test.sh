@@ -163,4 +163,76 @@ test_migration_files_are_named_and_documented() {
   done
 }
 
+# --- 002 — user prices ------------------------------------------------------
+# _proj_prices PROJ — the kit's seed beside the lifecycle tools, and an install.
+_proj_prices() {
+  local proj; proj=$(_proj)
+  mkdir -p "$proj/talaka/templates/autoresearch/tools" "$proj/.tlk/autoresearch/tools"
+  cp "$KIT_ROOT/templates/autoresearch/tools/pricing.json" "$proj/talaka/templates/autoresearch/tools/"
+  printf '%s' "$proj"
+}
+
+test_user_prices_untouched_install_is_a_no_op() {
+  command -v jq >/dev/null 2>&1 || { skip_test "jq not installed"; return; }
+  local proj; proj=$(_proj_prices)
+  cp "$KIT_ROOT/templates/autoresearch/tools/pricing.json" "$proj/.tlk/autoresearch/tools/"
+  local out; out=$(_migrate "$proj" 2>&1) || fail "migrations failed: $out"
+  assert_file_absent "$proj/.tlk/autoresearch/prices.json" "nothing to move"
+  assert_file_contains "$proj/.tlk/.migrations" "002-user-prices"
+}
+
+test_user_prices_moves_edits_out_of_the_kit_table() {
+  command -v jq >/dev/null 2>&1 || { skip_test "jq not installed"; return; }
+  local proj; proj=$(_proj_prices)
+  local t="$proj/.tlk/autoresearch/tools/pricing.json"
+  jq '.providers = {"bedrock": {"models": {"claude-opus-5": {"input": 9, "output": 9}}}}
+      | .models["gpt-5"] = {"input": 1.25, "output": 10}
+      | .models["claude-opus-5"].input = 4.5
+      | del(.models["claude-fable-5"])' \
+    "$KIT_ROOT/templates/autoresearch/tools/pricing.json" > "$t"
+  local out; out=$(_migrate "$proj" 2>&1) || fail "migrations failed: $out"
+  local u="$proj/.tlk/autoresearch/prices.json"
+  assert_file_exists "$u"
+  assert_eq "9" "$(jq '.providers.bedrock.models["claude-opus-5"].input' "$u")" "providers moved"
+  assert_eq "1.25" "$(jq '.models["gpt-5"].input' "$u")" "a model the kit does not sell moved"
+  assert_eq "4.5" "$(jq '.models["claude-opus-5"].input' "$u")" "a hand-changed list price moved"
+  assert_eq "null" "$(jq '.models["claude-sonnet-5"]' "$u")" "an unchanged seed price stays the kit's"
+  assert_eq "null" "$(jq '.models["claude-fable-5"]' "$u")" "a removed model is not a user price"
+  assert_file_exists "$t" "the kit's copy is left for update.sh"
+  assert_contains "$out" "moved 3 price entries"
+}
+
+test_user_prices_fetched_prices_stay_the_kits() {
+  command -v jq >/dev/null 2>&1 || { skip_test "jq not installed"; return; }
+  local proj; proj=$(_proj_prices)
+  jq '._fetched = "2026-12-10T00:00:00Z" | .models["claude-opus-5"].input = 4.5' \
+    "$KIT_ROOT/templates/autoresearch/tools/pricing.json" > "$proj/.tlk/autoresearch/tools/pricing.json"
+  _migrate "$proj" >/dev/null 2>&1 || fail "migrations failed"
+  assert_file_absent "$proj/.tlk/autoresearch/prices.json" "a fetched price is not the user's"
+}
+
+test_user_prices_stray_table_is_moved_and_retired() {
+  command -v jq >/dev/null 2>&1 || { skip_test "jq not installed"; return; }
+  local proj; proj=$(_proj_prices)
+  printf '{"models": {"local-llama": {"input": 0, "output": 0}}, "default_model": "local-llama"}\n' \
+    > "$proj/.tlk/autoresearch/pricing.json"
+  _migrate "$proj" >/dev/null 2>&1 || fail "migrations failed"
+  local u="$proj/.tlk/autoresearch/prices.json"
+  assert_eq "0" "$(jq '.models["local-llama"].output' "$u")"
+  assert_eq '"local-llama"' "$(jq '.default_model' "$u")"
+  assert_file_absent "$proj/.tlk/autoresearch/pricing.json" "the stray path is no longer read"
+  assert_file_exists "$proj/.tlk/autoresearch/pricing.json.bak"
+}
+
+test_user_prices_never_overwrites() {
+  command -v jq >/dev/null 2>&1 || { skip_test "jq not installed"; return; }
+  local proj; proj=$(_proj_prices)
+  printf '{"models": {"mine": {"input": 1, "output": 1}}}\n' > "$proj/.tlk/autoresearch/prices.json"
+  printf '{"models": {"stray": {"input": 2, "output": 2}}}\n' > "$proj/.tlk/autoresearch/pricing.json"
+  local out; out=$(_migrate "$proj" 2>&1) || fail "migrations failed: $out"
+  assert_contains "$out" "prices.json already exists"
+  assert_eq "null" "$(jq '.models.stray' "$proj/.tlk/autoresearch/prices.json")" "prices.json untouched"
+  assert_file_exists "$proj/.tlk/autoresearch/pricing.json" "both copies left"
+}
+
 run_tests "$@"

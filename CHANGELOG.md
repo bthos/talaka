@@ -10,6 +10,55 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — `tlk watch` (#102)
+
+- **`feature-status.sh --watch [--interval N] [--once]`**: a live view for a second terminal or
+  a tmux pane. It shows the item in flight (the most recently written log), who is working on
+  it and for how long, what waits for you, its measured spend, the usage-limit pace, the latest
+  log entries, and the other work in flight. It redraws every 3 s (`TALAKA_WATCH_INTERVAL`) on
+  the terminal's alternate screen; `q` quits. Read-only. Off a terminal it prints one frame. It
+  reads the log with `replay.sh`'s parser, so there is no third one.
+
+### Added — delta UAT (#105)
+
+- **`uat.sh diff <feature> [--names]`** shows what changed since the last verdict, before the
+  user gives the next one: documents and mockups changed, new and removed (by content hash),
+  then a unified diff of `spec.md` and `ux-design.md` against the copies kept at that round.
+  The coordinator runs it when it presents a repeat round.
+- **Dashboard → feature → UAT tab**: every round's verdict and reason, the files written since
+  the last one, and the spec and UX diff — only the changes, or *Show all*.
+
+### Added — coordinator conformance report (#90)
+
+- **`shared/project/tools/replay.sh <feature> | --all`** replays a handoff-log against the
+  Routing Table in the project's own `PIPELINE.md`, offline. Every return entry gets a verdict:
+  `ok`, `stop`, `judgement`, `explained` (a `[Coordinator]` note gives the reason), `recommended`
+  (the worker's `Recommend:` was followed instead), `deviation`, `no-stop`, `open` or `unknown`.
+  Mokash's parallel entries are not steps. `--tsv` for scripts; `tlk replay` runs `--all`.
+- The table is parsed, not copied: a test fails when a Routing Table row cannot be read, and
+  another when a return-header example in the kit's prompts does not give a worker, context
+  and status.
+
+### Added — your own price table (#118)
+
+- **`.tlk/autoresearch/prices.json` is yours; `tools/pricing.json` is the kit's.** Price any
+  model there — GPT, Gemini or a local model under omp, a partner's or gateway's negotiated
+  rate, a provider glob (`elitea-*`), an alias for a gateway's id (`my-gw/sonnet` →
+  `claude-sonnet-5-5`). It wins over the kit's table, and the kit never writes it.
+- **One lookup, `prices.jq`, shared by `collect-usage.sh` and `estimate.sh`**: your provider +
+  model → your model → kit provider → kit model → the harness's own figure (when > 0) → the
+  default rate, with a warning. `price_source: user` marks a row your table priced.
+  `analyze-metrics.sh` reads the same kit table. The undocumented
+  `.tlk/autoresearch/pricing.json` override is no longer read.
+- **`prices.sh set | unset | alias | unalias | which | missing | show`.** `missing` lists the
+  models no table prices, with their token totals, most first.
+- **`update.sh` refreshes the kit's table** even after you edited it: the edited copy is kept
+  as `pricing.json.bak`, and a table `fetch-pricing.sh` wrote after the kit's seed is kept.
+  Migration `002-user-prices` first moves your providers, the models the kit does not list and
+  your changed list prices into `prices.json`, and retires the stray override as `.bak`.
+- **Dashboard → Cost → Prices**: where each measured token's price came from, and the
+  unpriced models with the command that prices the first one.
+
 ### Fixed — field reports
 
 - **Gateway-served models are priced, and a harness $0 is not a price** (#88). Model ids lose any
