@@ -65,4 +65,14 @@ test_unknown_command_errors() {
   _s "$art" frobnicate "x" >/dev/null 2>&1 && fail "unknown command should exit non-zero" || true
 }
 
+test_from_a_subfolder_writes_the_project_root_state() {
+  # Issue #84: run from <root>/src/feature, a relative .tlk made a second
+  # SESSION-STATE.md under cwd instead of updating the root one.
+  local root; root=$(make_tmp_project)
+  mkdir -p "$root/.tlk" "$root/src/feature"
+  ( cd "$root/src/feature" && env -u ARTEFACTS_DIR bash "$SESSION" feature "2026-12-06-x" ) >/dev/null 2>&1
+  assert_file_contains "$root/.tlk/SESSION-STATE.md" "2026-12-06-x" "the root state is updated"
+  assert_file_absent "$root/src/feature/.tlk" "no stray .tlk/ under cwd"
+}
+
 run_tests "$@"

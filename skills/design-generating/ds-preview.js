@@ -120,7 +120,9 @@
   }
 
   // Load a map of { Name: path }, pick each module's export of that name, and
-  // render render(components) into the element matched by selector.
+  // render render(components) into the element matched by selector. render runs
+  // as the body of a component, so it may use hooks (useState, …); calling it
+  // directly made a hook throw "Invalid hook call" and the page stayed blank.
   function mount(selector, paths, render) {
     var names = Object.keys(paths);
     return Promise.all(names.map(function (name) { return load(paths[name]); }))
@@ -135,7 +137,8 @@
         });
         var el = typeof selector === 'string'
           ? global.document.querySelector(selector) : selector;
-        global.ReactDOM.createRoot(el).render(render(components));
+        var DSRoot = function DSRoot() { return render(components); };
+        global.ReactDOM.createRoot(el).render(global.React.createElement(DSRoot));
         return components;
       });
   }

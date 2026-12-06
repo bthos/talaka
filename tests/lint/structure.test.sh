@@ -392,6 +392,15 @@ test_shell_scripts_are_syntactically_valid() {
   [ "$bad" -eq 0 ] || true
 }
 
+test_no_shell_function_named_resolve() {
+  # Some harness shells ship a `resolve` builtin that wins over a script's own
+  # function of that name (issue #82): estimate.sh then failed on every call.
+  local hits
+  hits=$(grep -rnE '^[[:space:]]*(function[[:space:]]+)?resolve[[:space:]]*\(\)' \
+           --include='*.sh' "$KIT_ROOT" 2>/dev/null | grep -v '/\.git/' || true)
+  [ -z "$hits" ] || fail "shell function named resolve (shadowed in some harnesses): $hits"
+}
+
 test_tracked_shell_scripts_are_executable() {
   # The mode git records is what every clone gets. On Windows (core.fileMode=false)
   # a new script is added as 100644 no matter what, and CI then fails far from

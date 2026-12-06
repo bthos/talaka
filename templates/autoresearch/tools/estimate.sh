@@ -146,8 +146,9 @@ if [ ! -f "$PRICING" ]; then
   PRICING=$(mktemp); TMP_FILES+=( "$PRICING" ); printf 'null\n' > "$PRICING"
 fi
 
-# --- Resolve a feature path or bare slug -------------------------------------------
-resolve() {
+# --- A feature path or bare slug → its folder (not named `resolve`: some
+# harness shells ship a builtin by that name that wins, issue #82) -------------
+feature_dir() {
   local f="$1" c
   [ -d "$f" ] && { printf '%s' "${f%/}"; return 0; }
   for c in "$ARTEFACTS/features/$f" "$ARTEFACTS/side-tasks/$f" "$ARTEFACTS/goals/$f" \
@@ -210,7 +211,9 @@ feature_json() {  # feature_json DIR → {slug,path,kind,ac,words,files,rows}
 
 # Shared jq: pricing and quantiles. Mirrors collect-usage.sh's price rules.
 JQ_LIB='
-  def bare: sub("^([a-z]{2,4}\\.)?anthropic\\."; "") | sub("-v[0-9]+(:[0-9]+)?$"; "")
+  # Any inference-profile or gateway prefix: us.anthropic., global.anthropic.,
+  # anthropic-claude-… (issue #88).
+  def bare: sub("^([a-z]+[.-])*anthropic[.-](?=claude-)"; "") | sub("-v[0-9]+(:[0-9]+)?$"; "")
             | sub("@.*$"; "") | sub("-[0-9]{8}$"; "");
   def price($pr; $prov; $model):
     if $pr == null then null else
@@ -303,7 +306,7 @@ fi
 # --- --close ------------------------------------------------------------------------
 if [ "$ACTION" = close ]; then
   [ -n "$FEATURE" ] || { echo "estimate: --close needs a feature" >&2; exit 2; }
-  dir=$(resolve "$FEATURE") || { echo "estimate: '$FEATURE' is not a feature folder" >&2; exit 2; }
+  dir=$(feature_dir "$FEATURE") || { echo "estimate: '$FEATURE' is not a feature folder" >&2; exit 2; }
   est="$dir/estimate.json"
   [ -f "$est" ] || { echo "estimate: $dir has no estimate.json — nothing to close" >&2; exit 3; }
   rows=$(rows_of "$dir")
@@ -360,7 +363,7 @@ fi
 # every number is a sum or a count of something a file records.
 if [ "$ACTION" = receipt ]; then
   [ -n "$FEATURE" ] || { echo "estimate: --receipt needs a feature" >&2; exit 2; }
-  dir=$(resolve "$FEATURE") || { echo "estimate: '$FEATURE' is not a feature folder" >&2; exit 2; }
+  dir=$(feature_dir "$FEATURE") || { echo "estimate: '$FEATURE' is not a feature folder" >&2; exit 2; }
   metrics_file="$dir/metrics.jsonl"; log_file="$dir/handoff-log.md"; est_file="$dir/estimate.json"
   [ -f "$metrics_file" ] || { metrics_file=$(mktemp); TMP_FILES+=( "$metrics_file" ); }
   [ -f "$log_file" ]     || { log_file=$(mktemp);     TMP_FILES+=( "$log_file" ); }
@@ -452,7 +455,7 @@ fi
 target_dir=""
 target='null'
 if [ -n "$FEATURE" ]; then
-  target_dir=$(resolve "$FEATURE") || { echo "estimate: '$FEATURE' is not a feature folder" >&2; exit 2; }
+  target_dir=$(feature_dir "$FEATURE") || { echo "estimate: '$FEATURE' is not a feature folder" >&2; exit 2; }
   target=$(feature_json "$target_dir")
 fi
 

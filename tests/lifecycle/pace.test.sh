@@ -115,6 +115,16 @@ test_template_placeholder_is_not_read_as_thresholds() {
   assert_contains "$out" "mode=normal" "the unfilled template line keeps defaults"
 }
 
+test_prints_mode_when_run_in_process_with_dollar0_bash() {
+  # Issue #87: a harness that runs the script in-process ($0=bash) got no mode
+  # line and exit 0 from the old BASH_SOURCE=$0 guard.
+  local proj out rc=0; proj=$(make_tmp_project)
+  _snap "$proj" 5 30 $((2*H)) 41 $((4*DAY))
+  out=$(cd "$proj" && bash -c '. "$1" --mode' bash "$PACE") || rc=$?
+  assert_eq "0" "$rc" "measured mode exits 0"
+  assert_contains "$out" "mode=normal" "the mode line is printed"
+}
+
 test_rejects_unknown_args() {
   local rc=0
   bash "$PACE" --bogus >/dev/null 2>&1 || rc=$?
@@ -124,7 +134,7 @@ test_rejects_unknown_args() {
 # _write DIR NOW USED_5H — pace_write_snapshot into DIR/usage.env, fixed resets
 _write() {
   # shellcheck source=../../statusline/tools/pace.sh
-  ( . "$PACE"; pace_write_snapshot "$1/usage.env" "$2" "$3" 1000 17 2000 -1 )
+  ( PACE_LIB_ONLY=1; . "$PACE"; pace_write_snapshot "$1/usage.env" "$2" "$3" 1000 17 2000 -1 )
 }
 
 test_snapshot_skips_rewrite_when_numbers_unchanged() {
@@ -161,7 +171,7 @@ test_snapshot_temp_file_removed_on_term() {
   local d rc=0 left; d=$(make_tmp_project)
   # mv stands in for the moment Claude Code cancels the render: TERM arrives
   # after the temp file is written and before it is renamed.
-  bash -c '. "$1"; mv() { kill -TERM $$; }; pace_write_snapshot "$2/usage.env" 5000 42 1000 17 2000 -1' \
+  bash -c 'PACE_LIB_ONLY=1 . "$1"; mv() { kill -TERM $$; }; pace_write_snapshot "$2/usage.env" 5000 42 1000 17 2000 -1' \
     _ "$PACE" "$d" || rc=$?
   assert_eq "143" "$rc" "TERM still ends the render"
   left=$(find "$d" -maxdepth 1 -name 'usage.env.tmp.*')

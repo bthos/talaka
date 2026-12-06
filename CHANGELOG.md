@@ -10,6 +10,23 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — field reports
+
+- **Gateway-served models are priced, and a harness $0 is not a price** (#88). Model ids lose any
+  inference-profile or gateway prefix (`global.anthropic.`, `anthropic-claude-…`) before the
+  price lookup. `pricing.json` gains `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-fable-5-2`.
+  An omp cost of 0 for nonzero tokens (a gateway with no configured rate) now falls through to
+  the default rate with a warning instead of being recorded as a measured $0. `estimate.sh`
+  re-prices old rows from their per-kind token counts, so earlier zeros stop counting there.
+- **`estimate.sh` works where the shell has a `resolve` builtin** (#82). Its function is now
+  `feature_dir` (and `sync.sh`'s `sync_resolve`); a lint test keeps the name out.
+- **`pace.sh` always prints its mode line** (#87). Running in-process with `$0=bash` used to
+  print nothing and exit 0. Library use is now explicit: `PACE_LIB_ONLY=1 . pace.sh`.
+- **`session.sh` and `log.sh` find the project's `.tlk/` from a subfolder** (#84) instead of
+  creating a second one under the current directory.
+- **`DS.mount` callbacks may use hooks** (#86). `ds-preview.js` renders the callback as a
+  component, so an interactive UI kit no longer renders blank with "Invalid hook call".
+
 ### Added — risk tiers and up-front triage
 
 - **Tiers** (#101). Side-tasks are T3, the pipeline T2. T1 is a feature whose mistake is hard to

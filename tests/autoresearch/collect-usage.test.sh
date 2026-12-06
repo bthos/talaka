@@ -255,6 +255,30 @@ test_omp_unpriced_model_uses_the_transcripts_own_cost() {
   assert_contains "$(cat "$err")" "priced from the omp transcript" "warned on stderr"
 }
 
+test_omp_gateway_ids_find_their_price_and_a_zero_harness_cost_is_not_one() {
+  # Issue #88: gateway-served ids kept their prefix, missed the table, and omp's
+  # cost of 0 (no rate configured) was recorded as a measured $0.
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  {
+    _omp_header "$(pwd)"
+    _omp_row 1000000 0 0 0 "" global.anthropic.claude-sonnet-5-5 0 | sed 's/"provider":"anthropic"/"provider":"onehub"/'
+    _omp_row 1000000 0 0 0 "" anthropic-claude-opus-5-5 0 | sed 's/"provider":"anthropic"/"provider":"onehub"/'
+  } > "$d/a_s1.jsonl"
+  local out; out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "first-party" "$(_pair "$out" onehub global.anthropic.claude-sonnet-5-5 price_source)" "global.anthropic. prefix stripped"
+  assert_eq "first-party" "$(_pair "$out" onehub anthropic-claude-opus-5-5 price_source)" "anthropic- prefix stripped"
+  assert_eq "6" "$(printf '%s' "$out" | jq -r '.cost_usd')" "1M input at sonnet 5.5 (\$2) + opus 5.5 (\$4)"
+
+  { _omp_header "$(pwd)"; _omp_row 1000000 0 0 0 "" gpt-9 0; } > "$d/a_s1.jsonl"
+  local err="$tmp/err"
+  out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --json 2>"$err")
+  assert_eq "default" "$(_pair "$out" anthropic gpt-9 price_source)" "a harness cost of 0 for 1M tokens is no price"
+  assert_eq "gpt-9" "$(printf '%s' "$out" | jq -r '.unpriced_models | join(",")')" "named as unpriced"
+  assert_contains "$(cat "$err")" "priced at the default model's rate" "warned on stderr"
+}
+
 test_omp_prefers_pi_session_file() {
   # omp hands every bash command its own transcript; a subagent gets its file.
   _need_jq || return
