@@ -38,6 +38,15 @@
 #   sync.sh hook start|stop|end   what the hooks run (quiet, never fail)
 #   sync.sh auto [INIT FLAGS]     what init.sh runs: connect or refresh, no questions
 #                                 unless --first-install on a TTY
+#   sync.sh --me <command>   the same commands for your settings for every
+#                            project (status, run, resolve, continue)
+#
+# YOUR SETTINGS FOR EVERY PROJECT (#121)  — ~/.config/talaka (TALAKA_USER_DIR,
+#   else $XDG_CONFIG_HOME/talaka): prices.json today. In personal mode it is
+#   synced too, on branch `me` of the same repo: every sync of a project syncs
+#   it as well (project branches are named owner/repo, so `me` never clashes
+#   with one). It follows the first repo it was connected to; a project synced
+#   to another repo leaves it alone. In project mode it stays on this device.
 #
 # SETTINGS  — most specific first
 #   flags · an existing .tlk/.git (its remote and branch are the truth) ·
@@ -49,6 +58,17 @@
 # without it, run `tlk sync` yourself. Creating a repo needs gh.
 
 set -euo pipefail
+
+# Your settings for every project, synced on branch `me`. `--me` runs this
+# script again with that directory as the one it syncs.
+USER_LAYER_DIR="${TALAKA_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/talaka}"
+USER_BRANCH=me
+if [ "${1:-}" = --me ]; then
+  shift
+  TALAKA_SYNC_SCOPE=user ARTEFACTS_DIR="$USER_LAYER_DIR" exec bash "$0" "$@"
+fi
+IN_USER_LAYER=false; [ "${TALAKA_SYNC_SCOPE:-}" = user ] && IN_USER_LAYER=true
+ME=""; $IN_USER_LAYER && ME=" --me"     # in messages: the command that reaches this layer
 
 _TOOLS_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../../lifecycle/tools/lib.sh
@@ -376,9 +396,9 @@ record_conflict() {
   warn "sync stopped: your changes and the remote's touch the same lines in:"
   printf '      %s\n' $files
   info "Nothing was overwritten. Pick one:"
-  info "  tlk sync resolve --ours     keep this device's version of those lines"
-  info "  tlk sync resolve --theirs   take the remote's version"
-  info "  tlk sync resolve --manual   merge by hand (conflict markers), then: tlk sync continue"
+  info "  tlk sync$ME resolve --ours     keep this device's version of those lines"
+  info "  tlk sync$ME resolve --theirs   take the remote's version"
+  info "  tlk sync$ME resolve --manual   merge by hand (conflict markers), then: tlk sync$ME continue"
 }
 
 push_now() {   # push_now BRANCH ALLOW_SECRETS
@@ -392,7 +412,7 @@ push_now() {   # push_now BRANCH ALLOW_SECRETS
     local why; why=$(grep -m1 -E 'rejected|fatal|error' "$SYNC_DIR/push.err" 2>/dev/null || head -n1 "$SYNC_DIR/push.err")
     if grep -q rejected "$SYNC_DIR/push.err" 2>/dev/null; then
       state_set behind
-      $QUIET || warn "push refused — the remote moved on; run \`tlk sync\` to merge it first"
+      $QUIET || warn "push refused — the remote moved on; run \`tlk sync$ME\` to merge it first"
     else
       state_set offline
       $QUIET || warn "push failed: $why"
@@ -413,7 +433,7 @@ do_sync() {
   is_on || { $QUIET || err "sync is off — turn it on: tlk sync enable"; return 4; }
   mkdir -p "$SYNC_DIR"
   if [ -f "$ARTEFACTS/.git/MERGE_HEAD" ]; then
-    $QUIET || warn "a manual merge is in progress — finish it: tlk sync continue"
+    $QUIET || warn "a manual merge is in progress — finish it: tlk sync$ME continue"
     return 1
   fi
   b=$(cur_branch)
@@ -525,6 +545,61 @@ connect() {   # connect MODE URL BRANCH ALLOW_SECRETS
 }
 
 # ---------------------------------------------------------------------------
+# Your settings for every project (#121): branch `me` of the same repo.
+# ---------------------------------------------------------------------------
+# In the user layer itself: connect it to URL — unless there is nothing on
+# either side yet, when a branch with nothing in it would only be noise.
+connect_me() {   # connect_me URL
+  local url="$1" here=false
+  [ -n "$url" ] || { err "connect-me: no URL"; return 2; }
+  if [ -d "$ARTEFACTS" ] && [ -n "$(ls -A "$ARTEFACTS" 2>/dev/null)" ]; then here=true; fi
+  if ! $here && ! is_repo; then
+    remote_has_branch "$url" "$USER_BRANCH" || return 0
+  fi
+  lock || return 0
+  connect personal "$url" "$USER_BRANCH" false
+}
+
+# user_layer run|connect|status — from a project's sync: the same round trip
+# for your settings for every project, in personal mode only. Its trouble is
+# reported, never passed on: a conflict there must not stop the project's sync.
+user_layer() {
+  $IN_USER_LAYER && return 0
+  [ "${TALAKA_SYNC_USER_LAYER:-on}" = off ] && return 0
+  local what="$1" url cur=""
+  url=$(remote_url)
+  [ -n "$url" ] || return 0
+  if [ -d "$USER_LAYER_DIR/.git" ]; then
+    cur=$(git -C "$USER_LAYER_DIR" config --get remote.origin.url 2>/dev/null || true)
+  fi
+  if [ "$what" = status ]; then
+    printf "  %-14s %s\n" "every project:" "$(user_layer_line "$url" "$cur")"
+    return 0
+  fi
+  [ "$(tg config --get talaka.sync.mode 2>/dev/null || echo personal)" = personal ] || return 0
+  [ -z "$cur" ] || [ "$cur" = "$url" ] || return 0      # it follows another repo
+  local args=(); $QUIET && args+=(--quiet)
+  if [ -z "$cur" ]; then
+    TALAKA_SYNC_SCOPE=user ARTEFACTS_DIR="$USER_LAYER_DIR" bash "$0" connect-me "$url" ${args[@]+"${args[@]}"} || true
+  elif [ "$what" = run ]; then
+    TALAKA_SYNC_SCOPE=user ARTEFACTS_DIR="$USER_LAYER_DIR" bash "$0" run ${args[@]+"${args[@]}"} || true
+  fi
+  return 0
+}
+
+user_layer_line() {   # user_layer_line PROJECT_URL USER_LAYER_URL
+  local mode; mode=$(tg config --get talaka.sync.mode 2>/dev/null || echo personal)
+  if [ "$mode" != personal ]; then printf '%s — on this device only (project mode has no place of your own)' "$USER_LAYER_DIR"
+  elif [ -z "$2" ]; then printf '%s — not synced yet (nothing there, or the next sync connects it)' "$USER_LAYER_DIR"
+  elif [ "$2" != "$1" ]; then printf '%s — synced with %s, not this repo' "$USER_LAYER_DIR" "$2"
+  else
+    local st; st=$(head -n1 "$USER_LAYER_DIR/.sync/state" 2>/dev/null || true)
+    printf '%s — branch %s, %s' "$USER_LAYER_DIR" "$USER_BRANCH" "${st:-ok}"
+    case "$st" in conflict*) printf ' — tlk sync --me resolve --ours | --theirs | --manual' ;; esac
+  fi
+}
+
+# ---------------------------------------------------------------------------
 # gh helpers (personal repo creation)
 # ---------------------------------------------------------------------------
 gh_ready() { command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; }
@@ -603,6 +678,11 @@ hook() {
         3) printf 'talaka sync: files in %s/ look like they hold a token or key and were not pushed: %s. Tell the user.\n' \
              "$ARTEFACTS_NAME" "$(state_get | cut -d' ' -f2-)" ;;
       esac
+      user_layer run
+      case "$(head -n1 "$USER_LAYER_DIR/.sync/state" 2>/dev/null || true)" in
+        conflict*) printf 'talaka sync: a conflict stopped the pull of your settings for every project (%s, branch %s). Tell the user and offer: tlk sync --me resolve --ours | --theirs | --manual\n' \
+             "$USER_LAYER_DIR" "$USER_BRANCH" ;;
+      esac
       ;;
     stop)
       now=$(date +%s); last=$(cat "$LAST_FILE" 2>/dev/null || echo 0)
@@ -613,7 +693,7 @@ hook() {
         commit_local "sync: $(device_name) $(date +%Y-%m-%dT%H:%M)" && state_set pending || true
       fi
       ;;
-    end) do_sync || true ;;
+    end) do_sync || true; user_layer run ;;
   esac
   return 0
 }
@@ -652,6 +732,7 @@ show_status() {
   printf "  %-14s %s\n" "to pull:" "$behind commit(s) (as of the last fetch; --fetch to ask now)"
   [ -n "$last" ] && printf "  %-14s %s\n" "last push:" "$last min ago"
   printf "  %-14s %s\n" "hooks:" "$(hooks_installed && echo 'on (session start / after work / session end)' || echo "off — sync with \`tlk sync\`")"
+  $IN_USER_LAYER || user_layer status
   local gm; gm=$(git config --global --get talaka.sync.mode 2>/dev/null || true)
   printf "  %-14s %s\n" "defaults:" "${gm:+git config --global talaka.sync.mode=$gm}${gm:-none saved for other projects}"
   case "$st" in
@@ -764,6 +845,7 @@ enable() {
   local rc=0
   connect "$mode" "$url" "$branch" "$allow" || rc=$?
   [ $rc -eq 0 ] || [ $rc -eq 1 ] || [ $rc -eq 3 ] || return $rc   # conflict / held-back push: still connected
+  user_layer connect
 
   # Automatic sync through Claude Code hooks (default on).
   if [ -z "$auto" ] && $interactive; then
@@ -840,7 +922,7 @@ sync_resolve() {
       else
         warn "fix the conflict markers in:"
         tg diff --name-only --diff-filter=U | sed 's/^/      /'
-        info "then run: tlk sync continue"
+        info "then run: tlk sync$ME continue"
         state_set conflict-manual
         return 0
       fi
@@ -883,6 +965,7 @@ auto() {
   if is_repo; then
     exclude_add
     refresh_managed
+    QUIET=true user_layer connect
     return 0
   fi
   [ "$mode" = off ] && return 0
@@ -923,14 +1006,23 @@ main() {
       local a; for a in "$@"; do [ "$a" = --quiet ] && QUIET=true; done
       lock || { $QUIET || warn "another sync is running"; return 0; }
       local rc=0; do_sync "$@" || rc=$?
-      [ $rc -eq 0 ] && ok "in sync with $(remote_url) ($(cur_branch))"
+      if [ $rc -eq 0 ]; then
+        if $IN_USER_LAYER; then ok "your settings for every project in sync ($(cur_branch))"
+        else ok "in sync with $(remote_url) ($(cur_branch))"; fi
+      fi
+      rm -rf "$LOCK_DIR"           # the user layer takes its own lock
+      user_layer run
       return $rc ;;
+    connect-me)                    # internal: user_layer, in the user layer
+      local a; for a in "$@"; do [ "$a" = --quiet ] && QUIET=true; done
+      $IN_USER_LAYER || { err "connect-me runs only for your settings for every project"; return 2; }
+      connect_me "${1:-}" ;;
     resolve)  sync_resolve "$@" ;;
     continue) continue_merge ;;
     hooks)    case "${1:-}" in --remove) hooks_remove ;; *) is_on && hooks_install || err "sync is off — tlk sync enable" ;; esac ;;
     hook)     hook "$@" ;;
     auto)     auto "$@" ;;
-    -h|--help|help) sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h|--help|help) sed -n '2,58p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) err "unknown command: $cmd (try: tlk sync --help)"; return 2 ;;
   esac
 }

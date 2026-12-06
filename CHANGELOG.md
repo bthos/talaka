@@ -10,7 +10,7 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
-### Added — your prices for every project (#121, first part)
+### Added — your prices for every project, synced (#121)
 
 - **`~/.config/talaka/prices.json`**: your token prices for all your projects
   (`$XDG_CONFIG_HOME/talaka`, or `TALAKA_USER_DIR`). The lookup is now *this project's
@@ -21,8 +21,13 @@ tags yet — entries are dated and grouped by submodule HEAD).
 - **`prices.sh promote [<model>…]`** moves this project's entries into your table. One your table
   prices differently stays in the project and is named (exit 1); nothing is overwritten.
 - `prices.sh show` prints both tables; `which` says which one a price comes from. The dashboard
-  reads your table too (Cost → Prices). Syncing it between devices, on branch `me` of your
-  `tlk sync` repo, comes next.
+  reads your table too (Cost → Prices).
+- **`tlk sync` syncs it between your devices** on branch **`me`** of the same repo, in personal
+  mode: every project sync (command, hooks, `init.sh`) syncs it too, and a new device gets your
+  prices with its first project. The branch appears only once there is something on it. A
+  conflict there never stops the project's sync: `tlk sync status` names it, `tlk sync --me
+  resolve …` settles it. Project mode keeps it on each device. `TALAKA_SYNC_USER_LAYER=off`
+  turns it off.
 
 ### Changed — `tlk` actions, described plainly
 
