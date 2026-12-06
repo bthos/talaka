@@ -61,6 +61,15 @@ test_missing_names_every_model_priced_at_the_default_rate() {
   _p "$proj" set gpt-9 --input 1 --output 1 >/dev/null
   assert_eq "llama-local" "$(_p "$proj" missing --json | jq -r 'map(.model) | join(",")')" "priced now, so gone from the list"
   assert_contains "$(_p "$proj" missing)" "llama-local"
+  assert_contains "$(_p "$proj" missing)" "prices.sh set llama-local --input N --output N" "each one comes with the command that prices it"
+
+  # used: every model, priced or not, unpriced first, with today's price and its table.
+  out=$(_p "$proj" used --json)
+  assert_eq "llama-local,gpt-9,claude-opus-5" "$(jq -r 'map(.model) | join(",")' <<<"$out")" "unpriced first, then most tokens"
+  assert_eq "user 1" "$(jq -r '.[] | select(.model == "gpt-9") | "\(.from) \(.price.input)"' <<<"$out")" "your price, and where it came from"
+  assert_eq "null" "$(jq -r '.[] | select(.model == "llama-local") | .price' <<<"$out")"
+  assert_contains "$(_p "$proj" used)" "x/llama-local"
+  assert_contains "$(_p "$proj" used)" "NO PRICE"
 }
 
 test_a_broken_table_is_not_overwritten() {

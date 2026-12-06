@@ -26,7 +26,11 @@
 #   prices.sh unset <model> [--provider P]   |   prices.sh unalias <id>
 #   prices.sh missing [--json]
 #       Models in runs/cost.jsonl that no table prices today, with their token
-#       totals — the list to fill in first. Exit 0 either way.
+#       totals and the command that prices each — the list to fill in first.
+#       Exit 0 either way.
+#   prices.sh used [--json]
+#       Every model in runs/cost.jsonl, priced or not: tokens, the price it
+#       gets today and from which table. Unpriced ones first.
 #   prices.sh which <model> [--provider P]
 #       Which price a model gets now, and from where.
 #   prices.sh show
@@ -130,29 +134,39 @@ case "$cmd" in
         else "\($p)/\($m): no price — a harness figure if the transcript has one, else the default rate (\(default_model))" end' ;;
   show)
     if [ -f "$USER_FILE" ]; then jq . "$USER_FILE"; else echo "prices: no $USER_FILE yet — prices.sh set … creates it"; fi ;;
-  missing)
+  missing|used)
     json=false; [ "${1:-}" = --json ] && json=true
     if [ ! -s "$COST_LOG" ]; then
       $json && echo '[]' || echo "prices: no measured rows yet ($COST_LOG)"
       exit 0
     fi
+    # One row per provider/model pair in measured rows, with today's price.
     rows=$(jq -c --slurpfile kit_arr "$(kit_or_null)" --slurpfile user_arr "$(user_or_null)" -s "$(cat "$PRICES_JQ")"'
       [ .[] | select(.source == "measured") | (.models // [])[] | select(type == "object") ]
       | group_by([.provider, .model])
       | map(.[0] as $e
-          | select(price_lookup($e.provider // "unknown"; $e.model // "unknown").price == null)
+          | price_lookup($e.provider // "unknown"; $e.model // "unknown") as $h
           | { provider: ($e.provider // "unknown"), model: ($e.model // "unknown"),
               tokens: (map(.tokens // 0) | add), rows: length,
+              price: $h.price, from: (if $h.price == null then null else $h.source end),
               recorded_as: (map(.price_source // "unknown") | unique) })
-      | sort_by(-.tokens)' "$COST_LOG")
+      | sort_by([(.price != null), -.tokens])' "$COST_LOG")
+    [ "$cmd" = used ] || rows=$(jq -c 'map(select(.price == null) | del(.price, .from))' <<<"$rows")
     if $json; then echo "$rows"; exit 0; fi
-    if [ "$(jq length <<<"$rows")" -eq 0 ]; then
+    if [ "$cmd" = used ]; then
+      echo "Models in measured rows — unpriced first, then most tokens:"
+      jq -r '.[] | "  \(.provider)/\(.model)\t\(.tokens) tokens in \(.rows) row(s)\t"
+        + (if .price == null then "NO PRICE — charged at \(.recorded_as | join(","))"
+           else "in \(.price.input) / out \(.price.output) $/M — \(.from)" end)' <<<"$rows"
+      jq -e 'any(.[]; .price == null)' <<<"$rows" >/dev/null \
+        && echo "Price one: prices.sh set <model> --input N --output N (prices.sh missing prints each command)"
+    elif [ "$(jq length <<<"$rows")" -eq 0 ]; then
       echo "prices: every measured model has a price."
     else
       echo "Models no table prices (most tokens first) — each was charged at the harness's own figure or the default rate:"
-      jq -r '.[] | "  \(.model)\t\(.provider)\t\(.tokens) tokens in \(.rows) row(s)\t(recorded: \(.recorded_as | join(",")))"' <<<"$rows"
-      echo "Price one: prices.sh set <model> --input N --output N [--provider P]"
+      jq -r '.[] | "  \(.model)\t\(.provider)\t\(.tokens) tokens in \(.rows) row(s)\t(recorded: \(.recorded_as | join(",")))\n    prices.sh set \(.model) --input N --output N"' <<<"$rows"
+      echo "N is USD per million tokens; add --provider P when only that provider's rate differs."
     fi ;;
-  ''|-h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) die "unknown command: $cmd (set, unset, alias, unalias, which, missing, show)" ;;
+  ''|-h|--help) sed -n '2,43p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command: $cmd (set, unset, alias, unalias, which, missing, used, show)" ;;
 esac

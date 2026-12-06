@@ -10,6 +10,17 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — every model in use, and the command that prices it
+
+- **`prices.sh used [--json]`**: every provider/model in measured rows, unpriced first, with its
+  tokens, today's price and the table it comes from. `prices.sh missing` now prints the
+  `prices.sh set <model> --input N --output N` line for each unpriced model.
+- **Cost → Prices → Models in use** replaces *Unpriced models*: every model, where its price came
+  from, and a Copy button with the `prices.sh set` command on each unpriced one. A model priced
+  since its rows were written (in `prices.json` or a newer `pricing.json`) no longer shows as
+  unpriced. `prices.json` is still written only by `prices.sh`, never automatically: an
+  empty entry would price a model at $0 instead of warning about it.
+
 ### Added — estimate calibration chart (#112)
 
 - **Cost → Estimates vs actual** plots every closed estimate: the typical estimate across, the

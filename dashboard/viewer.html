@@ -668,6 +668,9 @@ function build(){NOW=new Date();
   const prog=artText("autoresearch/program.md");const lm=prog&&prog.match(/λ\s*=\s*([0-9.]+)/);const lambda=lm?+lm[1]:0.3;
   const targets=[...new Set(rounds.map(r=>r.target))];
   const userPrices=artText("autoresearch/prices.json")!=null;
+  // Model ids either price table names (models, provider models, aliases): priced now, whatever older rows recorded.
+  const pricedNames=new Set();["autoresearch/prices.json","autoresearch/tools/pricing.json"].forEach(f=>{let t=null;try{t=JSON.parse(artText(f)||"null")}catch(_){}
+    if(!t||typeof t!=="object")return;[t.models,t.aliases,...Object.values(t.providers||{}).map(p=>p&&p.models)].forEach(o=>Object.keys(o||{}).forEach(k=>pricedNames.add(k)))});
   let pricingAge=null;const pj=artText("autoresearch/tools/pricing.json");if(pj){try{const p=JSON.parse(pj);const d=D(p._fetched||p._verified);if(d)pricingAge=Math.floor((NOW-d)/DAY)}catch(e){}}
 
   /* wiki */
@@ -688,7 +691,7 @@ function build(){NOW=new Date();
   const ej=artText("autoresearch/runs/estimates.jsonl");const estimates=ej?parseJsonl(ej).filter(r=>r&&r.ratio>0).map(r=>({...r,t:new Date(r.ts)})):[];
 
   const all=[...items.values()].sort((a,b)=>(b.start||0)-(a.start||0)||a.slug.localeCompare(b.slug));
-  M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,runLogs,targets,lambda,pricingAge,userPrices,wiki,wby,wikiIndex,orphans,broken,issues,conflicts,estimates};
+  M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,runLogs,targets,lambda,pricingAge,userPrices,pricedNames,wiki,wby,wikiIndex,orphans,broken,issues,conflicts,estimates};
   M.features=all.filter(i=>i.kind==="feature");M.archived=all.filter(i=>i.kind==="archived");M.goals=all.filter(i=>i.kind==="goal");M.other=all.filter(i=>["audit","map","debug"].includes(i.kind));M.sides=all.filter(i=>i.kind==="side");
   M.inbox=buildInbox();return M}
 
@@ -1013,19 +1016,23 @@ function vCost(){
   $("#sb").innerHTML=stacked(data,Math.max(560,$("#sb").clientWidth));costTable(rows)}
 /* Where measured rows got their prices (#118), and the models no table prices:
    charged at the harness's own figure or the default rate until someone prices them. */
-function pricePanel(rows){const src={},miss=new Map();
+function pricePanel(rows){const src={},use=new Map();
   rows.filter(r=>r.source==="measured"&&r.models).forEach(r=>r.models.forEach(m=>{if(!m||typeof m!=="object")return;
     const s=m.price_source||"unknown",t=m.tokens||0;src[s]=(src[s]||0)+t;
-    if(s==="default"||s==="harness"){const k=(m.provider||"unknown")+"/"+(m.model||"unknown"),e=miss.get(k)||{k,model:m.model||"unknown",s:new Set(),tok:0,n:0};e.s.add(s);e.tok+=t;e.n++;miss.set(k,e)}}));
+    const k=(m.provider||"unknown")+"/"+(m.model||"unknown"),e=use.get(k)||{k,model:m.model||"unknown",s:new Set(),tok:0,n:0};e.s.add(s);e.tok+=t;e.n++;use.set(k,e)}));
   const total=Object.values(src).reduce((a,b)=>a+b,0),tools=`${META.art}/autoresearch/tools`;
   if(!total)return empty("No priced rows yet","Measured rows record where each price came from.");
   const LBL={user:"your prices.json",provider:"kit table — provider rate","first-party":"kit table — list price",harness:"the harness's own figure",default:"default rate — a guess",unknown:"not recorded (older rows)"};
+  const SHORT={user:"prices.json",provider:"kit · provider","first-party":"kit · list",harness:"harness figure",default:"default rate",unknown:"not recorded"};
   const order=["user","provider","first-party","harness","default","unknown"];
   let h=`<div>${order.filter(k=>src[k]).map(k=>`<div class="hb" style="grid-template-columns:220px minmax(0,1fr) 90px"><span>${LBL[k]}</span><span class="tr"><i style="width:${src[k]/total*100}%;background:${k==="default"?"var(--warn,#c80)":"var(--accent)"}"></i></span><span class="num" style="text-align:right">${kfmt(src[k])} tok</span></div>`).join("")}</div>`;
-  const ms=[...miss.values()].sort((a,b)=>b.tok-a.tok);
-  h+=ms.length?`<h3 class="mh">Unpriced models <span class="muted">— most tokens first; price these first</span></h3><table class="tbl"><thead><tr><th>Provider / model</th><th class="r">Tokens</th><th class="r">Entries</th><th>Charged at</th></tr></thead><tbody>${ms.map(e=>`<tr><td class="mono" style="font-size:12px">${esc(e.k)}</td><td class="r num">${kfmt(e.tok)}</td><td class="r num">${e.n}</td><td>${[...e.s].map(x=>`<span class="badge ${x==="default"?"b-warn":"b-info"}">${x==="default"?"default rate":"harness figure"}</span>`).join(" ")}</td></tr>`).join("")}</tbody></table>${cmdBox(`bash ${tools}/prices.sh set ${ms[0].model} --input N --output N`)}`
-    :`<p class="note" style="margin:10px 0 0">Every measured model has a price.</p>`;
-  return h+`<p class="note" style="margin:10px 0 0">${M.userPrices?"Your own rates: prices.json (wins over the kit's table).":"No prices.json — every price is the kit's list price."} <span class="mono">bash ${esc(tools)}/prices.sh missing</span> lists what still needs a price.</p>`}
+  // Every model the measured rows used. Unpriced = its latest rows fell back to the harness figure or the default rate.
+  // A model priced since those rows were written (prices.sh set, a newer pricing.json) is not unpriced any more.
+  const unpriced=e=>(e.s.has("default")||e.s.has("harness"))&&!M.pricedNames.has(e.model);
+  const ms=[...use.values()].sort((a,b)=>(unpriced(b)-unpriced(a))||b.tok-a.tok),nu=ms.filter(unpriced).length;
+  h+=`<h3 class="mh">Models in use <span class="muted">— ${nu?`${nu} without a price, listed first`:"every one has a price"}</span></h3><table class="tbl"><thead><tr><th>Provider / model</th><th class="r">Tokens</th><th class="r">Entries</th><th>Priced from</th><th></th></tr></thead><tbody>${ms.map(e=>{const cmd=`bash ${tools}/prices.sh set ${e.model} --input N --output N`;
+    return `<tr><td class="mono" style="font-size:12px;overflow-wrap:anywhere">${esc(e.k)}</td><td class="r num">${kfmt(e.tok)}</td><td class="r num">${e.n}</td><td>${[...e.s].sort((a,b)=>order.indexOf(a)-order.indexOf(b)).map(x=>`<span class="${x==="default"?"badge b-warn":x==="harness"?"badge b-info":"chip"}">${SHORT[x]||esc(x)}</span>`).join(" ")}</td><td class="r">${unpriced(e)?`<button class="tbtn" data-copy="${esc(cmd)}" data-tip="${esc(cmd)}<br>N is USD per million tokens">Copy</button>`:""}</td></tr>`}).join("")}</tbody></table>`;
+  return h+`<p class="note" style="margin:10px 0 0">${M.userPrices?"Your own rates: prices.json (wins over the kit's table).":"No prices.json — every price is the kit's list price."} <span class="mono">bash ${esc(tools)}/prices.sh used</span> shows each model's price today; <span class="mono">prices.sh missing</span> the command for each unpriced one.</p>`}
 /* Which provider/model pair did each worker's runs use, and what did a run cost on each.
    Same rules as analyze-metrics.sh --by-model: a verdict only with ≥ 3 runs on both sides. */
 function modelTable(rows){const med=a=>{const s=a.slice().sort((x,y)=>x-y),n=s.length;return n?n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2:null};
