@@ -161,7 +161,9 @@ test_triage_refuses_a_feature_and_records_the_signals() {
   _st "$proj" new parser-shared --triage "files=3 areas=1 contract=yes ux=no designs=1" >"$err" 2>&1 || rc=$?
   assert_eq "3" "$rc" "a contract change is a feature: refused"
   assert_contains "$(cat "$err")" "changes a contract" "and says which signal"
-  assert_eq "" "$(ls "$proj/.tlk/side-tasks" 2>/dev/null | grep -v INDEX || true)" "nothing created"
+  local made=() f
+  for f in "$proj"/.tlk/side-tasks/*; do [ -e "$f" ] && [ "${f##*/}" != INDEX.md ] && made+=("${f##*/}"); done
+  assert_eq "" "${made[*]}" "nothing created"
   printf -- '- **Side-task promotion:** `files=2 areas=2 gaps=3`\n' > "$proj/.tlk/PROJECT.md"
   rc=0; _st "$proj" new wide-fix --triage "files=3 areas=1 contract=no ux=no designs=1" >/dev/null 2>&1 || rc=$?
   assert_eq "3" "$rc" "the PROJECT.md file limit applies"
