@@ -10,6 +10,17 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — coordinator conformance report (#90)
+
+- **`shared/project/tools/replay.sh <feature> | --all`** replays a handoff-log against the
+  Routing Table in the project's own `PIPELINE.md`, offline. Every return entry gets a verdict:
+  `ok`, `stop`, `judgement`, `explained` (a `[Coordinator]` note gives the reason), `recommended`
+  (the worker's `Recommend:` was followed instead), `deviation`, `no-stop`, `open` or `unknown`.
+  Mokash's parallel entries are not steps. `--tsv` for scripts; `tlk replay` runs `--all`.
+- The table is parsed, not copied: a test fails when a Routing Table row cannot be read, and
+  another when a return-header example in the kit's prompts does not give a worker, context
+  and status.
+
 ### Added — your own price table (#118)
 
 - **`.tlk/autoresearch/prices.json` is yours; `tools/pricing.json` is the kit's.** Price any

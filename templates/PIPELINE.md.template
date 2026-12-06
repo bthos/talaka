@@ -392,6 +392,8 @@ Fix loops (`Bagnik ⇄ Cmok`, `Bagnik ⇄ architecture-planning`) have **no iter
 
 An agent cannot detect any of these — it sees only its own invocation. This is the reason routing lives here.
 
+Breaking a loop, or any other step off this table, is a decision the log has to explain: write the `[Coordinator]` note *before* the step. `bash talaka/shared/project/tools/replay.sh <feature>` replays a log against this table and calls a step off it with no note in between a `deviation`.
+
 ### Principles
 
 - **One decision-maker** — Workers recommend; the coordinator decides. Never both.

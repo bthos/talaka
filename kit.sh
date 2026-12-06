@@ -228,6 +228,10 @@ register_actions() {
        "$KIT/memory/tools/rollover.sh"
     add claude-check 2 maint "Audit Claude install"       "Run a lightweight check of local Claude/skills/plugins/settings." \
       "$KIT/shared/audit/tools/lean-claude.sh"
+  add replay   2 maint "Coordinator conformance"         "Replay every archived feature's handoff-log against the Routing Table: where the coordinator followed it, stopped, used judgement or deviated. One feature: replay.sh <slug>." \
+       "$KIT/shared/project/tools/replay.sh::--all"
+  add prices   2 maint "Unpriced models"                 "Models in measured cost rows that no price table prices, most tokens first. Price one: prices.sh set <model> --input N --output N." \
+       "$KIT/templates/autoresearch/tools/prices.sh::missing"
   add patches  2 maint "Review proposed patches"         "Walk through $ARTEFACTS_NAME/proposed-patches/ interactively; accept or skip each." \
        "$KIT/shared/learning/tools/apply-patches.sh"
 }
