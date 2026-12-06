@@ -10,6 +10,20 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — your prices for every project (#121, first part)
+
+- **`~/.config/talaka/prices.json`**: your token prices for all your projects
+  (`$XDG_CONFIG_HOME/talaka`, or `TALAKA_USER_DIR`). The lookup is now *this project's
+  `prices.json` → yours → the kit's `pricing.json`*; a project overrides only the models it
+  names. Rows priced from it record `price_source: "global"`.
+- **`prices.sh set | unset | alias | unalias` write your table for every project by default**;
+  `--project` writes this project's. *Behaviour change:* before, they wrote the project's.
+- **`prices.sh promote [<model>…]`** moves this project's entries into your table. One your table
+  prices differently stays in the project and is named (exit 1); nothing is overwritten.
+- `prices.sh show` prints both tables; `which` says which one a price comes from. The dashboard
+  reads your table too (Cost → Prices). Syncing it between devices, on branch `me` of your
+  `tlk sync` repo, comes next.
+
 ### Changed — `tlk` actions, described plainly
 
 - Every action's label and description rewritten: what it is in a few words, then one sentence

@@ -453,7 +453,7 @@ function isText(p){const b=p.split("/").pop();if(!b.includes("."))return true;
 
 const Snap={kind:"snapshot",
   async list(){TLK._m=null;await loadScript("manifest.js?t="+Date.now());const m=TLK._m;if(!m||!Array.isArray(m.files))throw new Error("manifest.js is not a dashboard manifest");
-    META={root:m.root,project:m.project,art:m.artefacts||".tlk",wiki:m.wiki||"wiki",kit:m.kit||"talaka",generated:m.generated};
+    META={root:m.root,project:m.project,art:m.artefacts||".tlk",wiki:m.wiki||"wiki",kit:m.kit||"talaka",generated:m.generated,userPrices:m.user_prices||null};
     OWNER={root:m.root||"",project:m.project||"",art:m.artefacts||".tlk"};
     return m.files.map(([path,size,mtime,id])=>({path,size,mtime,id,text:id!=null}))},
   read(f){return new Promise((res,rej)=>{TLK._w.set(f.path,res);
@@ -669,7 +669,7 @@ function build(){NOW=new Date();
   const targets=[...new Set(rounds.map(r=>r.target))];
   const userPrices=artText("autoresearch/prices.json")!=null;
   // Model ids either price table names (models, provider models, aliases): priced now, whatever older rows recorded.
-  const pricedNames=new Set();["autoresearch/prices.json","autoresearch/tools/pricing.json"].forEach(f=>{let t=null;try{t=JSON.parse(artText(f)||"null")}catch(_){}
+  const pricedNames=new Set();[artText("autoresearch/prices.json"),artText("autoresearch/tools/pricing.json"),META.userPrices].forEach(x=>{let t=null;try{t=JSON.parse(x||"null")}catch(_){}
     if(!t||typeof t!=="object")return;[t.models,t.aliases,...Object.values(t.providers||{}).map(p=>p&&p.models)].forEach(o=>Object.keys(o||{}).forEach(k=>pricedNames.add(k)))});
   let pricingAge=null;const pj=artText("autoresearch/tools/pricing.json");if(pj){try{const p=JSON.parse(pj);const d=D(p._fetched||p._verified);if(d)pricingAge=Math.floor((NOW-d)/DAY)}catch(e){}}
 
@@ -1005,7 +1005,7 @@ function vCost(){
   <div class="grid two" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
     <section class="panel"><div class="ph"><h2>By feature and goal</h2><span class="r muted" style="font-size:12px">Click a column to sort</span></div><div class="tw" id="ft"></div></section>
     <section class="panel"><div class="ph"><h2>By worker</h2></div><div class="pb">${whos.map(w=>`<div class="hb" style="grid-template-columns:150px minmax(0,1fr) 64px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${chip(w.who,{sm:true})}</span><span class="tr"><i style="width:${w.cost/wmax*100}%;background:${AG[akey(w.who)].c}"></i></span><span class="num" style="text-align:right" data-tip="${w.meas}/${w.runs} runs measured · ${kfmt(w.tokens)} tokens${w.acc.length?` · mean accuracy ${(w.acc.reduce((a,b)=>a+b,0)/w.acc.length).toFixed(2)}`:""}">${usd(w.cost)}</span></div>`).join("")}
-      <p class="note" style="margin:12px 0 0">Measured from the session transcripts and priced per model and per token kind: your prices.json first, then the kit's pricing.json.</p></div></section>
+      <p class="note" style="margin:12px 0 0">Measured from the session transcripts and priced per model and per token kind: this project's prices.json first, then yours for every project (~/.config/talaka/prices.json), then the kit's pricing.json.</p></div></section>
   </div>
   <div class="grid two" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);margin-top:14px">
     <section class="panel"><div class="ph"><h2>Models</h2><span class="r muted" style="font-size:12px">which model is cheaper for each worker — fairest comparison first</span></div><div class="tw">${modelTable(rows)}</div></section>
@@ -1022,17 +1022,17 @@ function pricePanel(rows){const src={},use=new Map();
     const k=(m.provider||"unknown")+"/"+(m.model||"unknown"),e=use.get(k)||{k,model:m.model||"unknown",s:new Set(),tok:0,n:0};e.s.add(s);e.tok+=t;e.n++;use.set(k,e)}));
   const total=Object.values(src).reduce((a,b)=>a+b,0),tools=`${META.art}/autoresearch/tools`;
   if(!total)return empty("No priced rows yet","Measured rows record where each price came from.");
-  const LBL={user:"your prices.json",provider:"kit table — provider rate","first-party":"kit table — list price",harness:"the harness's own figure",default:"default rate — a guess",unknown:"not recorded (older rows)"};
-  const SHORT={user:"prices.json",provider:"kit · provider","first-party":"kit · list",harness:"harness figure",default:"default rate",unknown:"not recorded"};
-  const order=["user","provider","first-party","harness","default","unknown"];
+  const LBL={user:"this project's prices.json",global:"your prices for every project",provider:"kit table — provider rate","first-party":"kit table — list price",harness:"the harness's own figure",default:"default rate — a guess",unknown:"not recorded (older rows)"};
+  const SHORT={user:"project",global:"every project",provider:"kit · provider","first-party":"kit · list",harness:"harness figure",default:"default rate",unknown:"not recorded"};
+  const order=["user","global","provider","first-party","harness","default","unknown"];
   let h=`<div>${order.filter(k=>src[k]).map(k=>`<div class="hb" style="grid-template-columns:220px minmax(0,1fr) 90px"><span>${LBL[k]}</span><span class="tr"><i style="width:${src[k]/total*100}%;background:${k==="default"?"var(--warn,#c80)":"var(--accent)"}"></i></span><span class="num" style="text-align:right">${kfmt(src[k])} tok</span></div>`).join("")}</div>`;
   // Every model the measured rows used. Unpriced = its latest rows fell back to the harness figure or the default rate.
   // A model priced since those rows were written (prices.sh set, a newer pricing.json) is not unpriced any more.
   const unpriced=e=>(e.s.has("default")||e.s.has("harness"))&&!M.pricedNames.has(e.model);
   const ms=[...use.values()].sort((a,b)=>(unpriced(b)-unpriced(a))||b.tok-a.tok),nu=ms.filter(unpriced).length;
-  h+=`<h3 class="mh">Models in use <span class="muted">— ${nu?`${nu} without a price, listed first`:"every one has a price"}</span></h3><table class="tbl"><thead><tr><th>Provider / model</th><th class="r">Tokens</th><th class="r">Entries</th><th>Priced from</th><th></th></tr></thead><tbody>${ms.map(e=>{const cmd=`bash ${tools}/prices.sh set ${e.model} --input N --output N`;
-    return `<tr><td class="mono" style="font-size:12px;overflow-wrap:anywhere">${esc(e.k)}</td><td class="r num">${kfmt(e.tok)}</td><td class="r num">${e.n}</td><td>${[...e.s].sort((a,b)=>order.indexOf(a)-order.indexOf(b)).map(x=>`<span class="${x==="default"?"badge b-warn":x==="harness"?"badge b-info":"chip"}">${SHORT[x]||esc(x)}</span>`).join(" ")}</td><td class="r">${unpriced(e)?`<button class="tbtn" data-copy="${esc(cmd)}" data-tip="${esc(cmd)}<br>N is USD per million tokens">Copy</button>`:""}</td></tr>`}).join("")}</tbody></table>`;
-  return h+`<p class="note" style="margin:10px 0 0">${M.userPrices?"Your own rates: prices.json (wins over the kit's table).":"No prices.json — every price is the kit's list price."} <span class="mono">bash ${esc(tools)}/prices.sh used</span> shows each model's price today; <span class="mono">prices.sh missing</span> the command for each unpriced one.</p>`}
+  h+=`<h3 class="mh">Models in use <span class="muted">— ${nu?`${nu} without a price, listed first`:"every one has a price"}</span></h3><table class="tbl"><thead><tr><th>Provider / model</th><th class="r">Tokens</th><th class="r">Entries</th><th>Priced from</th><th></th></tr></thead><tbody>${ms.map(e=>{const cmd=`bash ${tools}/prices.sh set ${e.model} --input N --output N`;/* for every project; add --project for this one only */
+    return `<tr><td class="mono" style="font-size:12px;overflow-wrap:anywhere">${esc(e.k)}</td><td class="r num">${kfmt(e.tok)}</td><td class="r num">${e.n}</td><td>${[...e.s].sort((a,b)=>order.indexOf(a)-order.indexOf(b)).map(x=>`<span class="${x==="default"?"badge b-warn":x==="harness"?"badge b-info":"chip"}">${SHORT[x]||esc(x)}</span>`).join(" ")}${!unpriced(e)&&(e.s.has("default")||e.s.has("harness"))?' <span class="chip" data-tip="Its older rows were charged at that figure; a table prices it now.">priced since</span>':""}</td><td class="r">${unpriced(e)?`<button class="tbtn" data-copy="${esc(cmd)}" data-tip="${esc(cmd)}<br>N is USD per million tokens. Sets it for every project; add --project for this one only.">Copy</button>`:""}</td></tr>`}).join("")}</tbody></table>`;
+  return h+`<p class="note" style="margin:10px 0 0">${[M.userPrices?"This project's rates: prices.json.":"",META.userPrices?"Yours for every project: ~/.config/talaka/prices.json.":""].filter(Boolean).join(" ")||"No price table of your own — every price is the kit's list price."} <span class="mono">bash ${esc(tools)}/prices.sh used</span> shows each model's price today; <span class="mono">prices.sh missing</span> the command for each unpriced one.</p>`}
 /* Which provider/model pair did each worker's runs use, and what did a run cost on each.
    Same rules as analyze-metrics.sh --by-model: a verdict only with ≥ 3 runs on both sides. */
 function modelTable(rows){const med=a=>{const s=a.slice().sort((x,y)=>x-y),n=s.length;return n?n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2:null};

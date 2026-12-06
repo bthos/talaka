@@ -221,7 +221,7 @@ register_actions() {
        "$KIT/shared/project/tools/replay.sh::--all"
   add diet     2 reports "Unused parts"                   "Skills, agents and memory entries unused in the last 10 features (--features N). Removes nothing." \
        "$KIT/shared/project/tools/diet.sh"
-  add prices   2 reports "Unpriced models"                "Models with no price yet, each with the command that sets one. Every model and its price: tlk prices --all." \
+  add prices   2 reports "Unpriced models"                "Models with no price yet, each with the command that sets one for all your projects. Every model and its price: tlk prices --all." \
        "$KIT/templates/autoresearch/tools/prices.sh::missing"
   add issues   2 reports "Kit problems"                   "Problems agents hit in the kit itself ($ARTEFACTS_NAME/kit-issues.md), to report upstream." \
        "$KIT/shared/feedback/tools/kit-issue.sh::list::--all"

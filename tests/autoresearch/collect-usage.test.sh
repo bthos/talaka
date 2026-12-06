@@ -487,6 +487,30 @@ test_user_prices_win_and_say_so() {
   assert_eq "harness" "$(_pair "$out" anthropic gpt-9 price_source)"
 }
 
+test_your_table_for_every_project_prices_and_the_project_overrides_it() {
+  # #121: ~/.config/talaka/prices.json prices every project; a project's own
+  # prices.json wins for the models it names.
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  {
+    _omp_header "$(pwd)"
+    _omp_row 1000000 0 0 0 "" gpt-9 0.25
+    _omp_row 1000000 0 0 0 "" gpt-mini 0.25
+  } > "$d/a_s1.jsonl"
+  mkdir -p "$tmp/user" .tlk/autoresearch
+  printf '%s\n' '{"models": {"gpt-9": {"input": 1, "output": 3}, "gpt-mini": {"input": 2, "output": 3}}}' > "$tmp/user/prices.json"
+  local out; out=$(HOME="$tmp/home" TALAKA_USER_DIR="$tmp/user" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "global global" "$(_pair "$out" anthropic gpt-9 price_source) $(_pair "$out" anthropic gpt-mini price_source)" \
+    "priced from your table for every project"
+  assert_eq "3" "$(printf '%s' "$out" | jq -r '.cost_usd')" "1 + 2"
+  printf '%s\n' '{"models": {"gpt-9": {"input": 0.5, "output": 3}}}' > .tlk/autoresearch/prices.json
+  out=$(HOME="$tmp/home" TALAKA_USER_DIR="$tmp/user" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "user global" "$(_pair "$out" anthropic gpt-9 price_source) $(_pair "$out" anthropic gpt-mini price_source)" \
+    "the project overrides only the model it names"
+  assert_eq "2.5" "$(printf '%s' "$out" | jq -r '.cost_usd')" "0.5 + 2"
+}
+
 test_the_stray_artefacts_pricing_path_is_not_read() {
   _need_jq || return
   local tmp; tmp=$(make_tmp_project); cd "$tmp" || return

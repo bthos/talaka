@@ -2,9 +2,13 @@
 # prices.sh (issue #118). Callers prepend this file to their jq program and bind
 #   --slurpfile kit_arr  <kit table>   tools/pricing.json: Anthropic's list prices,
 #                                      refreshed by update.sh and fetch-pricing.sh
-#   --slurpfile user_arr <user table>  autoresearch/prices.json: the user's own,
-#                                      never written by the kit
-# Either file may hold a literal null (no table).
+#   --slurpfile user_arr <user table>  autoresearch/prices.json: this project's
+#                                      own rates, never written by the kit
+# and, optionally (#121),
+#   --slurpfile global_arr <table>     ~/.config/talaka/prices.json: your rates
+#                                      for every project (TALAKA_USER_DIR moves it)
+# Any file may hold a literal null (no table). A caller that does not pass
+# global_arr still compiles: it is read through $ARGS.named.
 #
 # Both tables share one shape:
 #   "models":    { "<id>": { "input", "output", "cache_write_5m", "cache_write_1h", "cache_read" } }
@@ -14,14 +18,16 @@
 #   "aliases":   { "<raw id>": "<id>" }                       e.g. "my-gw/sonnet": "claude-sonnet-5-5"
 #
 # Lookup for a (provider, model) pair, first hit wins — `source` names it:
-#   user         user providers[<provider>].models, then user models
+#   user         this project's providers[<provider>].models, then its models
+#   global       the same in your table for every project
 #   provider     kit providers[<provider>].models
 #   first-party  kit models
 # (The callers then fall back to the harness's own figure and the default rate.)
 
 def kit_table:  ($kit_arr[0] // null);
 def user_table: ($user_arr[0] // null);
-def any_table:  kit_table != null or user_table != null;
+def global_table: (($ARGS.named.global_arr // [null])[0] // null);
+def any_table:  kit_table != null or user_table != null or global_table != null;
 
 # Any inference-profile or gateway prefix: us.anthropic., global.anthropic.,
 # anthropic-claude-… (issue #88); a version suffix, @date or -YYYYMMDD date.
@@ -41,7 +47,7 @@ def glob_match($pat):
 # bare) when there is one, then its bare form, then the raw id itself.
 def model_keys:
   . as $raw
-  | ((user_table.aliases // {}) as $a | $a[$raw] // $a[$raw | bare] // null) as $alias
+  | (((global_table.aliases // {}) + (user_table.aliases // {})) as $a | $a[$raw] // $a[$raw | bare] // null) as $alias
   | [ ($alias | if . == null then empty else ., bare end), ($raw | bare), $raw ]
   | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end);
 
@@ -57,21 +63,23 @@ def first_in($tables; $keys): [ $tables[] as $m | $keys[] as $k | $m[$k] // empt
 # {price, source} for one pair; price null when no table names it.
 def price_lookup($prov; $raw):
   ($raw | model_keys) as $keys
-  | (user_table) as $u | (kit_table) as $k
+  | (user_table) as $u | (global_table) as $g | (kit_table) as $k
   | ( if $u != null then first_in(provider_models($u; $prov) + [($u.models // {})]; $keys) else null end ) as $up
+  | ( if $g != null then first_in(provider_models($g; $prov) + [($g.models // {})]; $keys) else null end ) as $gp
   | ( if $k != null then first_in(provider_models($k; $prov); $keys) else null end ) as $kp
   | ( if $k != null then first_in([($k.models // {})]; $keys) else null end ) as $kf
   | if   $up != null then {price: $up, source: "user"}
+    elif $gp != null then {price: $gp, source: "global"}
     elif $kp != null then {price: $kp, source: "provider"}
     elif $kf != null then {price: $kf, source: "first-party"}
     else {price: null, source: null} end;
 
 # The rate a model nobody priced is charged at — a guess, and callers say so.
-def default_model: user_table.default_model // kit_table.default_model // "";
+def default_model: user_table.default_model // global_table.default_model // kit_table.default_model // "";
 def default_price:
   default_model as $d
   | if $d == "" then null
-    else ((user_table.models // {})[$d] // (kit_table.models // {})[$d] // null) end;
+    else ((user_table.models // {})[$d] // (global_table.models // {})[$d] // (kit_table.models // {})[$d] // null) end;
 
 def multipliers: kit_table._fallback_multipliers // {};
 

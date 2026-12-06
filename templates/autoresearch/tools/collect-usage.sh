@@ -336,6 +336,9 @@ fi
 #   tools/pricing.json  the kit's: Anthropic's list prices, with where they came
 #                       from and when they were checked
 #   prices.json         the user's: anything else. The kit never writes it.
+#                       This project's in <artefacts>/autoresearch/, yours for
+#                       every project in ~/.config/talaka/ (#121); the
+#                       project's wins.
 # The lookup itself lives in prices.jq, shared with estimate.sh.
 # ---------------------------------------------------------------------------
 if [ -z "$PRICING" ]; then
@@ -353,7 +356,14 @@ elif ! jq empty "$USER_PRICES" >/dev/null 2>&1; then
   echo "collect-usage: $USER_PRICES is not valid JSON — ignored." >&2
   USER_PRICES=""
 fi
-if [ -z "$PRICING" ] && [ -z "$USER_PRICES" ]; then
+GLOBAL_PRICES="${TALAKA_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/talaka}/prices.json"
+if [ ! -f "$GLOBAL_PRICES" ]; then
+  GLOBAL_PRICES=""
+elif ! jq empty "$GLOBAL_PRICES" >/dev/null 2>&1; then
+  echo "collect-usage: $GLOBAL_PRICES is not valid JSON — ignored." >&2
+  GLOBAL_PRICES=""
+fi
+if [ -z "$PRICING" ] && [ -z "$USER_PRICES" ] && [ -z "$GLOBAL_PRICES" ]; then
   echo "collect-usage: no pricing.json — reporting tokens, cost null." >&2
 fi
 PRICES_JQ="$SELF_DIR/prices.jq"
@@ -369,6 +379,7 @@ SINCE_ARG="${SINCE:-0}"
 _PRICE_TMP="$(mktemp)"; printf 'null\n' > "$_PRICE_TMP"
 _PRICE_FILE="${PRICING:-$_PRICE_TMP}"
 _USER_FILE="${USER_PRICES:-$_PRICE_TMP}"
+_GLOBAL_FILE="${GLOBAL_PRICES:-$_PRICE_TMP}"
 # Must end in a true command: bash takes the EXIT trap's last status as the
 # script's exit status, so a bare `[ -n "" ]` here would report failure on every
 # successful run — and callers gate on that status.
@@ -480,7 +491,7 @@ result=$(jq -s \
   --argjson since "$SINCE_ARG" \
   --argjson sidechain_only "$([ "$SIDECHAIN_ONLY" = true ] && echo true || echo false)" \
   --arg provider_default "$PROVIDER_DEFAULT" \
-  --slurpfile kit_arr "$_PRICE_FILE" --slurpfile user_arr "$_USER_FILE" "$(cat "$PRICES_JQ")"'
+  --slurpfile kit_arr "$_PRICE_FILE" --slurpfile user_arr "$_USER_FILE" --slurpfile global_arr "$_GLOBAL_FILE" "$(cat "$PRICES_JQ")"'
   def tok: .input + .cache_write_5m + .cache_write_1h + .cache_write_untyped + .cache_read + .output;
   any_table as $priced
   | kit_table as $pricing

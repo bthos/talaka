@@ -94,10 +94,12 @@ RUNS_DIR="$ARTEFACTS/autoresearch/runs"
 COST_LOG="$RUNS_DIR/cost.jsonl"
 EST_LOG="$RUNS_DIR/estimates.jsonl"
 # Two price tables, as in collect-usage.sh: the kit's list prices and the
-# user's own (prices.json). prices.jq holds the one lookup over both.
+# user's own (prices.json: this project's, then yours for every project in
+# ~/.config/talaka/, #121). prices.jq holds the one lookup over them.
 PRICING="$SELF_DIR/pricing.json"
 [ -f "$ARTEFACTS/autoresearch/tools/pricing.json" ] && PRICING="$ARTEFACTS/autoresearch/tools/pricing.json"
 USER_PRICES="$ARTEFACTS/autoresearch/prices.json"
+GLOBAL_PRICES="${TALAKA_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/talaka}/prices.json"
 PRICES_JQ="$SELF_DIR/prices.jq"
 
 K="${TALAKA_ESTIMATE_K:-7}"
@@ -158,6 +160,11 @@ if [ -f "$USER_PRICES" ] && ! jq empty "$USER_PRICES" >/dev/null 2>&1; then
   USER_PRICES=""
 fi
 if [ ! -f "$USER_PRICES" ]; then _null_json; USER_PRICES=$_NULL_JSON; fi
+if [ -f "$GLOBAL_PRICES" ] && ! jq empty "$GLOBAL_PRICES" >/dev/null 2>&1; then
+  echo "estimate: $GLOBAL_PRICES is not valid JSON — ignored." >&2
+  GLOBAL_PRICES=""
+fi
+if [ ! -f "$GLOBAL_PRICES" ]; then _null_json; GLOBAL_PRICES=$_NULL_JSON; fi
 
 # --- A feature path or bare slug → its folder (not named `resolve`: some
 # harness shells ship a builtin by that name that wins, issue #82) -------------
@@ -314,7 +321,7 @@ if [ "$ACTION" = close ]; then
   trials='null'
   [ -f "$dir/trials.json" ] && trials=$(jq -c '.' "$dir/trials.json" 2>/dev/null || echo null)
   [ -n "$trials" ] || trials=null
-  closed=$(jq -c --argjson rows "$rows" --arg now "$now" --argjson trials "$trials" --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" "$JQ_LIB"'
+  closed=$(jq -c --argjson rows "$rows" --arg now "$now" --argjson trials "$trials" --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" --slurpfile global_arr "$GLOBAL_PRICES" "$JQ_LIB"'
     any_table as $pr
     | (.first.by_agent // .by_agent // {}) as $exp
     # Per worker: what it spent, on which provider/model, against what the
@@ -372,7 +379,7 @@ if [ "$ACTION" = receipt ]; then
   [ -f "$est_file" ] && est=$(jq -c '.' "$est_file" 2>/dev/null || echo null)
   [ -n "$est" ] || est=null
   receipt=$(jq -n -c --rawfile m "$metrics_file" --rawfile log "$log_file" --argjson est "$est" \
-    --arg slug "${dir##*/}" --arg kind "$(kind_of "$dir")" --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" "$JQ_LIB"'
+    --arg slug "${dir##*/}" --arg kind "$(kind_of "$dir")" --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" --slurpfile global_arr "$GLOBAL_PRICES" "$JQ_LIB"'
     any_table as $pr
     | ($m | split("\n") | map(fromjson? // empty)) as $all
     | [ $all[] | select(.source == "measured") ] as $meas
@@ -464,7 +471,7 @@ if [ -z "$FEATURE" ]; then
   # An agent's runs across the project, one run per sample.
   [ -f "$COST_LOG" ] || { echo "estimate: no $COST_LOG — nothing measured yet" >&2; exit 3; }
   result=$(jq -R -s -c --arg agent "$AGENT" --argjson min "$MIN_HISTORY" --argjson minp "$MIN_POINTS" \
-    --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" "$JQ_LIB"'
+    --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" --slurpfile global_arr "$GLOBAL_PRICES" "$JQ_LIB"'
     any_table as $pr
     | split("\n") | map(fromjson? // empty)
     | map(select(.source == "measured" and .agent == $agent)) as $rows
@@ -496,7 +503,7 @@ else
   spent_rows=$(rows_of "$target_dir")
   result=$(jq -s -c --argjson t "$target" --argjson k "$K" --argjson min "$MIN_HISTORY" \
     --argjson minp "$MIN_POINTS" --arg agent "$AGENT" --argjson cal "$cal" --argjson spent_rows "$spent_rows" \
-    --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" "$JQ_LIB"'
+    --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" --slurpfile global_arr "$GLOBAL_PRICES" "$JQ_LIB"'
     any_table as $pr
     | map(select((.rows | length) > 0)) as $hist
     | ($hist | length) as $n
