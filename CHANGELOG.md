@@ -10,6 +10,15 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — `tlk watch` (#102)
+
+- **`feature-status.sh --watch [--interval N] [--once]`**: a live view for a second terminal or
+  a tmux pane. It shows the item in flight (the most recently written log), who is working on
+  it and for how long, what waits for you, its measured spend, the usage-limit pace, the latest
+  log entries, and the other work in flight. It redraws every 3 s (`TALAKA_WATCH_INTERVAL`) on
+  the terminal's alternate screen; `q` quits. Read-only. Off a terminal it prints one frame. It
+  reads the log with `replay.sh`'s parser, so there is no third one.
+
 ### Added — delta UAT (#105)
 
 - **`uat.sh diff <feature> [--names]`** shows what changed since the last verdict, before the

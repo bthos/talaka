@@ -3,6 +3,7 @@
 # Usage: talaka/shared/project/tools/feature-status.sh            (from project root)
 #        talaka/shared/project/tools/feature-status.sh --waiting  what waits for the user
 #        talaka/shared/project/tools/feature-status.sh --waiting --tsv
+#        talaka/shared/project/tools/feature-status.sh --watch [--interval N] [--once]
 #
 # --waiting lists every active feature, side-task and goal whose last routing
 # event is a STOP: a return entry with `Recommend: STOP …`, or a note the
@@ -11,6 +12,13 @@
 # dashboard's Today view, and the STOP notification (shared/notify) reads it.
 # --tsv prints one line per item: dir (relative to the artefacts folder),
 # header date-time, who, why. Exit 0 either way.
+#
+# --watch is a live view for a second terminal or a tmux pane (#102): the
+# feature in flight (the most recently written log), who is working on it and
+# for how long, what waits for you, its measured spend, the usage-limit pace,
+# and the latest log entries. Redrawn every N seconds (TALAKA_WATCH_INTERVAL,
+# default 3); q or Ctrl-C quits. Strictly read-only. When stdout is not a
+# terminal, or with --once, it prints one frame and exits.
 # Run from project root.
 
 set -euo pipefail
@@ -52,6 +60,154 @@ waiting_in() {  # waiting_in LOG
     END { flush(); if (last != "") print last }
   ' "$1"
 }
+
+# --- --watch ----------------------------------------------------------------
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+KIT_DIR="$(cd "$SELF_DIR/../../.." && pwd)"
+
+# epoch_of "YYYY-MM-DD HH:MM" — GNU date, then BSD date; empty when neither reads it.
+epoch_of() {
+  date -d "$1" +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M' "$1" +%s 2>/dev/null || true
+}
+# ago SECONDS → "12m", "3h05m", "2d"
+ago() {
+  local s="$1"
+  if [ "$s" -lt 3600 ]; then echo "$(( s / 60 ))m"
+  elif [ "$s" -lt 86400 ]; then printf '%dh%02dm\n' $(( s / 3600 )) $(( s % 3600 / 60 ))
+  else echo "$(( s / 86400 ))d"; fi
+}
+# file_mtime FILE → epoch seconds (GNU stat, then BSD stat)
+file_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
+
+# One frame of the live view.
+watch_frame() {
+  local now logs=() log best="" best_m=0 m
+  now=$(date +%s)
+  for log in "$ARTEFACTS"/features/*/handoff-log.md "$ARTEFACTS"/side-tasks/*/handoff-log.md "$ARTEFACTS"/goals/*/handoff-log.md; do
+    [ -f "$log" ] || continue
+    logs+=( "$log" )
+    m=$(file_mtime "$log")
+    if [ "$m" -gt "$best_m" ]; then best_m=$m; best=$log; fi
+  done
+  printf 'talaka · %s · %s\n\n' "${PWD##*/}" "$(date '+%H:%M:%S')"
+  if [ -z "$best" ]; then
+    echo "Nothing in flight: no handoff-log.md under $ARTEFACTS/features, side-tasks or goals."
+    return 0
+  fi
+  local dir=${best%/handoff-log.md} rel entries
+  rel=${dir#"$ARTEFACTS"/}
+  # The same entry parser as replay.sh; fields come back split by tabs.
+  entries=$(bash "$SELF_DIR/replay.sh" --entries "$best" 2>/dev/null || true)
+  local k when who ctx st rec res last_k="" last_when="" last_who="" last_ctx="" last_st="" last_rec="" last_res=""
+  local stage="" n=0
+  local -a recent=()
+  while IFS= read -r row; do
+    [ -n "$row" ] || continue
+    IFS=$'\037' read -r k when who ctx st rec res <<<"${row//$'\t'/$'\037'}"
+    last_k=$k; last_when=$when; last_who=$who; last_ctx=$ctx; last_st=$st; last_rec=$rec; last_res=$res
+    [ "$k" != note ] && [ -n "$ctx" ] && stage=$ctx
+    case "$k" in
+      return)   recent+=( "${when:-?}  $who → [$ctx] $st${res:+ — $res}" ) ;;
+      progress) recent+=( "${when:-?}  $who [$ctx] progress${res:+ — $res}" ) ;;
+      note)     recent+=( "${when:-?}  coordinator — $res" ) ;;
+    esac
+    n=$((n + 1))
+  done <<<"$entries"
+
+  printf '▶ %s' "$rel"
+  [ -z "$stage" ] || printf '   stage: %s' "$stage"
+  printf '\n'
+  local waiting; waiting=$(waiting_in "$best")
+  if [ -n "$waiting" ]; then
+    local w_when w_who w_why; IFS=$'\t' read -r w_when w_who w_why <<<"$waiting"
+    printf '  ■ waits for you (since %s, %s): %s\n' "${w_when:-?}" "$w_who" "$w_why"
+  elif [ "$last_k" = progress ]; then
+    local since="" e; e=$(epoch_of "$last_when")
+    [ -z "$e" ] || since=" for $(ago $(( now - e )))"
+    printf '  ● %s is working%s [%s]%s\n' "$last_who" "$since" "$last_ctx" "${last_res:+ — $last_res}"
+  elif [ "$last_k" = return ]; then
+    printf '  ○ %s returned [%s] %s — the coordinator routes next%s\n' "$last_who" "$last_ctx" "$last_st" "${last_rec:+: $last_rec}"
+  elif [ "$last_k" = note ]; then
+    printf '  ○ coordinator: %s\n' "$last_res"
+  else
+    echo "  no entries yet"
+  fi
+
+  # Measured spend: this item's metrics rows (record-metrics.sh writes them).
+  if [ -f "$dir/metrics.jsonl" ]; then
+    awk '
+      # Only measured rows count: an estimated row holds a number a model guessed.
+      { rows++
+        if ($0 !~ /"source":"measured"/) next
+        mrows++
+        if (match($0, /"cost_usd":[0-9.eE+-]+/)) c += substr($0, RSTART + 11, RLENGTH - 11) + 0
+        if (match($0, /"tokens":[0-9]+/)) t += substr($0, RSTART + 9, RLENGTH - 9) + 0 }
+      END { if (rows) printf "  spend: $%.2f measured · %s tokens%s\n", c, (t >= 1e6 ? sprintf("%.1fM", t / 1e6) : t >= 1e3 ? sprintf("%dk", t / 1e3) : t), (rows > mrows ? sprintf(" · %d row(s) not measured", rows - mrows) : "") }
+    ' "$dir/metrics.jsonl"
+  fi
+  # Usage-limit pace, from the statusline's snapshot.
+  if [ -f "$KIT_DIR/statusline/tools/pace.sh" ]; then
+    local pace prc=0; pace=$(bash "$KIT_DIR/statusline/tools/pace.sh" --mode 2>/dev/null) || prc=$?
+    if [ "$prc" -eq 4 ]; then
+      echo "  pace: not measured (the statusline writes usage.env)"
+    elif [ -n "$pace" ]; then
+      local mode=${pace#mode=}; mode=${mode%% *}
+      local reason=${pace#*reason=\"}; reason=${reason%\"}
+      printf '  pace: %s%s\n' "$mode" "${reason:+ — $reason}"
+    fi
+  fi
+
+  local total=${#recent[@]} i start
+  if [ "$total" -gt 0 ]; then
+    printf '\nLatest entries:\n'
+    start=$(( total > 6 ? total - 6 : 0 ))
+    for (( i = total - 1; i >= start; i-- )); do
+      local line="${recent[i]}"
+      [ ${#line} -le 110 ] || line="${line:0:109}…"
+      printf '  %s\n' "$line"
+    done
+  fi
+
+  if [ ${#logs[@]} -gt 1 ]; then
+    printf '\nAlso in flight:\n'
+    for log in "${logs[@]}"; do
+      [ "$log" = "$best" ] && continue
+      local d=${log%/handoff-log.md} wl
+      wl=$(waiting_in "$log")
+      printf '  %s  %s ago%s\n' "${d#"$ARTEFACTS"/}" "$(ago $(( now - $(file_mtime "$log") )))" "${wl:+  ■ waits for you}"
+    done
+  fi
+}
+
+if [ "${1:-}" = "--watch" ]; then
+  shift
+  interval="${TALAKA_WATCH_INTERVAL:-3}" once=false
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --interval) interval="${2:-}"; shift 2 ;;
+      --once)     once=true; shift ;;
+      *) echo "feature-status: unknown --watch option: $1" >&2; exit 2 ;;
+    esac
+  done
+  case "$interval" in ''|*[!0-9]*|0) echo "feature-status: --interval takes whole seconds (1 or more)" >&2; exit 2 ;; esac
+  if $once || [ ! -t 1 ]; then watch_frame; exit 0; fi
+  # The terminal's alternate screen, so quitting gives the scrollback back.
+  printf '\033[?1049h\033[?25l'
+  trap 'printf "\033[?25h\033[?1049l"' EXIT
+  trap 'exit 0' INT TERM
+  while :; do
+    frame=$(watch_frame 2>&1 || true)
+    printf '\033[H\033[2J%s\n\n%s' "$frame" "q quits · redraws every ${interval}s"
+    if [ -t 0 ]; then
+      key=""
+      read -rsn1 -t "$interval" key || true
+      [ "$key" = q ] || [ "$key" = Q ] && break
+    else
+      sleep "$interval"
+    fi
+  done
+  exit 0
+fi
 
 if [ "${1:-}" = "--waiting" ]; then
   tsv=false; [ "${2:-}" = "--tsv" ] && tsv=true

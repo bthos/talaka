@@ -204,6 +204,8 @@ register_actions() {
   # ---- daily ----
   add status   2 daily "Feature pipeline status"         "Show spec / UX / tech-plan / handoff state for every active feature under $ARTEFACTS_NAME/features/." \
        "$KIT/shared/project/tools/feature-status.sh"
+  add watch    2 daily "Watch the work in flight"        "A live view for a second terminal or tmux pane: the feature in flight, who is working on it and for how long, what waits for you, its spend, the pace, the latest log entries. q quits." \
+       "$KIT/shared/project/tools/feature-status.sh::--watch"
   add sidetask 2 daily "Side-tasks"                      "Small tracked work outside any feature ($ARTEFACTS_NAME/side-tasks/): open ones, verified-but-uncommitted, open known gaps." \
        "$KIT/shared/side-tasks/tools/side-task.sh::status"
   add memory   2 daily "Search memory"                   "Top-k retrieval across all memory layers (L1..L4). Prompts for a query." \
