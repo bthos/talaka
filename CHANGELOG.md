@@ -10,6 +10,26 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — your own price table (#118)
+
+- **`.tlk/autoresearch/prices.json` is yours; `tools/pricing.json` is the kit's.** Price any
+  model there — GPT, Gemini or a local model under omp, a partner's or gateway's negotiated
+  rate, a provider glob (`elitea-*`), an alias for a gateway's id (`my-gw/sonnet` →
+  `claude-sonnet-5-5`). It wins over the kit's table, and the kit never writes it.
+- **One lookup, `prices.jq`, shared by `collect-usage.sh` and `estimate.sh`**: your provider +
+  model → your model → kit provider → kit model → the harness's own figure (when > 0) → the
+  default rate, with a warning. `price_source: user` marks a row your table priced.
+  `analyze-metrics.sh` reads the same kit table. The undocumented
+  `.tlk/autoresearch/pricing.json` override is no longer read.
+- **`prices.sh set | unset | alias | unalias | which | missing | show`.** `missing` lists the
+  models no table prices, with their token totals, most first.
+- **`update.sh` refreshes the kit's table** even after you edited it: the edited copy is kept
+  as `pricing.json.bak`, and a table `fetch-pricing.sh` wrote after the kit's seed is kept.
+  Migration `002-user-prices` first moves your providers, the models the kit does not list and
+  your changed list prices into `prices.json`, and retires the stray override as `.bak`.
+- **Dashboard → Cost → Prices**: where each measured token's price came from, and the
+  unpriced models with the command that prices the first one.
+
 ### Fixed — field reports
 
 - **Gateway-served models are priced, and a harness $0 is not a price** (#88). Model ids lose any

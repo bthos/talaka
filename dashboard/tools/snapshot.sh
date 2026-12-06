@@ -99,7 +99,8 @@ done
 [ -d "$WIKI" ] && roots+=("$WIKI")
 tops=()
 for f in MEMORY.md SESSION-STATE.md usage.env kit-issues.md kit-issues-remote.tsv PROJECT.md \
-         PROJECT_PROFILE.md autoresearch/program.md autoresearch/tools/pricing.json; do
+         PROJECT_PROFILE.md autoresearch/program.md autoresearch/tools/pricing.json \
+         autoresearch/prices.json; do
   [ -f "$ARTEFACTS/$f" ] && tops+=("$ARTEFACTS/$f")
 done
 

@@ -93,8 +93,12 @@ ARTEFACTS="${ARTEFACTS_DIR:-$PROJECT_ROOT/.tlk}"
 RUNS_DIR="$ARTEFACTS/autoresearch/runs"
 COST_LOG="$RUNS_DIR/cost.jsonl"
 EST_LOG="$RUNS_DIR/estimates.jsonl"
+# Two price tables, as in collect-usage.sh: the kit's list prices and the
+# user's own (prices.json). prices.jq holds the one lookup over both.
 PRICING="$SELF_DIR/pricing.json"
 [ -f "$ARTEFACTS/autoresearch/tools/pricing.json" ] && PRICING="$ARTEFACTS/autoresearch/tools/pricing.json"
+USER_PRICES="$ARTEFACTS/autoresearch/prices.json"
+PRICES_JQ="$SELF_DIR/prices.jq"
 
 K="${TALAKA_ESTIMATE_K:-7}"
 MIN_HISTORY="${TALAKA_ESTIMATE_MIN_HISTORY:-5}"
@@ -119,6 +123,7 @@ while [ $# -gt 0 ]; do
     --close)       ACTION=close; FEATURE="${2:-}"; shift 2 ;;
     --calibration) ACTION=calibration; shift ;;
     --pricing)     PRICING="${2:-}"; shift 2 ;;
+    --prices)      USER_PRICES="${2:-}"; shift 2 ;;
     -h|--help)     sed -n '2,87p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*)            echo "estimate: unknown arg: $1" >&2; exit 2 ;;
     *)             [ -z "$FEATURE" ] || { echo "estimate: one feature at a time" >&2; exit 2; }
@@ -142,9 +147,17 @@ command -v jq >/dev/null 2>&1 || { echo "estimate: jq required — no estimate" 
 TMP_FILES=()
 cleanup() { [ ${#TMP_FILES[@]} -eq 0 ] || rm -f "${TMP_FILES[@]}"; return 0; }
 trap cleanup EXIT
-if [ ! -f "$PRICING" ]; then
-  PRICING=$(mktemp); TMP_FILES+=( "$PRICING" ); printf 'null\n' > "$PRICING"
+[ -f "$PRICES_JQ" ] || { echo "estimate: prices.jq missing next to this script — re-run update.sh" >&2; exit 3; }
+_NULL_JSON=""
+_null_json() {
+  [ -n "$_NULL_JSON" ] || { _NULL_JSON=$(mktemp); TMP_FILES+=( "$_NULL_JSON" ); printf 'null\n' > "$_NULL_JSON"; }
+}
+if [ ! -f "$PRICING" ]; then _null_json; PRICING=$_NULL_JSON; fi
+if [ -f "$USER_PRICES" ] && ! jq empty "$USER_PRICES" >/dev/null 2>&1; then
+  echo "estimate: $USER_PRICES is not valid JSON — ignored." >&2
+  USER_PRICES=""
 fi
+if [ ! -f "$USER_PRICES" ]; then _null_json; USER_PRICES=$_NULL_JSON; fi
 
 # --- A feature path or bare slug → its folder (not named `resolve`: some
 # harness shells ship a builtin by that name that wins, issue #82) -------------
@@ -209,28 +222,15 @@ feature_json() {  # feature_json DIR → {slug,path,kind,ac,words,files,rows}
     '{slug: $slug, path: $path, kind: $kind, ac: $ac, words: $words, files: $files, rows: .}'
 }
 
-# Shared jq: pricing and quantiles. Mirrors collect-usage.sh's price rules.
-JQ_LIB='
-  # Any inference-profile or gateway prefix: us.anthropic., global.anthropic.,
-  # anthropic-claude-… (issue #88).
-  def bare: sub("^([a-z]+[.-])*anthropic[.-](?=claude-)"; "") | sub("-v[0-9]+(:[0-9]+)?$"; "")
-            | sub("@.*$"; "") | sub("-[0-9]{8}$"; "");
+# Shared jq: pricing (prices.jq, the same rules as collect-usage.sh) and
+# quantiles. $pr is any_table: false when neither price table exists.
+JQ_LIB="$(cat "$PRICES_JQ")"'
   def price($pr; $prov; $model):
-    if $pr == null then null else
-      ($pr.providers[$prov].models[$model | bare] // $pr.models[$model | bare]
-       // $pr.models[$pr.default_model // ""] // null) end;
+    if ($pr | not) then null else (price_lookup($prov; $model).price // default_price) end;
   # Cost of one models[] entry at today'"'"'s prices; null when it lacks per-kind counts.
   def entry_cost($pr):
     . as $e | price($pr; $e.provider; $e.model) as $p
-    | ($pr._fallback_multipliers // {}) as $mult
-    | if $p == null or $e.input == null then null else
-        ($p.cache_write_5m // ($p.input * ($mult.cache_write_5m // 1.25))) as $w5
-      | ($p.cache_write_1h // ($p.input * ($mult.cache_write_1h // 2.00))) as $w1h
-      | ($p.cache_read     // ($p.input * ($mult.cache_read     // 0.10))) as $cr
-      | ( ($e.input // 0) * $p.input + ($e.output // 0) * $p.output
-        + ($e.cache_write_5m // 0) * $w5 + ($e.cache_write_1h // 0) * $w1h
-        + ($e.cache_write_untyped // 0) * $w5 + ($e.cache_read // 0) * $cr ) / 1000000
-      end;
+    | if $p == null or $e.input == null then null else $e | cost_at($p) end;
   # A row re-priced today when every entry can be; else what it recorded.
   def row_cost($pr):
     if (.models | type) == "array" and (.models | length) > 0
@@ -314,8 +314,8 @@ if [ "$ACTION" = close ]; then
   trials='null'
   [ -f "$dir/trials.json" ] && trials=$(jq -c '.' "$dir/trials.json" 2>/dev/null || echo null)
   [ -n "$trials" ] || trials=null
-  closed=$(jq -c --argjson rows "$rows" --arg now "$now" --argjson trials "$trials" --slurpfile pr_arr "$PRICING" "$JQ_LIB"'
-    ($pr_arr[0] // null) as $pr
+  closed=$(jq -c --argjson rows "$rows" --arg now "$now" --argjson trials "$trials" --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" "$JQ_LIB"'
+    any_table as $pr
     | (.first.by_agent // .by_agent // {}) as $exp
     # Per worker: what it spent, on which provider/model, against what the
     # estimate expected of it. tokens ÷ expected is a size-adjusted measure:
@@ -371,8 +371,8 @@ if [ "$ACTION" = receipt ]; then
   [ -f "$est_file" ] && est=$(jq -c '.' "$est_file" 2>/dev/null || echo null)
   [ -n "$est" ] || est=null
   receipt=$(jq -n -c --rawfile m "$metrics_file" --rawfile log "$log_file" --argjson est "$est" \
-    --arg slug "${dir##*/}" --arg kind "$(kind_of "$dir")" --slurpfile pr_arr "$PRICING" "$JQ_LIB"'
-    ($pr_arr[0] // null) as $pr
+    --arg slug "${dir##*/}" --arg kind "$(kind_of "$dir")" --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" "$JQ_LIB"'
+    any_table as $pr
     | ($m | split("\n") | map(fromjson? // empty)) as $all
     | [ $all[] | select(.source == "measured") ] as $meas
     | ([ $meas[].agent ] | unique | map(. as $a
@@ -463,8 +463,8 @@ if [ -z "$FEATURE" ]; then
   # An agent's runs across the project, one run per sample.
   [ -f "$COST_LOG" ] || { echo "estimate: no $COST_LOG — nothing measured yet" >&2; exit 3; }
   result=$(jq -R -s -c --arg agent "$AGENT" --argjson min "$MIN_HISTORY" --argjson minp "$MIN_POINTS" \
-    --slurpfile pr_arr "$PRICING" "$JQ_LIB"'
-    ($pr_arr[0] // null) as $pr
+    --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" "$JQ_LIB"'
+    any_table as $pr
     | split("\n") | map(fromjson? // empty)
     | map(select(.source == "measured" and .agent == $agent)) as $rows
     | ($rows | length) as $n
@@ -495,8 +495,8 @@ else
   spent_rows=$(rows_of "$target_dir")
   result=$(jq -s -c --argjson t "$target" --argjson k "$K" --argjson min "$MIN_HISTORY" \
     --argjson minp "$MIN_POINTS" --arg agent "$AGENT" --argjson cal "$cal" --argjson spent_rows "$spent_rows" \
-    --slurpfile pr_arr "$PRICING" "$JQ_LIB"'
-    ($pr_arr[0] // null) as $pr
+    --slurpfile kit_arr "$PRICING" --slurpfile user_arr "$USER_PRICES" "$JQ_LIB"'
+    any_table as $pr
     | map(select((.rows | length) > 0)) as $hist
     | ($hist | length) as $n
     | if $n < $min then { n: $n, enough: false } else

@@ -22,7 +22,7 @@
 # Usage:
 #   collect-usage.sh [--since <epoch-seconds>] [--session <id>] [--cwd <path>]
 #                    [--harness auto|claude|omp] [--transcript <file>]
-#                    [--agent <name>] [--pricing <file>] [--sidechain-only]
+#                    [--agent <name>] [--pricing <file>] [--prices <file>] [--sidechain-only]
 #                    [--json|--tokens|--cost]
 #
 #   --since            Only count messages at or after this epoch second.
@@ -43,8 +43,12 @@
 #                      the subagents it spawned). record-metrics.sh passes it.
 #   --sidechain-only   Count only subagent turns. Use when a subagent wants
 #                      its own usage rather than the session's.
-#   --pricing          Price table. Default: <artefacts>/autoresearch/pricing.json,
-#                      falling back to the kit template next to this script.
+#   --pricing          The kit's price table (Anthropic's list prices). Default:
+#                      <artefacts>/autoresearch/tools/pricing.json, falling back
+#                      to the kit template next to this script.
+#   --prices           The user's price table: any model, negotiated rates,
+#                      provider globs, aliases. Default:
+#                      <artefacts>/autoresearch/prices.json (see prices.sh).
 #   --json             Full breakdown (default). `by_pair` lists usage per
 #                      provider/model pair: tokens, cost, and which price was
 #                      used. TLK_PROVIDER names the provider for turns whose
@@ -72,6 +76,7 @@ CWD_GIVEN=false
 HARNESS="${TLK_HARNESS:-auto}"
 TRANSCRIPT_ARG=""
 PRICING=""
+USER_PRICES=""
 SIDECHAIN_ONLY=false
 AGENT=""
 MODE="json"
@@ -85,6 +90,7 @@ while [ $# -gt 0 ]; do
     --transcript)     TRANSCRIPT_ARG="$2"; shift 2 ;;
     --agent)          AGENT="$2"; shift 2 ;;
     --pricing)        PRICING="$2"; shift 2 ;;
+    --prices)         USER_PRICES="$2"; shift 2 ;;
     --sidechain-only) SIDECHAIN_ONLY=true; shift ;;
     --json)           MODE="json"; shift ;;
     --tokens)         MODE="tokens"; shift ;;
@@ -324,32 +330,45 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Price table. Never inlined in this script: the numbers go stale, and a stale
-# number baked into code is indistinguishable from an invented one. The file
-# says where it came from and when it was checked.
+# Price tables. Never inlined in this script: the numbers go stale, and a stale
+# number baked into code is indistinguishable from an invented one. Two files,
+# two owners (issue #118):
+#   tools/pricing.json  the kit's: Anthropic's list prices, with where they came
+#                       from and when they were checked
+#   prices.json         the user's: anything else. The kit never writes it.
+# The lookup itself lives in prices.jq, shared with estimate.sh.
 # ---------------------------------------------------------------------------
 if [ -z "$PRICING" ]; then
-  if [ -f "$ARTEFACTS/autoresearch/pricing.json" ]; then
-    PRICING="$ARTEFACTS/autoresearch/pricing.json"
+  if [ -f "$ARTEFACTS/autoresearch/tools/pricing.json" ]; then
+    PRICING="$ARTEFACTS/autoresearch/tools/pricing.json"
   elif [ -f "$SELF_DIR/pricing.json" ]; then
     PRICING="$SELF_DIR/pricing.json"
   fi
 fi
-if [ -z "$PRICING" ] || [ ! -f "$PRICING" ]; then
+if [ -n "$PRICING" ] && [ ! -f "$PRICING" ]; then PRICING=""; fi
+[ -n "$USER_PRICES" ] || USER_PRICES="$ARTEFACTS/autoresearch/prices.json"
+if [ ! -f "$USER_PRICES" ]; then
+  USER_PRICES=""
+elif ! jq empty "$USER_PRICES" >/dev/null 2>&1; then
+  echo "collect-usage: $USER_PRICES is not valid JSON — ignored." >&2
+  USER_PRICES=""
+fi
+if [ -z "$PRICING" ] && [ -z "$USER_PRICES" ]; then
   echo "collect-usage: no pricing.json — reporting tokens, cost null." >&2
-  PRICING=""
+fi
+PRICES_JQ="$SELF_DIR/prices.jq"
+if [ ! -f "$PRICES_JQ" ]; then
+  echo "collect-usage: prices.jq missing next to this script — re-run update.sh." >&2
+  exit 1
 fi
 
 SINCE_ARG="${SINCE:-0}"
 
 # jq --slurpfile needs a real path: process substitution does not survive on
 # Git Bash (/dev/fd is not there). Materialise the price table.
-_PRICE_TMP=""
-if [ -n "$PRICING" ]; then
-  _PRICE_FILE="$PRICING"
-else
-  _PRICE_TMP="$(mktemp)"; printf 'null\n' > "$_PRICE_TMP"; _PRICE_FILE="$_PRICE_TMP"
-fi
+_PRICE_TMP="$(mktemp)"; printf 'null\n' > "$_PRICE_TMP"
+_PRICE_FILE="${PRICING:-$_PRICE_TMP}"
+_USER_FILE="${USER_PRICES:-$_PRICE_TMP}"
 # Must end in a true command: bash takes the EXIT trap's last status as the
 # script's exit status, so a bare `[ -n "" ]` here would report failure on every
 # successful run — and callers gate on that status.
@@ -461,15 +480,10 @@ result=$(jq -s \
   --argjson since "$SINCE_ARG" \
   --argjson sidechain_only "$([ "$SIDECHAIN_ONLY" = true ] && echo true || echo false)" \
   --arg provider_default "$PROVIDER_DEFAULT" \
-  --slurpfile pricing_arr "$_PRICE_FILE" '
-  # Any inference-profile or gateway prefix: us.anthropic., global.anthropic.,
-  # anthropic-claude-… (issue #88).
-  def bare: sub("^([a-z]+[.-])*anthropic[.-](?=claude-)"; "") | sub("-v[0-9]+(:[0-9]+)?$"; "")
-            | sub("@.*$"; "") | sub("-[0-9]{8}$"; "");
-  def shape_provider: if test("^([a-z]+\\.)*anthropic\\.") then "bedrock"
-                      elif test("^claude-.*@") then "vertex" else null end;
+  --slurpfile kit_arr "$_PRICE_FILE" --slurpfile user_arr "$_USER_FILE" "$(cat "$PRICES_JQ")"'
   def tok: .input + .cache_write_5m + .cache_write_1h + .cache_write_untyped + .cache_read + .output;
-  ($pricing_arr[0] // null) as $pricing
+  any_table as $priced
+  | kit_table as $pricing
   | [ .[]
       | select(.message.usage != null)
       | select(($sidechain_only | not) or (.isSidechain == true))
@@ -486,7 +500,6 @@ result=$(jq -s \
           hc: (.message.harness_cost // null) }
     ] as $rows
   | ($rows | length) as $n
-  | ($pricing._fallback_multipliers // {}) as $mult
   | ($rows
      | group_by([.provider, .model])
      | map({
@@ -505,19 +518,16 @@ result=$(jq -s \
          messages:       length
        })
      | map(. as $m
-         | ($m.model | bare) as $b
-         | (($pricing.providers[$m.provider].models[$b]) // null) as $prov
-         | (($pricing.models[$b]) // null) as $fp
-         | ($prov // $fp) as $own
-         | (if $pricing == null then null
-            elif $prov != null then "provider"
-            elif $fp != null then "first-party"
+         | price_lookup($m.provider; $m.model) as $hit
+         | $hit.price as $own
+         | (if ($priced | not) then null
+            elif $hit.source != null then $hit.source
             # A harness that knows no rate for the model reports 0. That is not
             # a price: with tokens spent, fall through to the default rate
             # (named in the warning) rather than record a measured $0 (#88).
             elif $m.harness_cost != null and ($m.harness_cost > 0 or ($m | tok) == 0) then "harness"
             else "default" end) as $src
-         | ($own // $pricing.models[$pricing.default_model // ""] // null) as $p
+         | ($own // default_price) as $p
          | $m + {
              tokens: ($m | tok),
              price_source: $src,
@@ -525,19 +535,7 @@ result=$(jq -s \
                if $src == null then null
                elif $src == "harness" then $m.harness_cost
                elif $p == null then 0
-               else
-                 # Per-kind price when the table has one; otherwise the published
-                 # multiplier applied to the input price. Never a flat rate.
-                 ($p.cache_write_5m // ($p.input * ($mult.cache_write_5m // 1.25))) as $w5
-               | ($p.cache_write_1h // ($p.input * ($mult.cache_write_1h // 2.00))) as $w1h
-               | ($p.cache_read     // ($p.input * ($mult.cache_read     // 0.10))) as $cr
-               | ( $m.input               * $p.input  / 1000000 )
-               + ( $m.output              * $p.output / 1000000 )
-               + ( $m.cache_write_5m      * $w5       / 1000000 )
-               + ( $m.cache_write_1h      * $w1h      / 1000000 )
-               + ( $m.cache_write_untyped * $w5       / 1000000 )
-               + ( $m.cache_read          * $cr       / 1000000 )
-               end) })
+               else $m | cost_at($p) end) })
     ) as $pairs
   | ($pairs | group_by(.model) | map({
        key: .[0].model,
@@ -555,11 +553,13 @@ result=$(jq -s \
       by_pair: ($pairs | map({provider, model, tokens, cost_usd, price_source, messages,
                               input, output, cache_read, cache_write_5m, cache_write_1h, cache_write_untyped})),
       tokens_total: ($pairs | map(.tokens) | add // 0),
-      cost_usd: (if $pricing == null then null else ($pairs | map(.cost_usd) | add // 0) end),
-      priced: ($pricing != null),
+      cost_usd: (if ($priced | not) then null else ($pairs | map(.cost_usd) | add // 0) end),
+      priced: $priced,
       prices: ($pricing | if . == null then null else
           { verified: (._verified // false), fetched: (._fetched // null),
             source_url: (._source_url // null) } end),
+      user_prices: (user_table != null),
+      user_priced_models: ($pairs | map(select(.price_source == "user") | .model) | unique),
       untyped_cache_writes: ($pairs | map(.cache_write_untyped) | add // 0),
       harness_cost_usd: ($pairs | map(.harness_cost) | if all(. == null) then null else (map(. // 0) | add) end),
       harness_priced_models: ($pairs | map(select(.price_source == "harness") | .model) | unique),
@@ -576,17 +576,17 @@ if [ "$n" -eq 0 ]; then
 fi
 
 unpriced=$(printf '%s' "$result" | jq -r '.unpriced_models | join(",")')
-[ -z "$unpriced" ] || echo "collect-usage: no price for model(s): $unpriced — priced at the default model's rate." >&2
+[ -z "$unpriced" ] || echo "collect-usage: no price for model(s): $unpriced — priced at the default model's rate. Price them: prices.sh set <model> --input N --output N" >&2
 harness_priced=$(printf '%s' "$result" | jq -r '.harness_priced_models | join(",")')
 [ -z "$harness_priced" ] || echo "collect-usage: no price for model(s): $harness_priced — priced from the $HARNESS transcript's own cost figure." >&2
 first_party=$(printf '%s' "$result" | jq -r '.first_party_priced | join(",")')
-[ -z "$first_party" ] || echo "collect-usage: no provider price for $first_party — priced at Anthropic's list price. Add providers.<name>.models to pricing.json for the real rate." >&2
+[ -z "$first_party" ] || echo "collect-usage: no provider price for $first_party — priced at Anthropic's list price. For the real rate: prices.sh set <model> --provider <name> …" >&2
 
 # Say it out loud when the price table has never been fetched. A cost computed
 # from seed values is a real number from a possibly stale table, and the
 # difference matters to whoever reads the row later.
-verified=$(printf '%s' "$result" | jq -r '.prices.verified // false')
-if [ "$verified" != "true" ]; then
+verified=$(printf '%s' "$result" | jq -r 'if .prices == null then "n/a" else (.prices.verified // false) end')
+if [ "$verified" = "false" ]; then
   echo "collect-usage: price table not verified — run fetch-pricing.sh. Cost uses shipped seed values." >&2
 fi
 

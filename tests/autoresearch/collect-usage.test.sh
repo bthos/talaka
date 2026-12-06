@@ -458,4 +458,44 @@ test_fetch_pricing_keeps_hand_entered_provider_rates() {
   assert_eq "9" "$(jq -r '.providers.bedrock.models["claude-opus-5"].input' "$tmp/pricing.json")" "partner rates survive a refresh"
 }
 
+test_user_prices_win_and_say_so() {
+  # #118: a GPT turn under omp, priced from the user's prices.json.
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  {
+    _omp_header "$(pwd)"
+    _omp_row 1000000 1000000 0 0 "" gpt-9 0.25
+    _omp_row 1000000 0 0 0 "" my-gw/sonnet 0 | sed 's/"provider":"anthropic"/"provider":"elitea-eu"/'
+    _omp_row 1000000 0 0 0 "" claude-opus-5 0 | sed 's/"provider":"anthropic"/"provider":"elitea-eu"/'
+  } > "$d/a_s1.jsonl"
+  mkdir -p .tlk/autoresearch
+  printf '%s\n' '{"models": {"gpt-9": {"input": 1, "output": 3}},
+    "aliases": {"my-gw/sonnet": "claude-sonnet-5-5"},
+    "providers": {"elitea-*": {"models": {"claude-opus-5": {"input": 0.5, "output": 1}}}}}' > .tlk/autoresearch/prices.json
+  local out; out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "user" "$(_pair "$out" anthropic gpt-9 price_source)" "a model the kit does not sell"
+  assert_eq "first-party" "$(_pair "$out" elitea-eu my-gw/sonnet price_source)" "an alias finds the kit's price"
+  assert_eq "user" "$(_pair "$out" elitea-eu claude-opus-5 price_source)" "a provider glob"
+  # gpt-9: 1 + 3; my-gw/sonnet as sonnet 5.5: 2; opus at the glob rate: 0.5
+  assert_eq "6.5" "$(printf '%s' "$out" | jq -r '.cost_usd')" "costed at the user's rates, not omp's figure"
+
+  printf 'not json' > .tlk/autoresearch/prices.json
+  local err="$tmp/err"
+  out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --json 2>"$err")
+  assert_contains "$(cat "$err")" "not valid JSON" "a broken prices.json is named, not fatal"
+  assert_eq "harness" "$(_pair "$out" anthropic gpt-9 price_source)"
+}
+
+test_the_stray_artefacts_pricing_path_is_not_read() {
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  { _omp_header "$(pwd)"; _omp_row 1000000 0 0 0 "" claude-opus-5 0; } > "$d/a_s1.jsonl"
+  mkdir -p .tlk/autoresearch
+  printf '{"models": {"claude-opus-5": {"input": 100, "output": 100}}}\n' > .tlk/autoresearch/pricing.json
+  local out; out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --cost 2>/dev/null)
+  assert_eq "5" "$out" "list price, not the stray table"
+}
+
 run_tests "$@"

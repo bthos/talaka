@@ -148,7 +148,7 @@ jq -R -s --arg url "$URL" --arg now "$now" --arg def "$prev_default" --argjson p
       _refresh: "tools/fetch-pricing.sh",
       _verified: true,
       _fetched: $now,
-      _partners: "Bedrock, Vertex and Foundry are partner-priced and are not on the source page. Put their rates under providers.<name>.models (same keys as models); fetch-pricing.sh keeps that block.",
+      _partners: "Bedrock, Vertex and Foundry are partner-priced and are not on the source page. Put their rates in ../prices.json (prices.sh set <model> --provider <name> …), which the kit never writes.",
       default_model: $def,
       models: .,
       _fallback_multipliers: {
