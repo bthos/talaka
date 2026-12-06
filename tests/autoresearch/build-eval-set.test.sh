@@ -111,4 +111,20 @@ test_investigations_are_not_features() {
   assert_file_absent "$art/autoresearch/eval-set/2026-05-02-flaky.md" "investigation not turned into an eval entry"
 }
 
+test_uat_rejections_become_requirements_scope_changes_do_not() {
+  local art; art="$(make_tmp_project)/.tlk"
+  _feature "$art" 2026-05-02-export
+  printf '%s\n' '{"ts":"t","round":1,"verdict":"reject","reason":"JSON export is \"missing\"","back":"mockups","files":{}}' \
+    '{"ts":"t","round":2,"verdict":"reject-scope","reason":"drop the import","back":null,"files":{}}' \
+    '{"ts":"t","round":3,"verdict":"accept","reason":"","back":null,"files":{}}' \
+    > "$art/archive/features/2026-05-02-export/uat.jsonl"
+  _run "$art"
+  local out="$art/autoresearch/eval-set/2026-05-02-export.md"
+  assert_file_contains "$out" 'rejected at UAT: JSON export is "missing"' "a quality rejection is a requirement"
+  assert_file_not_contains "$out" "drop the import" "a scope change is not"
+  # The UAT block sits under Requirements, before the reference output.
+  local req; req=$(awk '/^## Requirements/{c=1} /^## Reference output/{c=0} c' "$out")
+  assert_contains "$req" "From UAT" "inside the Requirements section"
+}
+
 run_tests "$@"

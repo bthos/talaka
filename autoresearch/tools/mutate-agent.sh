@@ -140,7 +140,7 @@ printf '%s\n' "$mutate_prompt" | TALAKA_SYNC_HOOKS=off claude -p --allowedTools 
 if [ "$mut_rc" -ne 0 ]; then
   echo "Mutation command failed (claude -p exited $mut_rc) — aborting round." >&2
   { head -c 300 "$prop_dir/$rel"; tail -c 300 "$mut_err"; } 2>/dev/null | sed 's/^/  /' >&2
-  if cat "$prop_dir/$rel" "$mut_err" 2>/dev/null | grep -qiE 'not logged in|/login|authentication|api key'; then
+  if grep -qiE 'not logged in|/login|authentication|api key' < <(cat "$prop_dir/$rel" "$mut_err" 2>/dev/null); then
     echo "  claude is not logged in for this shell: run \`claude\` and /login, or set ANTHROPIC_API_KEY." >&2
   fi
   rm -f "$prop_dir/$rel"
@@ -154,7 +154,7 @@ fi
 
 # Reject if output looks like a tool-blocked description rather than file content
 first_line=$(head -n1 "$prop_dir/$rel")
-if printf '%s\n' "$first_line" | grep -qiE '(requires permission|proposed mutation|the change|rationale:|change:|the edit|i cannot|i will|here is|here'"'"'s|below is)'; then
+if grep -qiE '(requires permission|proposed mutation|the change|rationale:|change:|the edit|i cannot|i will|here is|here'"'"'s|below is)' <<<"$first_line"; then
   echo "Mutation produced description text instead of file content — aborting round." >&2
   echo "First line: $first_line" >&2
   exit 3

@@ -59,7 +59,8 @@ Idea → requirements-eliciting (spec) → ux-designing (UX) + Mokash (docs, par
      → Zlydni (commit + archive)
 
     [side-loop] Yaga — invoked ad-hoc on hard bugs:
-       /bugs-diagnosing (hypothesis) → @yaga (instrument + observe) → @cmok (fix)
+       /bugs-diagnosing (hypothesis) → @yaga (instrument + observe)
+       → /architecture-planning (red-first regression test) → @cmok (fix)
        → @bagnik (gate) → @yaga (strip instrumentation) → @zlydni
 
     [side-task] small work that belongs to no feature (see Side-tasks below):
@@ -154,6 +155,15 @@ Two roles, and they never swap:
 
 The coordinator does not do the workers' jobs. It routes, relays context, and stops for the user.
 
+**When you stop for the user**, the log has to say so, or the dashboard's Today view and the STOP notification cannot see it:
+
+- A worker's return that recommends `STOP` already says it. Nothing to add.
+- A stop of your own — loop breaking, the estimate gate, pace `stop`, asking to authorise Yaga — gets one note in the feature's `handoff-log.md`, written before you ask:
+  ```markdown
+  ## YYYY-MM-DD HH:MM [Coordinator] STOP — <what you need from the user, in one line>
+  ```
+- If `.tlk/dashboard/index.html` exists, end your question with the item's link, so the user lands on it: `file://<absolute path to .tlk>/dashboard/index.html#item/features/<slug>` (`side-tasks/<dir>`, `goals/<dir>` for those). `bash talaka/shared/project/tools/feature-status.sh --waiting` lists what waits, by the same rule.
+
 ### Estimates — what similar work cost here
 
 Once `/architecture-planning` returns `done`, and before routing to the test gate, estimate the feature from what similar features in this project actually cost:
@@ -171,6 +181,13 @@ Tell the user, in one line and in those words, the size, the typical cost and th
 
 - **Budget gate.** When `.tlk/PROJECT.md` sets `Estimate gate`, e.g. `` `cost=10 size=XL` ``, a feature whose cost at the top of the usual range (p75, in USD) is above `cost`, or whose size is `size` or larger, is a STOP: ask the user before `@cmok`.
 - **Overrun.** Before each `@cmok` or `@bagnik` re-run in a fix loop, run `estimate.sh <feature-path> --json` and read `overrun`. `true` means the feature has already spent more than the p90 of similar ones, which usually means a rabbit hole. Say so, and consider `@yaga` or `/assumptions-challenging` before another round.
+- **Price on the route.** When you announce the next step, add what that step cost in similar features and what this feature has spent so far, as `estimate.sh` prints it:
+  ```bash
+  bash .tlk/autoresearch/tools/estimate.sh <feature-path> --agent <next> --line 2>/dev/null
+  # → cmok · similar features: typical $1.40, bad case $3.10 (n=7) · this feature so far $2.15
+  ```
+  Paste the line as it is. It is history, not a forecast: never round it into a promise. No output (too little history, or the similar features never ran that step) means no line.
+- **Receipt.** When Zlydni archives a feature, its final message carries the receipt (`estimate.sh --receipt`, also saved as `receipt.md` in the archived folder). Show it to the user as it is, in the message that says the feature is done.
 - **Next step's limit cost.** `estimate.sh <feature-path> --agent <next> --need` prints the limit points that step is expected to take (top of the usual range), e.g. `5h=12 7d=3`. It prints nothing until enough runs recorded their points. Pass it to pace, below.
 
 ### Model trials — opt-in
@@ -306,7 +323,9 @@ The coordinator's decision function. Keyed on the last return entry.
 | requirements-eliciting | spec | done | `/ux-designing` **+** `@mokash` (parallel, if user-facing flows) | — |
 | ux-designing | UX | done | `/mockups-creating` **+** `@mokash` (parallel) | — |
 | mockups-creating | mockups | done | — | **STOP** — user approves mockups |
-| *(user approved)* | UAT | — | `/architecture-planning` | — |
+| User (`uat.sh accept`) | UAT | pass | `/architecture-planning` — on a **T1** feature, the lenses challenge first (see *Risk tiers*) | — |
+| User (`uat.sh reject`) | UAT | fail | The step its `Recommend:` names (`/mockups-creating` by default; `/ux-designing` or `/requirements-eliciting` with `--back`), carrying the reason and `uat/round-N/` | — |
+| User (`uat.sh reject-scope`) | UAT | fail | `/requirements-eliciting` with the new scope | — |
 | architecture-planning | arch + tests | done | `@bagnik` (test gate) | — |
 | Bagnik | test gate | pass | `@cmok` (build) | — |
 | Bagnik | test gate | fail | `/architecture-planning` (fix tests/arch) | — |
@@ -319,7 +338,8 @@ The coordinator's decision function. Keyed on the last return entry.
 | any worker | any | blocked | Read `Blockers:`; route to the worker that owns the blocker, or STOP | depends |
 | any worker | any | progress | — (nothing; that worker is still running) | — |
 | *(side-loop)* user authorises | — | — | `/bugs-diagnosing` then `@yaga` | **STOP** first — user authorises |
-| Yaga | investigation | done | `@cmok` (fix the confirmed root cause) | — |
+| Yaga | investigation | done | `/architecture-planning` (regression test from Yaga's `Repro:`, red-first) — or `@cmok` when `Repro:` says `not testable` | — |
+| architecture-planning | regression test | done | `@cmok` (fix the confirmed root cause; the new test is its expected red) | — |
 | Bagnik | code QA (Yaga-originated) | pass | `@yaga` (strip instrumentation) | — |
 | Yaga | strip | done | `@bagnik` (re-gate the stripped tree) | — |
 | consistency-auditing | audit | done | `@cmok` (apply fixes) | — |
@@ -339,6 +359,28 @@ The coordinator's decision function. Keyed on the last return entry.
 | Zlydni | side-task commit | done | — (`side-task.sh close` already ran; resume the active feature) | — |
 
 **Parallel docs (Mokash):** Mokash is the only worker the coordinator launches alongside another. Launch it with `background: true` in Claude Code; in IDEs without a background flag, launch it in the same turn with the same context. Mokash returns to the coordinator like everyone else and routes nowhere.
+
+**Recording the UAT verdict.** When the user answers the mockups stop, record the verdict before routing, in their words:
+
+```bash
+bash talaka/shared/project/tools/uat.sh accept       <feature-path> ["what made it good enough"]
+bash talaka/shared/project/tools/uat.sh reject       <feature-path> "why" [--back ux|spec]
+bash talaka/shared/project/tools/uat.sh reject-scope <feature-path> "why"
+```
+
+`reject` is a quality verdict: the mockups, UX or spec are not good enough. `reject-scope` is the user changing what they want. If you cannot tell which, ask in one line. It writes the user's return entry to `handoff-log.md` (the rows above route on it), a row to `uat.jsonl`, and a copy of the spec and UX as they were. From round 2 on it prints which files changed since the last round: show that list when you present the next round, so the user can review what changed instead of everything.
+
+### Risk tiers
+
+How much process a change gets follows how expensive a mistake in it would be:
+
+| Tier | What | Lane |
+|------|------|------|
+| **T3** | Small work: a bug, a chore, a stale test | Side-task (see *Side-tasks*) |
+| **T2** | An ordinary feature | The pipeline as drawn above |
+| **T1** | A feature whose mistake is hard to undo: a data schema or migration, auth and permissions, payments and billing, deleting user data, a public API or message contract others consume | The pipeline, plus a **lenses challenge** of the spec and UX before `/architecture-planning` |
+
+`requirements-eliciting` writes the tier into `spec.md` (`- **Tier:** T1 — <the signal>`, or `T2`). On a T1 feature, after the UAT pass (or after the spec when there is no UX), run `/assumptions-challenging` once per lens, then the cruxes pass, and carry the cruxes to `/architecture-planning`. In `slow-down` pace, a single-voice challenge instead; in `stop`, nothing until the reset. Any worker may recommend raising a tier and you raise it; lowering a T1 is the user's call, never yours. Bagnik's gate is the same in every tier.
 
 ### Loop breaking
 
@@ -412,6 +454,8 @@ What the coordinator must include when launching each worker:
 **→ Cmok (fix):** Feature path. Failed check. Error output. Affected files. Suggested fix. Prior fix attempts. The exact failing test names — Cmok re-runs those plus its focused set, not the whole suite.
 **→ Zlydni:** Feature path. Changed files. Confirmation that Bagnik's code QA passed.
 **→ Cmok / Bagnik / Zlydni (side-task):** Side-task path(s) and id(s) instead of a feature path, plus the brief's Scope. Bagnik: **state the context explicitly — "side-task gate"**, and list every side-task in the batch. Zlydni: confirmation that Bagnik's side-task gate passed.
+**→ architecture-planning (regression test):** Feature or side-task path. Investigation dir. Yaga's `Repro:` and root cause from `findings.md`. State the context explicitly — "regression test": one test that fails for the root cause's reason, run with `--expect-red`, nothing else.
+**→ Bagnik (code QA, Yaga-originated):** Everything for code QA, plus the regression test's name and the progress entry where it ran red.
 **→ Yaga:** Bug description. Investigation dir (if `/bugs-diagnosing` created one). Failing repro/test command. Affected files.
 
 **Bagnik context is set by the coordinator, not inferred.** Bagnik has two roles — test gate and code QA — and no longer has a caller to infer them from. The coordinator states which one in the invocation prompt. Fix loops repeat until Bagnik passes, subject to *Loop breaking* above.
@@ -480,6 +524,15 @@ Each side-task is a folder, `.tlk/side-tasks/<YYYY-MM-DD>-<slug>/`, with an id `
 `.tlk/side-tasks/INDEX.md` is regenerated on every change. Closed and promoted side-tasks move to `.tlk/archive/side-tasks/` — never into a feature, so archiving a feature moves or hides none of them. `status` keeps listing a closed task's open known gaps: a gap outlives its task.
 
 **Intake rule (coordinator).** When the user's message is unrelated to the active feature, open a side-task **before** acting, and say so in one line (`Opened ST-004 (bug): stale login test — .tlk/side-tasks/2026-10-12-stale-login-test/`). A mid-feature interjection is never a silent edit to the active feature. Questions, and work that is part of the active feature, are not side-tasks.
+
+**Triage first, without asking.** Before opening anything, decide feature or side-task yourself from what you can read: a first look at the code tells you how many files and top-level areas are in play, whether a public, storage or message contract changes, whether it needs UX, and whether there is more than one design to choose between. Pass those signals to `new`:
+
+```bash
+bash talaka/shared/side-tasks/tools/side-task.sh new <slug> --kind bug --title "…" \
+     --triage "files=2 areas=1 contract=no ux=no designs=1"
+```
+
+Exit `3` means the signals say feature: open one (`new-feature.sh`, then `/requirements-eliciting`) and say so in one line, as you would for a side-task. Ask the user only when the signals disagree with each other (a one-file change that alters a contract), never as a routine step. `--force` overrides, with the reason in `--trigger`. The triage line stays in `brief.md`, so a later promotion can be checked against it. Files that turn out to belong after the build go in with `side-task.sh scope ST-NNN <path>…`, which logs it — never a silent edit to Scope.
 
 **Route.** No spec, UX, mockup or architecture phase — the brief replaces them.
 
@@ -604,6 +657,7 @@ The kit uses a five-layer memory tree (see `talaka/templates/memory/SCHEMA.md`).
 | L3 long-term | `.tlk/memory/{preferences,system,projects,decisions}.md` | drilldowns from L4 | only via `memory/tools/promote.sh` |
 | L4 root summary | `.tlk/MEMORY.md` | **first**, always | regenerated by `memory/tools/promote.sh` |
 | L5 semantic recall | `bash talaka/memory/tools/search.sh "<q>"` | when uncertain | n/a |
+| Decision history | `bash talaka/memory/tools/why.sh "<entity \| file \| mem_id>"` | before reversing or re-making a decision | n/a |
 
 ### Memory write protocol — use the helpers, don't hand-edit
 

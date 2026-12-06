@@ -37,7 +37,7 @@ if [ "$PORT" = "0" ]; then
   PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()' 2>/dev/null || echo "")
   if [ -z "$PORT" ]; then
     PORT=49152
-    while ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ":$PORT$"; do
+    while grep -q ":$PORT$" < <(ss -ltn 2>/dev/null | awk '{print $4}'); do
       PORT=$((PORT + 1))
     done
   fi

@@ -26,6 +26,8 @@ Any object opens the same side panel, and everything in it links onward. `Ctrl K
 
 **How it stays current.** `snapshot.sh` writes `.tlk/dashboard/`: the page, a `manifest.js` listing every file, and one `data/c<N>.js` per text file holding that file verbatim (escaped for a JS string, never truncated or summarised). A browser opening a page from disk cannot read the files next to it, but it can load scripts; that is the whole trick. Runs are incremental — only files whose size or mtime changed are rewritten — and once the snapshot exists, `memory/tools/tick.sh` (the memory Stop hook) refreshes it after every session. The open page re-reads the manifest every 30 seconds.
 
+**Deep links.** `index.html#item/features/<slug>` opens that feature's panel over Today (`#item/side-tasks/<dir>`, `#fact/<mem_id>` and `#file/<path>` work too). The coordinator ends its STOP questions with one, and notifications carry one.
+
 **Live mode.** In Chrome or Edge, *Snapshot* in the top bar switches to reading the project folder directly through the File System Access API: pick the project root once, and the page re-reads it every 5 seconds. The folder handle and a text cache keyed by path, size and mtime live in the browser's IndexedDB; both are rebuilt from the files whenever they are missing.
 
 **Where Settings comes from.** The kit's knobs live in one registry, **`shared/config/parameters.tsv`**: name, kind, default, unit, area, where to change it, what reads it, and its effect. `snapshot.sh` writes it to `params.js`, together with the values of its environment settings found in `.claude/settings.local.json`, then `.claude/settings.json`, then the snapshot's own environment. Only registered names are read from those files, so nothing else in them (an API token in `"env"`, say) reaches the page. `PROJECT.md` and `program.md` values are read by the page itself, so they are live in Live mode. A lint test (`tests/lint/parameters.test.sh`) fails when the code reads a `TALAKA_*` setting, or `PROJECT.md` gains a field, that the registry does not list.
@@ -100,6 +102,10 @@ talaka/memory/tools/init.sh
 # Search
 talaka/memory/tools/search.sh "auth flow"
 talaka/memory/tools/search.sh "auth flow" --layer l3 --top-k 10
+
+# Why is it like this? A decision's history: what replaced what, and when
+talaka/memory/tools/why.sh auth            # also: tlk why src/session.ts · tlk why mem_1a2b3c4d
+talaka/memory/tools/why.sh                 # the latest changes of mind
 
 # Write memory (agents call these; you can too)
 talaka/memory/tools/log.sh --type decision --confidence high "Adopt trunk-based dev."
@@ -232,6 +238,8 @@ The same measured rows also answer "what will this cost?". `estimate.sh` works b
 - **Spent, remaining, overrun.** What the feature has spent so far; `overrun` once that passes the bad case.
 - **Calibration.** Zlydni closes each estimate after the commit (`estimate.sh --close`): actual ÷ the typical estimate goes to `runs/estimates.jsonl`. After three closed estimates, the median ratio scales later estimates (per kind when there are three of that kind), and the unadjusted typical figure is kept beside it.
 - **Gate.** `Estimate gate` in `.tlk/PROJECT.md` (`cost=10 size=XL`) makes a large estimate a stop for the user before the build.
+- **Price on the route.** `estimate.sh <feature> --agent <next> --line` prints one line the coordinator adds when it announces a step: `→ cmok · similar features: typical $1.40, bad case $3.10 (n=7) · this feature so far $2.15`. History, labelled as such; nothing when there is none.
+- **Receipt.** `estimate.sh --receipt <feature>` says what a feature cost as it happened: measured cost per worker, wall time, fix loops, UAT rounds, limit points, and the estimate beside the actual. It needs no history. Zlydni saves it as `receipt.md` before archiving and shows it in its return entry, for every archived feature, finished or not.
 
 Below `TALAKA_ESTIMATE_MIN_HISTORY` (5) measured features, it exits 3 rather than give a number.
 

@@ -8,8 +8,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 _proj() {
   local proj; proj=$(make_tmp_project)
   mkdir -p "$proj/talaka/skills" "$proj/.tlk/features/2026-10-01-login"
-  cp -r "$KIT_ROOT/shared" "$proj/talaka/"
-  cp -r "$KIT_ROOT/skills/requirements-eliciting" "$proj/talaka/skills/"
+  cp -R "$KIT_ROOT/shared" "$proj/talaka/"
+  cp -R "$KIT_ROOT/skills/requirements-eliciting" "$proj/talaka/skills/"
   printf '# Handoff Log — 2026-10-01-login\n' > "$proj/.tlk/features/2026-10-01-login/handoff-log.md"
   printf '%s' "$proj"
 }
@@ -153,6 +153,39 @@ test_closed_tasks_cannot_be_reopened_by_set() {
   _st "$proj" close ST-001 --no-commit >/dev/null 2>&1
   _st "$proj" set ST-001 open >/dev/null 2>&1 || rc=$?
   assert_eq "3" "$rc"
+}
+
+test_triage_refuses_a_feature_and_records_the_signals() {
+  local proj; proj=$(_proj)
+  local err="$proj/err" rc=0
+  _st "$proj" new parser-shared --triage "files=3 areas=1 contract=yes ux=no designs=1" >"$err" 2>&1 || rc=$?
+  assert_eq "3" "$rc" "a contract change is a feature: refused"
+  assert_contains "$(cat "$err")" "changes a contract" "and says which signal"
+  local made=() f
+  for f in "$proj"/.tlk/side-tasks/*; do [ -e "$f" ] && [ "${f##*/}" != INDEX.md ] && made+=("${f##*/}"); done
+  assert_eq "" "${made[*]}" "nothing created"
+  printf -- '- **Side-task promotion:** `files=2 areas=2 gaps=3`\n' > "$proj/.tlk/PROJECT.md"
+  rc=0; _st "$proj" new wide-fix --triage "files=3 areas=1 contract=no ux=no designs=1" >/dev/null 2>&1 || rc=$?
+  assert_eq "3" "$rc" "the PROJECT.md file limit applies"
+  _st "$proj" new one-file-fix --triage "files=1 areas=1 contract=no ux=no designs=1" >/dev/null
+  local dir; dir="$proj/$(_st "$proj" path ST-001)"
+  assert_file_contains "$dir/brief.md" "- **Triage:** files=1 areas=1 contract=no ux=no designs=1 → side-task" "the triage line is kept"
+  _st "$proj" new forced-one --triage "files=9 areas=1 contract=no ux=no designs=1" --force >/dev/null
+  assert_file_contains "$proj/$(_st "$proj" path ST-002)/brief.md" "opened as a side-task with --force" "--force is recorded as such"
+}
+
+test_scope_amends_the_brief_and_logs_it() {
+  local proj; proj=$(_proj)
+  _st "$proj" new stale-test --kind test >/dev/null
+  local dir; dir="$proj/$(_st "$proj" path ST-001)"
+  _st "$proj" scope ST-001 src/a.ts src/b.ts >/dev/null
+  local scope; scope=$(awk '/^## Scope/{c=1;next} /^## /{c=0} c' "$dir/brief.md")
+  assert_contains "$scope" "src/a.ts" "first file in Scope"
+  assert_contains "$scope" "src/b.ts" "second file in Scope"
+  assert_not_contains "$scope" "_TODO_" "the placeholder is replaced"
+  _st "$proj" scope ST-001 docs/ >/dev/null
+  assert_contains "$(awk '/^## Scope/{c=1;next} /^## /{c=0} c' "$dir/brief.md")" "docs/" "a later amendment adds to it"
+  assert_file_contains "$dir/handoff-log.md" "Scope amended after the fact: src/a.ts src/b.ts" "and leaves a log line"
 }
 
 run_tests "$@"

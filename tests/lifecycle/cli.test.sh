@@ -130,7 +130,7 @@ _proj() {
   local proj; proj=$(make_tmp_project)
   mkdir -p "$proj/talaka/shared"
   cp "$KIT_ROOT/kit.sh" "$proj/talaka/"
-  cp -r "$KIT_ROOT/shared/lifecycle" "$KIT_ROOT/shared/sync" "$proj/talaka/shared/"
+  cp -R "$KIT_ROOT/shared/lifecycle" "$KIT_ROOT/shared/sync" "$proj/talaka/shared/"
   printf '%s' "$proj"
 }
 

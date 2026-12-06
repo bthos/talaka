@@ -115,7 +115,7 @@ Cards, UI kits, and slides render real components from source, with no build ste
      ));
    </script>
    ```
-   Never `<script src>` a `.jsx` directly — its `export` is unreachable from inline script. Components may import only React and relative siblings; the loader rejects anything else.
+   The callback renders as a component, so it may use hooks (`React.useState`, …) for an interactive kit. Never `<script src>` a `.jsx` directly — its `export` is unreachable from inline script. Components may import only React and relative siblings; the loader rejects anything else.
 4. Serve `<ds>` over http (`python -m http.server` from `<ds>`, or `npx serve`) — browsers block the loader's fetches on `file://`.
 5. Look at every page: through a browser tool if one is connected (screenshot each card and screen), else a headless screenshot (`npx playwright screenshot <url> out.png`). Check the console for loader errors. If you have no way to render pages, say so under Caveats — do not report them as verified.
 

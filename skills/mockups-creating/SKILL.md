@@ -68,7 +68,8 @@ After mockups are complete:
   Next: [what you mock next in this same run]
   ```
 - Present the mockups in your return so the user can review them.
-- Include in output: "UAT: Review mockups above. Approve to proceed to architecture-planning (arch + tests)."
+- Include in output: "UAT: Review mockups above. Approve to proceed to architecture-planning (arch + tests), or say what is wrong — the coordinator records your verdict and reason with `uat.sh`."
+- **A later round.** When the feature's `uat.jsonl` holds a rejection, read its last `reason` first: that is what this round must fix. Say in your return which rejection you addressed and how.
 
 ## Output
 

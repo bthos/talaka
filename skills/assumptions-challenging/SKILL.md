@@ -30,7 +30,7 @@ This is a **side-loop**, like `@yaga` for debugging: the coordinator (or the use
 
 One devil's advocate can miss a whole dimension. For an expensive or hard-to-reverse decision the user can ask for **lenses**: several narrow seats, run in parallel, each looking at the decision through one concern, then one pass that names where they disagree. Off unless asked — it costs one invocation per lens plus one.
 
-**Who asks.** The user (`/assumptions-challenging lenses`, or "challenge this with lenses"). The coordinator may *offer* it in one line when the decision is hard to reverse (schema, public API, data migration, vendor lock-in); it never runs lenses unasked.
+**Who asks.** The user (`/assumptions-challenging lenses`, or "challenge this with lenses"). The coordinator may *offer* it in one line when the decision is hard to reverse (schema, public API, data migration, vendor lock-in); it never runs lenses unasked — except on a **T1** feature (`spec.md` → `Tier: T1`), where the tier is the ask: the coordinator runs them before architecture, and only the user can lower the tier.
 
 **The flow** — the coordinator stays the only router:
 

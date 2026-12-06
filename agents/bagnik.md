@@ -42,7 +42,8 @@ bash talaka/memory/tools/session.sh agent bagnik
 5. **Re-run after fixes** — Only pass when all tests pass
 6. **Security & PII** — Check for security issues and personal data leaks (see below)
 7. **Spec compliance check (code QA only):** Before passing code QA, read `spec.md` from the feature path. Extract every acceptance criterion and verify each one is demonstrably satisfied in the built code — check actual files, not just the "What was built" summary. Mark each criterion ✅ or ❌. If any criterion is ❌, **block** and report which criteria are unmet with specific file locations. This check is in addition to, not a replacement for, tests.
-8. **Score accuracy (optional, code QA only):** When all criteria pass and `.tlk/autoresearch/tools/record-metrics.sh` exists, score the build against the spec's acceptance criteria using the judge:
+8. **Regression test (code QA of a Yaga-originated fix):** The payload names the regression test architecture-planning wrote from Yaga's Repro. It must pass now, and the log must show it ran red before the fix (architecture-planning's `--expect-red` progress entry). No such test, and no `Repro: not testable` in Yaga's return, is a FAIL: a fixed bug with no test is a bug that can come back unnoticed.
+9. **Score accuracy (optional, code QA only):** When all criteria pass and `.tlk/autoresearch/tools/record-metrics.sh` exists, score the build against the spec's acceptance criteria using the judge:
    ```bash
    bash talaka/autoresearch/tools/judge.sh \
      --requirement-file <feature-path>/spec.md \

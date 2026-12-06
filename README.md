@@ -64,6 +64,7 @@ tlk                      # the menu
 tlk status               # where each feature stands
 tlk dashboard            # one page: what waits for you, cost, memory, history
 tlk memory "flaky login" # search what the agents have learned
+tlk why auth             # how a decision came to be: what it replaced, and when
 ```
 
 A small bug or chore that comes up mid-feature gets its own side-task, so it isn't mixed into the feature's history. The coordinator opens one by itself and tells you.

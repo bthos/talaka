@@ -441,7 +441,8 @@ fi
 #   provider    pricing.json `providers.<provider>.models.<bare id>`
 #   first-party pricing.json `models.<bare id>` — for a partner provider this
 #               is the Anthropic list price, and a warning says so
-#   harness     the transcript's own cost figure (omp)
+#   harness     the transcript's own cost figure (omp) — unless it is 0 for
+#               nonzero tokens: a gateway with no configured rate, not a price
 #   default     the default model's rate — a guess, and the output names it
 # ---------------------------------------------------------------------------
 if [ -n "${TLK_PROVIDER:-}" ]; then PROVIDER_DEFAULT=$TLK_PROVIDER
@@ -461,9 +462,11 @@ result=$(jq -s \
   --argjson sidechain_only "$([ "$SIDECHAIN_ONLY" = true ] && echo true || echo false)" \
   --arg provider_default "$PROVIDER_DEFAULT" \
   --slurpfile pricing_arr "$_PRICE_FILE" '
-  def bare: sub("^([a-z]{2,4}\\.)?anthropic\\."; "") | sub("-v[0-9]+(:[0-9]+)?$"; "")
+  # Any inference-profile or gateway prefix: us.anthropic., global.anthropic.,
+  # anthropic-claude-… (issue #88).
+  def bare: sub("^([a-z]+[.-])*anthropic[.-](?=claude-)"; "") | sub("-v[0-9]+(:[0-9]+)?$"; "")
             | sub("@.*$"; "") | sub("-[0-9]{8}$"; "");
-  def shape_provider: if test("^([a-z]{2,4}\\.)?anthropic\\.") then "bedrock"
+  def shape_provider: if test("^([a-z]+\\.)*anthropic\\.") then "bedrock"
                       elif test("^claude-.*@") then "vertex" else null end;
   def tok: .input + .cache_write_5m + .cache_write_1h + .cache_write_untyped + .cache_read + .output;
   ($pricing_arr[0] // null) as $pricing
@@ -509,7 +512,10 @@ result=$(jq -s \
          | (if $pricing == null then null
             elif $prov != null then "provider"
             elif $fp != null then "first-party"
-            elif $m.harness_cost != null then "harness"
+            # A harness that knows no rate for the model reports 0. That is not
+            # a price: with tokens spent, fall through to the default rate
+            # (named in the warning) rather than record a measured $0 (#88).
+            elif $m.harness_cost != null and ($m.harness_cost > 0 or ($m | tok) == 0) then "harness"
             else "default" end) as $src
          | ($own // $pricing.models[$pricing.default_model // ""] // null) as $p
          | $m + {

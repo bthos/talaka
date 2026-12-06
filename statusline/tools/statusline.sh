@@ -163,7 +163,7 @@ PACE_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pace.sh"
 PACE_MODE=""; PACE_WINDOW=""; PACE_T5=""; PACE_T7=""; PACE_S5=""; PACE_S7=""
 if [ -f "$PACE_LIB" ]; then
   # shellcheck source=pace.sh
-  . "$PACE_LIB"
+  PACE_LIB_ONLY=1 . "$PACE_LIB"
   pace_load_thresholds "$AKT/PROJECT.md"
   pace_decide "$LIM_5H" "$RESET_5H" "$LIM_7D" "$RESET_7D" "$NOW"
   # Hand the measurement to the coordinator (pace.sh --mode). Only this script

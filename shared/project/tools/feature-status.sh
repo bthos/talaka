@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # Shows pipeline status for all active features in .tlk/features/.
-# Usage: talaka/shared/project/tools/feature-status.sh  (from project root)
+# Usage: talaka/shared/project/tools/feature-status.sh            (from project root)
+#        talaka/shared/project/tools/feature-status.sh --waiting  what waits for the user
+#        talaka/shared/project/tools/feature-status.sh --waiting --tsv
+#
+# --waiting lists every active feature, side-task and goal whose last routing
+# event is a STOP: a return entry with `Recommend: STOP …`, or a note the
+# coordinator wrote for a stop of its own (`## <date> <time> [Coordinator] STOP — why`).
+# Progress entries do not count either way. It is the same rule as the
+# dashboard's Today view, and the STOP notification (shared/notify) reads it.
+# --tsv prints one line per item: dir (relative to the artefacts folder),
+# header date-time, who, why. Exit 0 either way.
 # Run from project root.
 
 set -euo pipefail
@@ -8,6 +18,59 @@ set -euo pipefail
 ARTEFACTS="${ARTEFACTS_DIR:-.tlk}"
 FEATURES_DIR="$ARTEFACTS/features"
 ARCHIVE_DIR="$ARTEFACTS/archive"
+
+# One line per log whose last routing event is a STOP: when, who, why.
+waiting_in() {  # waiting_in LOG
+  awk '
+    function flush() {
+      if (kind == "return" && rec ~ /^[Ss][Tt][Oo][Pp]([^A-Za-z]|$)/) { w = rec; if (why != "") w = w " — " why; last = when "\t" who "\t" w }
+      else if (kind == "note") { last = (note ~ /^[Ss][Tt][Oo][Pp]([^A-Za-z]|$)/) ? when "\t" who "\t" note : "" }
+      else if (kind == "return") last = ""
+      kind = ""
+    }
+    /^##[[:space:]]/ {
+      flush()
+      h = $0; sub(/^##[[:space:]]+/, "", h)
+      when = ""
+      if (match(h, /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][ T][0-9]?[0-9]:[0-9][0-9]/)) { when = substr(h, 1, RLENGTH); h = substr(h, RLENGTH + 1) }
+      else if (match(h, /^[0-9]?[0-9]:[0-9][0-9]/)) { when = substr(h, 1, RLENGTH); h = substr(h, RLENGTH + 1) }
+      sub(/^[[:space:]]+/, "", h)
+      rec = ""; why = ""; note = ""
+      if (index(h, "→") && h ~ /→[[:space:]]*Coordinator/) {
+        kind = "return"; who = h; sub(/[[:space:]]*→.*/, "", who)
+      } else {
+        who = h; sub(/[[:space:]].*/, "", who)
+        rest = h; sub(/^[^[:space:]]+[[:space:]]*/, "", rest)
+        w = who; gsub(/[][@]/, "", w)
+        if (tolower(w) == "coordinator" && rest !~ /progress[[:space:]]*$/) { kind = "note"; note = rest; gsub(/\[[^]]*\][[:space:]]*/, "", note) }
+      }
+      gsub(/[][@]/, "", who)
+      next
+    }
+    kind == "return" && /^[[:space:]]*Recommend[[:space:]]*:/ { rec = $0; sub(/^[[:space:]]*Recommend[[:space:]]*:[[:space:]]*/, "", rec); next }
+    kind == "return" && /^[[:space:]]*Why[[:space:]]*:/       { why = $0; sub(/^[[:space:]]*Why[[:space:]]*:[[:space:]]*/, "", why); next }
+    END { flush(); if (last != "") print last }
+  ' "$1"
+}
+
+if [ "${1:-}" = "--waiting" ]; then
+  tsv=false; [ "${2:-}" = "--tsv" ] && tsv=true
+  n=0
+  for log in "$ARTEFACTS"/features/*/handoff-log.md "$ARTEFACTS"/side-tasks/*/handoff-log.md "$ARTEFACTS"/goals/*/handoff-log.md; do
+    [ -f "$log" ] || continue
+    line=$(waiting_in "$log")
+    [ -n "$line" ] || continue
+    rel=${log#"$ARTEFACTS"/}; rel=${rel%/handoff-log.md}
+    n=$((n + 1))
+    if $tsv; then printf '%s\t%s\n' "$rel" "$line"
+    else
+      IFS=$'\t' read -r when who why <<< "$line"
+      printf '■ %s waits for you (since %s, %s): %s\n' "${rel##*/}" "${when:-?}" "$who" "$why"
+    fi
+  done
+  $tsv || [ "$n" -gt 0 ] || echo "Nothing waits for you."
+  exit 0
+fi
 
 check() {
   local label="$1"

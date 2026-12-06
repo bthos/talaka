@@ -218,4 +218,58 @@ test_close_records_each_workers_pair_and_size_adjusted_cost() {
     "the trial arm reaches the calibration log"
 }
 
+test_line_names_the_step_cost_and_the_spend_so_far() {
+  _need_jq || return
+  local proj; proj=$(make_tmp_project); _history "$proj"
+  local d="$proj/.tlk/features/2026-11-01-new"
+  _feature "$d" 2 120 1
+  _row bagnik 40000 > "$d/metrics.jsonl"
+  # cmok in the three small features: 90k, 100k, 110k output tokens at $25/MTok.
+  assert_eq '→ cmok · similar features: typical $2.50, bad case $2.70 (n=3) · this feature so far $1.00' \
+    "$(_est "$proj" .tlk/features/2026-11-01-new --k 3 --agent cmok --line 2>/dev/null)" "one line, history only"
+  assert_eq "" "$(_est "$proj" .tlk/features/2026-11-01-new --k 3 --agent yaga --line 2>/dev/null)" \
+    "silent for a step the similar features never ran"
+  local rc=0; _est "$proj" .tlk/features/2026-11-01-new --line >/dev/null 2>&1 || rc=$?
+  assert_eq "2" "$rc" "--line needs --agent"
+}
+
+test_receipt_sums_what_was_measured_and_counts_the_rest() {
+  _need_jq || return
+  local proj; proj=$(make_tmp_project)
+  local d="$proj/.tlk/features/2026-11-01-export"
+  mkdir -p "$d"
+  { _row cmok 100000 claude-opus-5 '{"5h":[10,14],"7d":[30,31]}'; _row bagnik 20000
+    printf '{"agent":"mokash","tokens":5000,"source":"estimated"}\n{"agent":"zlydni","source":"none"}\n'; } > "$d/metrics.jsonl"
+  cat > "$d/handoff-log.md" <<'LOG'
+## 2026-11-01 09:00 [Cmok] [build] progress
+Result: started — build
+## 2026-11-01 10:00 Bagnik → Coordinator [code QA] fail
+Result: FAIL — 3 tests
+## 2026-11-01 11:00 [User] → Coordinator [UAT] fail
+Result: rejected — needs paging
+## 2026-11-01 12:00 [Bagnik] → Coordinator [code QA] [done]
+Result: FAIL — 1 test
+## 2026-11-02 13:30 [Bagnik] → Coordinator [code QA] [pass]
+Result: PASS
+LOG
+  local out; out=$(_est "$proj" --receipt .tlk/features/2026-11-01-export --json 2>/dev/null)
+  assert_eq "3 2 1 1" "$(printf '%s' "$out" | jq -r '"\(.cost_usd) \(.fix_loops) \(.uat.rounds) \(.uat.rejected)"')" \
+    "120k × \$25/MTok; two Bagnik FAILs (by status and by Result); one rejected UAT round"
+  assert_eq "1 1 1" "$(printf '%s' "$out" | jq -r '"\(.rows.estimated) \(.rows.unmeasured) \(.limit_points["7d"])"')" "the rest counted, not priced"
+  assert_eq "102600" "$(printf '%s' "$out" | jq -r '.wall_seconds')" "first to last dated entry: 28 h 30 min"
+  local txt; txt=$(_est "$proj" --receipt .tlk/features/2026-11-01-export --write 2>/dev/null)
+  assert_contains "$txt" "1 d 4 h" "wall time in words"
+  assert_contains "$txt" "not priced: 1 estimated, 1 unmeasured" "names what it left out"
+  assert_contains "$(cat "$d/receipt.md")" "Receipt — 2026-11-01-export" "--write saves receipt.md"
+}
+
+test_receipt_of_an_empty_feature_still_prints() {
+  _need_jq || return
+  local proj; proj=$(make_tmp_project)
+  mkdir -p "$proj/.tlk/features/2026-11-01-empty"
+  local out; out=$(_est "$proj" --receipt .tlk/features/2026-11-01-empty 2>/dev/null)
+  assert_contains "$out" '$0.00 measured' "zero, not an error"
+  assert_contains "$out" "not dated" "and says the log has no dates"
+}
+
 run_tests "$@"

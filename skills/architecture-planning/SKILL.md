@@ -128,6 +128,7 @@ Match depth of work to task complexity. Do not over-invest.
 | Task type | Expected scope |
 |-----------|----------------|
 | Bug fix | 1 targeted test + 1 fix. No arch review unless root cause is structural. |
+| Regression test (after Yaga) | Context `regression test`. One test from `findings.md` → Repro, named for the bug, that fails on today's code for the root cause's reason (not an import error or a broken fixture). Run `check-coverage.sh --expect-red`; list it as Expected red. No architecture, no other tests. Recommend `@cmok`. |
 | New feature | Full arch review + component diagram + coverage check + AC-to-test map. |
 | Refactor | Dependency graph first. Tests before touching code. |
 | Minor change (typo, label, config) | Skip arch review. 1–2 tests max if behaviour changes. |

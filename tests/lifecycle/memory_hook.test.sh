@@ -11,7 +11,7 @@ have_jq() { command -v jq >/dev/null 2>&1; }
 _proj() {
   local proj; proj=$(make_tmp_project)
   mkdir -p "$proj/talaka"
-  cp -r "$KIT_ROOT/shared" "$KIT_ROOT/memory" "$proj/talaka/"
+  cp -R "$KIT_ROOT/shared" "$KIT_ROOT/memory" "$proj/talaka/"
   printf '%s' "$proj"
 }
 _hook() { ( cd "$1" && bash talaka/memory/tools/memory-hook.sh "${@:2}" ); }

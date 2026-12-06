@@ -21,7 +21,7 @@ _device() {
   local d="$W/$1"
   mkdir -p "$d/talaka/shared"
   ( cd "$d" && git init -q && git remote add origin https://github.com/acme/app.git )
-  cp -r "$KIT_ROOT/shared/lifecycle" "$KIT_ROOT/shared/sync" "$d/talaka/shared/"
+  cp -R "$KIT_ROOT/shared/lifecycle" "$KIT_ROOT/shared/sync" "$d/talaka/shared/"
   printf '%s' "$d"
 }
 _sync() { local d="$1"; shift; ( cd "$d" && bash talaka/shared/sync/tools/sync.sh "$@" ) </dev/null; }

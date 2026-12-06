@@ -100,9 +100,8 @@ if $INIT; then
     local t="$1" b="$2"
     [ -n "$b" ] || return 1
     [ -f "$_BLOBS_FILE" ] && grep -qx "$b $t" "$_BLOBS_FILE" && return 0
-    git -C "$_KIT_ROOT" log --format= --raw --no-abbrev \
-        -- "templates/autoresearch/tools/$t" 2>/dev/null \
-      | awk '{print $3; print $4}' | grep -qx "$b"
+    grep -qx -- "$b" < <(git -C "$_KIT_ROOT" log --format= --raw --no-abbrev \
+        -- "templates/autoresearch/tools/$t" 2>/dev/null | awk '{print $3; print $4}')
   }
   _record_blob() {   # _record_blob <tool> <blob>
     local t="$1" b="$2" tmp

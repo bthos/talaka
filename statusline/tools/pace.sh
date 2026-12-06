@@ -298,6 +298,9 @@ _pace_main() {
   return 0
 }
 
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+# Sourced as a library (statusline.sh, tests) only when the caller says so with
+# PACE_LIB_ONLY=1. A `BASH_SOURCE = $0` guard failed under harnesses that run the
+# script in-process with $0=bash: no mode line, exit 0 (issue #87).
+if [ -z "${PACE_LIB_ONLY:-}" ]; then
   _pace_main "$@"
 fi

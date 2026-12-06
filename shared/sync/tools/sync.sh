@@ -808,7 +808,7 @@ disable() {
   fi
 }
 
-resolve() {
+sync_resolve() {
   local how="" a b
   for a in "$@"; do
     case "$a" in --ours) how=ours ;; --theirs) how=theirs ;; --manual) how=manual ;; esac
@@ -925,7 +925,7 @@ main() {
       local rc=0; do_sync "$@" || rc=$?
       [ $rc -eq 0 ] && ok "in sync with $(remote_url) ($(cur_branch))"
       return $rc ;;
-    resolve)  resolve "$@" ;;
+    resolve)  sync_resolve "$@" ;;
     continue) continue_merge ;;
     hooks)    case "${1:-}" in --remove) hooks_remove ;; *) is_on && hooks_install || err "sync is off — tlk sync enable" ;; esac ;;
     hook)     hook "$@" ;;

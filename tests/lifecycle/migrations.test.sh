@@ -9,7 +9,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 _proj() {
   local proj; proj=$(make_tmp_project)
   mkdir -p "$proj/talaka/shared"
-  cp -r "$KIT_ROOT/shared/lifecycle" "$proj/talaka/shared/"
+  cp -R "$KIT_ROOT/shared/lifecycle" "$proj/talaka/shared/"
   printf '%s' "$proj"
 }
 # _migrate PROJ [ENV…] — source lib.sh there and run the migrations.

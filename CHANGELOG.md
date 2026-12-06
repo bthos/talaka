@@ -10,6 +10,98 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — field reports
+
+- **Gateway-served models are priced, and a harness $0 is not a price** (#88). Model ids lose any
+  inference-profile or gateway prefix (`global.anthropic.`, `anthropic-claude-…`) before the
+  price lookup. `pricing.json` gains `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-fable-5-2`.
+  An omp cost of 0 for nonzero tokens (a gateway with no configured rate) now falls through to
+  the default rate with a warning instead of being recorded as a measured $0. `estimate.sh`
+  re-prices old rows from their per-kind token counts, so earlier zeros stop counting there.
+- **`estimate.sh` works where the shell has a `resolve` builtin** (#82). Its function is now
+  `feature_dir` (and `sync.sh`'s `sync_resolve`); a lint test keeps the name out.
+- **`pace.sh` always prints its mode line** (#87). Running in-process with `$0=bash` used to
+  print nothing and exit 0. Library use is now explicit: `PACE_LIB_ONLY=1 . pace.sh`.
+- **`session.sh` and `log.sh` find the project's `.tlk/` from a subfolder** (#84) instead of
+  creating a second one under the current directory.
+- **`DS.mount` callbacks may use hooks** (#86). `ds-preview.js` renders the callback as a
+  component, so an interactive UI kit no longer renders blank with "Invalid hook call".
+
+### Added — risk tiers and up-front triage
+
+- **Tiers** (#101). Side-tasks are T3, the pipeline T2. T1 is a feature whose mistake is hard to
+  undo (schema or migration, auth, payments, deleting data, a public contract):
+  requirements-eliciting writes `Tier:` into the spec, and the coordinator runs a lenses
+  challenge of the spec and UX before architecture. Raising a tier is free; only the user lowers
+  a T1. Bagnik's gate does not change with the tier.
+- **Triage before anything is opened** (#64). `side-task.sh new --triage "files=N areas=N
+  contract=yes|no ux=yes|no designs=N"` refuses (exit 3) when a signal is over the Side-task
+  promotion limits, a contract changes, UX is needed or there is more than one design, and says
+  which; `--force` overrides. The triage line is kept in `brief.md`. The coordinator triages each
+  mid-feature request itself and asks only when the signals disagree.
+- **`side-task.sh scope ST-NNN <path>…`** adds files found to belong after the build to the
+  brief's Scope, with a log line.
+
+### Added — the kit tells you when it waits for you
+
+- **STOP notifications** (#108). `shared/notify/tools/notify.sh run`, called by the memory Stop
+  hook (`tick.sh`), sends a notification for each new stop: the feature, who stopped, the reason
+  and a dashboard link. Once per stop; a stop that clears and comes back is new. Off by default:
+  `TALAKA_NOTIFY=desktop` (osascript, notify-send, a Windows balloon, else the terminal bell) or
+  `bell`; `TALAKA_NOTIFY_CMD` routes it through your own command. The kit makes no network call.
+- **`feature-status.sh --waiting [--tsv]`** lists what waits for the user. One rule, shared with
+  the dashboard's Today view: the last routing event (a return entry, or a coordinator note) is a
+  STOP. Progress entries do not count.
+- **The coordinator logs its own stops** as `## <date> <time> [Coordinator] STOP — why` (loop
+  breaking, the estimate gate, pace, Yaga authorisation). Before, only workers' STOP returns
+  reached Today.
+- **Dashboard deep links** (#114): `index.html#item/<dir>`, `#fact/<mem_id>` and `#file/<path>`
+  open that object; the coordinator ends a STOP question with one. Two empty states that named no
+  command now do (#115).
+
+### Added — `tlk why`
+
+- **`memory/tools/why.sh <what>`** (`tlk why`) shows how a decision came to be (#100): curated
+  memory entries matching an entity, file, word or `mem_` id, each with its whole `supersedes`
+  chain newest first (when, from which feature, what it replaced), then the archived
+  handoff-log `Result:`/`Why:` lines that mention it. With no argument, the latest changes of
+  mind. Read-only; exit 1 when nothing was recorded. PIPELINE.md lists it for agents about to
+  reverse a decision.
+
+### Changed — a Yaga bug ends as a regression test
+
+- Yaga's findings and return entry gain `Repro:` — the smallest steps that trigger the bug, or
+  `not testable — why` (#97). The coordinator routes a confirmed root cause to
+  `/architecture-planning` (context *regression test*: one red-first test, `--expect-red`)
+  before `@cmok`, and Bagnik's code QA of a Yaga-originated fix fails without that test, red
+  before the fix and green after it. Yaga still writes no tests; the role boundary is unchanged.
+
+### Added — UAT verdicts are recorded
+
+- **`shared/project/tools/uat.sh accept|reject|reject-scope <feature> ["why"]`** records the user's
+  verdict at the mockups stop (#92): a `[User] → Coordinator [UAT] pass|fail` return entry the
+  routing table now has rows for (a rejection goes back to mockups, or to UX or the spec with
+  `--back`; a scope change to the spec), a `uat.jsonl` row with a hash of every document and
+  mockup, and `uat/round-N/` copies of the spec and UX. From round 2 it prints the files changed
+  since the last round. `status` lists the rounds.
+- **Quality rejections reach Veles.** `build-eval-set.sh` adds each `reject` reason to the eval
+  entry's requirements, so the skills above UAT are scored against what the user turned down.
+  `reject-scope` never counts.
+- mockups-creating reads the last rejection before a new round; the dashboard shows the user's
+  entries as *You*.
+
+### Added — the cost of a step, and of a feature, where decisions are made
+
+- **`estimate.sh --receipt <feature>` prints what a feature cost, as it happened** (#110):
+  measured cost and tokens per worker, wall time from the first to the last dated handoff entry,
+  fix loops (Bagnik FAILs), UAT rounds and rejections, limit points, and the estimate beside the
+  actual. Estimated and unmeasured rows are counted and named, never priced. Needs no history.
+  `--write` saves `receipt.md`; Zlydni writes it before archiving and hands it to the coordinator.
+- **`estimate.sh <feature> --agent <next> --line`** prints one line for the coordinator's routing
+  message: what that step cost in similar features (typical, bad case, n) and what this feature
+  has spent so far (#103). Empty when the similar features never ran the step; exit 3 below the
+  history minimum, as before. The estimate JSON gains `by_agent_cost` and `step.cost_usd`.
+
 ### Added — estimates from past work, pace look-ahead, model efficiency
 
 - **`estimate.sh` estimates a feature from what similar features in this project measurably

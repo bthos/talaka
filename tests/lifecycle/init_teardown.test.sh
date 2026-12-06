@@ -161,7 +161,7 @@ test_init_strips_legacy_root_gitignore_block() {
 # not leave the old copy installed beside the new one.
 _install_with_old_skill_name() {  # → project with .claude/skills/tasks-researching installed
   local proj; proj=$(_make_project_with_kit)
-  cp -r "$proj/talaka/skills/requirements-eliciting" "$proj/talaka/skills/tasks-researching"
+  cp -R "$proj/talaka/skills/requirements-eliciting" "$proj/talaka/skills/tasks-researching"
   ( cd "$proj" && bash talaka/shared/lifecycle/tools/init.sh --non-interactive ) >/dev/null 2>&1
   rm -rf "$proj/talaka/skills/tasks-researching"   # the kit update renamed it
   printf '%s' "$proj"

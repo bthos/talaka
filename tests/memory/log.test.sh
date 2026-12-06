@@ -177,4 +177,13 @@ test_no_promote_skips_fast_curation_too() {
   assert_file_absent "$art/memory/decisions.md" "--no-promote writes no L3"
 }
 
+test_from_a_subfolder_logs_into_the_project_root() {
+  # Issue #84, same seam as session.sh.
+  local root; root=$(make_tmp_project)
+  mkdir -p "$root/.tlk" "$root/src"
+  ( cd "$root/src" && env -u ARTEFACTS_DIR bash "$LOG" --type pattern --no-promote "From a subfolder." ) >/dev/null 2>&1
+  assert_file_contains "$root/.tlk/memory/$(_today).md" "From a subfolder." "logged at the root"
+  assert_file_absent "$root/src/.tlk" "no stray .tlk/ under cwd"
+}
+
 run_tests "$@"
