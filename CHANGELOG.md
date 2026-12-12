@@ -10,6 +10,30 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — `contradictions-resolving`: inventive problem solving (TRIZ)
+
+- **A new side-loop skill** for the moment a worker is about to pick A over B and pay for it.
+  It finds the contradiction that makes the choice look forced and resolves it instead
+  of compromising: function → model → technical and physical contradiction → ideal final
+  result → resources → separation → principles → at least five concept cards. It recommends
+  one or two; the stuck worker chooses. Never decides, never builds, never invokes.
+- **Built against the model's pull to the obvious answer:** sections are filled in order
+  (concepts before the PC and the IFR are discarded), a *compromise detector* sets aside
+  "tune the threshold / make it configurable / add capacity", and a *stop rule* returns at
+  once when there is no contradiction rather than inventing one.
+- **Modes:** `quick` (default), `full` (ARIZ-85V, adapted), `predict` (laws and trends of
+  system evolution), `subvert` (anti-TRIZ: "how would I make it fail?").
+- **References, read when their step comes:** the 40 principles with software readings,
+  separation, resources, ARIZ, the 76 standards read as interactions, evolution trends,
+  operators against psychological inertia (size-time-cost, smart little people, nine windows).
+- **`new-session.sh <slug> [feature-path]`** writes `triz-<slug>.md` into the feature, or
+  creates `.tlk/features/YYYY-MM-DD-triz-<slug>/` when run standalone.
+- **Evals:** six hand-written cases in `evals/` (five with a known inventive answer and a
+  tempting compromise, one with no contradiction), run with `run-evals.sh` through the kit's
+  generator and judge. They stay out of Veles' eval-set, which scores every agent.
+- **Coordinator:** offers it in one line when a return reports a forced trade-off or a fix
+  loop trades the same two failures; routes the cards back to the worker that was stuck.
+
 ### Changed — `tlk price` (was `tlk prices`)
 
 - The command is `tlk price`, and its scripts are `price.sh` and `price.jq`

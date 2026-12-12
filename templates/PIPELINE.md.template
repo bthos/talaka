@@ -118,13 +118,14 @@ Concretely, in every agent and skill prompt in this kit:
 | research-briefing | Pre-planning research — verified findings, converge on one approach |
 | prompts-building | Build & validate agent/skill prompts (Builder/Tester loop) |
 | assumptions-challenging | Critical-thinking side-loop — challenge assumptions before commit |
+| contradictions-resolving | Inventive problem solving (TRIZ) side-loop — resolve a stuck trade-off instead of compromising |
 | prose-auditing | Docs phrasing audit — stock LLM phrasing in a docs diff, listed not fixed (opt-in) |
 
 ### Invocation
 
 | Kind | Names |
 |------|--------|
-| Skills | `/requirements-eliciting`, `/ux-designing`, `/architecture-planning`, `/mockups-creating`, `/design-generating`, `/storybook-generating`, `/screenshots-testing`, `/data-mocking`, `/e2e-testing`, `/bugs-diagnosing`, `/knowledge-curating`, `/cli-designing`, `/codebase-mapping`, `/consistency-auditing`, `/patterns-adapting`, `/research-briefing`, `/prompts-building`, `/assumptions-challenging`, `/prose-auditing` |
+| Skills | `/requirements-eliciting`, `/ux-designing`, `/architecture-planning`, `/mockups-creating`, `/design-generating`, `/storybook-generating`, `/screenshots-testing`, `/data-mocking`, `/e2e-testing`, `/bugs-diagnosing`, `/knowledge-curating`, `/cli-designing`, `/codebase-mapping`, `/consistency-auditing`, `/patterns-adapting`, `/research-briefing`, `/prompts-building`, `/assumptions-challenging`, `/contradictions-resolving`, `/prose-auditing` |
 | Agents | `@bagnik`, `@cmok` (build), `@mokash`, `@veles`, `@yaga`, `@zlydni` |
 
 The build implementation after Bagnik passes is the `@cmok` agent. The mockup phase uses the `/mockups-creating` skill. They are distinct roles: the build agent keeps the mythology name `cmok`, while skills use purpose-based names.
@@ -180,7 +181,8 @@ Tell the user, in one line and in those words, the size, the typical cost and th
 **Words, not percentiles.** Say *typical* (p50: half of similar features cost less, half more), *usual range* (p25–p75: where the middle half landed) and *bad case* (p90: only 1 in 10 cost more). Those are the words `--report` and the dashboard use. The p-numbers are only the JSON keys.
 
 - **Budget gate.** When `.tlk/PROJECT.md` sets `Estimate gate`, e.g. `` `cost=10 size=XL` ``, a feature whose cost at the top of the usual range (p75, in USD) is above `cost`, or whose size is `size` or larger, is a STOP: ask the user before `@cmok`.
-- **Overrun.** Before each `@cmok` or `@bagnik` re-run in a fix loop, run `estimate.sh <feature-path> --json` and read `overrun`. `true` means the feature has already spent more than the p90 of similar ones, which usually means a rabbit hole. Say so, and consider `@yaga` or `/assumptions-challenging` before another round.
+- **Overrun.** Before each `@cmok` or `@bagnik` re-run in a fix loop, run `estimate.sh <feature-path> --json` and read `overrun`. `true` means the feature has already spent more than the p90 of similar ones, which usually means a rabbit hole. Say so, and consider `@yaga` or `/assumptions-challenging` before another round — or `/contradictions-resolving` when each fix for one failure brings back another.
+- **Stuck trade-off.** When a worker's return says it had to choose between two goods ("A or B", "we accept X to get Y", "no way to have both"), or a fix loop trades the same two failures back and forth, offer `/contradictions-resolving` in one line. Never run it unasked; it is a side-loop, like `/assumptions-challenging`.
 - **Price on the route.** When you announce the next step, add what that step cost in similar features and what this feature has spent so far, as `estimate.sh` prints it:
   ```bash
   bash .tlk/autoresearch/tools/estimate.sh <feature-path> --agent <next> --line 2>/dev/null
@@ -352,6 +354,8 @@ The coordinator's decision function. Keyed on the last return entry.
 | *(user asks)* lenses challenge | — | — | `/assumptions-challenging` once per lens (`lens: <name>`, parallel, same brief) | — |
 | assumptions-challenging | lens seats | all returned | `/assumptions-challenging` with `cruxes:` and the cards | — |
 | assumptions-challenging | challenge / cruxes | done | the worker whose decision was challenged, carrying the questions | — |
+| *(user asks, or you offered and they agreed)* stuck trade-off | — | — | `/contradictions-resolving` with the stuck worker's question and the feature path | — |
+| contradictions-resolving | triz | done | the worker whose decision was stuck, carrying the recommended concept cards — or, when the stop rule fired, the tool its `Recommend:` names | — |
 | *(user, mid-feature)* request unrelated to the active feature | — | — | `side-task.sh new` first, say so in one line; then `@cmok` (or `/bugs-diagnosing` + `@yaga` if the cause is not obvious) | — |
 | Cmok | side-task | done | Check *promotion*; else `@bagnik` (side-task gate — batch it with other side-tasks Cmok has finished) | — |
 | Bagnik | side-task gate | pass | `@zlydni` (side-task commit) | — |

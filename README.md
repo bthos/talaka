@@ -25,7 +25,7 @@ Each arrow is the coordinator's decision. No agent calls another one. Each does 
 | **Zlydni** | Злыдні | Commits and archives the finished feature. |
 | **Veles** | Вялес | Tunes the agents' prompts against your past features (optional). |
 
-Steps that aren't agents are skills, which you start with a slash: `/requirements-eliciting` for a spec, `/ux-designing`, `/mockups-creating`, `/architecture-planning`, `/bugs-diagnosing`. Other skills cover design systems, Storybook, visual regression, data mocks, end-to-end tests, codebase maps, research briefs and more. They're all listed in [How the pipeline works](docs/pipeline.md).
+Steps that aren't agents are skills, which you start with a slash: `/requirements-eliciting` for a spec, `/ux-designing`, `/mockups-creating`, `/architecture-planning`, `/bugs-diagnosing`. Other skills cover design systems, Storybook, visual regression, data mocks, end-to-end tests, codebase maps, research briefs, inventive problem solving (TRIZ) and more. They're all listed in [How the pipeline works](docs/pipeline.md).
 
 ## Install
 
