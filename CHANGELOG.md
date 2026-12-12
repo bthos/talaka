@@ -10,6 +10,39 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — field reports: metrics, estimates, memory writes, the judge
+
+- **Estimates and metrics without AutoResearch (#123).** `PIPELINE.md` called
+  `estimate.sh` at the estimate gate whether or not AutoResearch was set up, and it is
+  opt-in. Now the coordinator skips estimates, model trials, metrics and the pace
+  look-ahead when `.tlk/autoresearch/tools/estimate.sh` is absent, and says once how
+  to turn it on (`init.sh --with-autoresearch`) instead of reporting a kit error.
+- **A second row of one run is measured (#85).** `record-metrics.sh` removed the start
+  mark with the first row, so a worker recording two features got `wall_ms: null` on the
+  second. The mark now moves on to the row's end (`<epoch> continued <run start>`); the
+  next `--mark-start` replaces it.
+- **The right subagent transcript (#85).** `collect-usage.sh --agent` took the newest
+  subagent file holding the agent's `--mark-start`, even one from an earlier run, and
+  then found "no usage rows in range". The mark must now be no older than the run's
+  start (`--since`, or the new `--run-start` for a continued mark).
+- **`TLK_TRANSCRIPT` (#70).** Names the transcript to measure for a harness
+  `collect-usage.sh` does not find itself; `record-metrics.sh`, which agents call with no
+  transcript argument, passes it on.
+- **Faster `record-metrics.sh` (#76).** Only transcript lines with a `"usage"` key are
+  parsed — transcripts are mostly tool output — and a line cut off mid-write is skipped
+  instead of failing the whole read.
+- **`log.sh` returns before the full promotion (#76).** The interval-triggered
+  `promote.sh` run (10–25 s on Git Bash) goes to the background; a high-confidence entry
+  still reaches L3 before the command returns. `promote.sh` takes a lock
+  (`.tlk/memory/.promote.lock`), so the background run, the Stop hook and `tick.sh` never
+  rewrite L3 at once. `TALAKA_MEMORY_PROMOTE_BG=0` keeps it in the foreground; `--promote`
+  always is.
+- **The judge runs from inside a session (#66).** `judge.sh` and `mutate-agent.sh` unset
+  `CLAUDECODE` for their `claude -p` call: under Bagnik the shell carries it, and claude
+  refuses to start nested — exit 1, nothing printed, on every sample. A judge that fails
+  without printing anything now says what to run by hand. `mutate-agent.sh` also moves
+  from `--allowedTools 'none'` (which restricted nothing) to `--tools ""`.
+
 ### Added — `contradictions-resolving`: inventive problem solving (TRIZ)
 
 - **A new side-loop skill** for the moment a worker is about to pick A over B and pay for it.

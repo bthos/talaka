@@ -214,8 +214,13 @@ _login_hint() {  # _login_hint <stdout> <stderr file>
 
 judge_once() {
   local raw_verdict judge_rc err_tail
+  # CLAUDECODE is unset for the judge (#66). Bagnik runs this from inside a
+  # Claude Code session, whose shell carries CLAUDECODE=1, and Claude Code
+  # builds refuse to start a `claude` under it (the nested-session guard): exit
+  # 1, nothing useful on stdout, on every sample and in --self-test. The judge
+  # is a separate one-shot process with no tools, so the guard does not apply.
   set +e
-  raw_verdict=$(TALAKA_SYNC_HOOKS=off eval "$JUDGE_CMD" <"$judge_in" 2>"$judge_err")
+  raw_verdict=$(unset CLAUDECODE; TALAKA_SYNC_HOOKS=off eval "$JUDGE_CMD" <"$judge_in" 2>"$judge_err")
   judge_rc=$?
   set -e
 
@@ -239,6 +244,13 @@ judge_once() {
         echo "  $err_tail"
       fi
       _login_hint "$raw_verdict" "$judge_err"
+      if [ "$judge_rc" -ne 0 ] && [ -z "${raw_verdict//[[:space:]]/}" ] && [ ! -s "$judge_err" ]; then
+        # Nothing at all to go on: say what to run by hand.
+        echo "  The command printed nothing on stdout or stderr. Run it by hand, from this shell:"
+        echo "    printf 'Reply with the digit 1 and nothing else.\\n' | $JUDGE_CMD; echo \"exit \$?\""
+        case "$JUDGE_CMD" in claude\ *) echo "  and \`claude --version\`; \`claude -p --debug …\` prints why it stops." ;; esac
+        echo "  Another CLI can judge instead: .tlk/PROJECT.md → - **Judge command:** \`<cmd>\`"
+      fi
       echo "  Check the judge with: $0 --self-test"
     } >&2
     return 3

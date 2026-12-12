@@ -322,4 +322,24 @@ test_default_judge_runs_claude_with_no_tools() {
   assert_eq "-p|--tools||" "$(cat "$proj/args")" "argv: -p, --tools, an empty string"
 }
 
+test_judge_runs_outside_the_callers_claude_session() {
+  # Issue #66: run from Bagnik, the shell has CLAUDECODE=1, and claude refuses
+  # to start nested — exit 1, no output — so every sample failed.
+  local proj; proj=$(make_tmp_project)
+  local art="$proj/.tlk" bin="$proj/bin"
+  mkdir -p "$art" "$bin"
+  printf '#!/usr/bin/env bash\ncat >/dev/null; [ -n "${CLAUDECODE:-}" ] && exit 1; printf 1\n' > "$bin/claude"; chmod +x "$bin/claude"
+  local v; v=$(CLAUDECODE=1 PATH="$bin:$PATH" ARTEFACTS_DIR="$art" bash "$JUDGE" --self-test 2>&1)
+  assert_contains "$v" "self-test OK" "the judge is not refused as a nested session"
+}
+
+test_a_silent_failure_says_what_to_run() {
+  local art; art=$(_art_with_judge 'bash -c "cat >/dev/null; exit 1"')
+  local out rc=0
+  out=$(ARTEFACTS_DIR="$art" bash "$JUDGE" --requirement "x" --output "y" 2>&1) || rc=$?
+  assert_eq "3" "$rc" "still a broken judge"
+  assert_contains "$out" "printed nothing on stdout or stderr" "names the silent failure"
+  assert_contains "$out" "Judge command" "points at the override"
+}
+
 run_tests "$@"

@@ -169,6 +169,8 @@ The coordinator does not do the workers' jobs. It routes, relays context, and st
 
 Once `/architecture-planning` returns `done`, and before routing to the test gate, estimate the feature from what similar features in this project actually cost:
 
+**Only when AutoResearch is set up.** Estimates, model trials and metrics come from `.tlk/autoresearch/tools/`, which exists only after `bash talaka/shared/lifecycle/tools/init.sh --with-autoresearch` (it is opt-in). When `.tlk/autoresearch/tools/estimate.sh` is not there, skip every step in this section, in *Model trials* and in *Metrics are measured, never estimated*, and the `--need` look-ahead under *Pace*. Say once per session that estimates and measured cost are off until AutoResearch is set up, with that command. Never report it as a kit error.
+
 ```bash
 bash .tlk/autoresearch/tools/estimate.sh <feature-path> --write --report
 # Estimate: L — 2026-11-20-billing (feature; 6 AC, 756 words, 6 files named)
@@ -573,7 +575,7 @@ Same rules as the pipeline, no exceptions: the coordinator invokes, workers log 
 
 ## Metrics are measured, never estimated
 
-When autoresearch is initialised, every worker records a row before returning:
+When autoresearch is initialised (`.tlk/autoresearch/tools/record-metrics.sh` exists; otherwise skip this section — see *Estimates*), every worker records a row before returning:
 
 ```bash
 bash .tlk/autoresearch/tools/record-metrics.sh \
@@ -588,7 +590,7 @@ bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent <name> 2>/de
 
 The mark is a file (`.tlk/autoresearch/runs/.start-<name>`), not a shell variable: shell state does not survive between tool calls, so a start time captured into a variable in one call is empty in the next. The recording call reads the mark as `--since` and derives `--wall-ms` from it; an implausible `--since` or `--wall-ms` is recorded as null with a warning, never as a number.
 
-The start mark is what makes the row real: `collect-usage.sh` reads the actual per-message token counts out of the Claude Code session transcript and prices them per model and per token kind from `pricing.json`. The row is tagged `"source":"measured"`.
+The start mark is what makes the row real: `collect-usage.sh` reads the actual per-message token counts out of the session transcript (Claude Code or omp) and prices them per model and per token kind from `pricing.json`. The row is tagged `"source":"measured"`. Under another harness, set `TLK_TRANSCRIPT=<transcript file>` in its environment; without it the row is `null`, which is the honest value. A worker that records two rows in one run (two features) needs no second mark: the second row measures from the end of the first.
 
 **Never pass `--tokens` with a number you estimated about yourself.** Veles ratchets on `accuracy − λ·cost`; a guessed cost term makes the ratchet optimise for whichever worker guessed highest. When nothing can be measured, the row records `null` and says so — which is useful, where a fabricated number is not.
 
