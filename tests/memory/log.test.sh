@@ -4,7 +4,9 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
 LOG="$KIT_ROOT/memory/tools/log.sh"
 _art() { printf '%s' "$(make_tmp_project)/.tlk"; }
-_log() { ARTEFACTS_DIR="$1" bash "$LOG" "${@:2}"; }
+# Foreground promotion unless a test asks otherwise: the assertions read L3/L4
+# right after the call.
+_log() { ARTEFACTS_DIR="$1" TALAKA_MEMORY_PROMOTE_BG="${TALAKA_MEMORY_PROMOTE_BG:-0}" bash "$LOG" "${@:2}"; }
 _today() { date +%Y-%m-%d; }
 
 test_appends_entry_to_today_daily() {
@@ -109,6 +111,36 @@ test_medium_write_runs_promote_when_never_run() {
   local art; art=$(_art)
   local out; out=$(_log "$art" --type pattern "First ever fact." 2>&1)
   assert_contains "$out" "Promotion run complete" "no stamp yet → promote runs"
+}
+
+test_interval_run_goes_to_the_background() {
+  # Issue #76: a full promote.sh is 10-25 s on Git Bash; the write returns first.
+  local art; art=$(_art)
+  _log "$art" --type pattern --promote "Seed the tree." >/dev/null 2>&1
+  echo 1 > "$(_stamp "$art")"
+  echo 12345 > "$art/MEMORY.md"
+  local out; out=$(TALAKA_MEMORY_PROMOTE_BG=1 _log "$art" --type decision --confidence high "Background fact." 2>&1)
+  assert_contains "$out" "started in the background" "says where the run went"
+  assert_file_contains "$art/memory/decisions.md" "Background fact." "high entry curated before returning"
+  local i
+  for (( i = 0; i < 100; i++ )); do
+    [ "$(cat "$art/MEMORY.md")" != 12345 ] && [ ! -d "$art/memory/.promote.lock" ] && break
+    sleep 0.2
+  done
+  assert_file_not_contains "$art/MEMORY.md" "12345" "the background run regenerated L4"
+  assert_eq "" "$(ls -A "$art/memory" | grep -F .promote.lock || true)" "lock released"
+}
+
+test_a_held_lock_is_waited_for() {
+  local art; art=$(_art)
+  _log "$art" --type pattern --promote "Seed the tree." >/dev/null 2>&1
+  echo 12345 > "$art/MEMORY.md"
+  mkdir "$art/memory/.promote.lock"
+  # A fresh lock: promote.sh waits for it, so keep the wait short by releasing it.
+  ( sleep 1; rmdir "$art/memory/.promote.lock" ) &
+  ARTEFACTS_DIR="$art" bash "$KIT_ROOT/memory/tools/promote.sh" >/dev/null 2>&1
+  wait
+  assert_file_not_contains "$art/MEMORY.md" "12345" "the run waited for the lock, then ran"
 }
 
 test_high_confidence_is_never_deferred() {

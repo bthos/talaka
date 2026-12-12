@@ -13,12 +13,26 @@
 #   - **Judge command:** `<your CLI>` (must accept stdin and emit one char on stdout)
 #   - **Judge samples:** `3`
 #
-# A model's answer is sampled, so one call can flip on identical inputs. The
-# verdict is therefore strict: 1 only if every sample says 1 (judge.md rule 5 —
-# disagreement between samples is uncertainty, and uncertainty is failure). The
-# first 0 ends the run. Verdicts are cached in .tlk/autoresearch/judge-cache/,
-# keyed on the full prompt (judge.md + requirement + output), the judge command
-# and N, so identical inputs return an identical verdict.
+# ONE QUESTION PER CRITERION. The requirement is split into its acceptance
+# criteria — the top-level list items of its *Acceptance…* section, or of the
+# whole text when it has none — and the judge is asked about each one on its
+# own (judge.md). A judge asked about a whole spec at once weighs it loosely; a
+# decision model (omp's `judge` role, TypeSafe Jev) needs one explicit question
+# about one observable fact. A requirement with no list is one criterion. The
+# verdict is 1 only when every criterion gets 1; the first 0 ends the run and
+# stderr names the criterion.
+#
+# A model's answer is sampled, so one call can flip on identical inputs. Each
+# criterion's verdict is therefore strict: 1 only if every sample says 1
+# (judge.md rule 5 — disagreement between samples is uncertainty, and
+# uncertainty is failure). Verdicts are cached per criterion in
+# .tlk/autoresearch/judge-cache/, keyed on the full prompt (judge.md +
+# requirement + criterion + output), the judge command and N, so identical
+# inputs return an identical verdict.
+#
+# --json prints {"verdict":…,"votes":[…],"samples":N,"cached":…,
+#   "criteria":[{"verdict":…,"votes":[…],"cached":…},…],"failed":<1-based index|null>}
+# where "votes" lists every vote in order, across criteria.
 #
 # Exit codes:
 #   0  a verdict was produced — "0" or "1" on stdout
@@ -67,7 +81,7 @@ while [ $# -gt 0 ]; do
     --no-cache)           use_cache=false; shift ;;
     --json)               as_json=true; shift ;;
     -h|--help)
-      sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,49p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) echo "Unknown arg: $1" >&2; exit 2 ;;
@@ -101,9 +115,86 @@ fi
 # Substitute placeholders. Not awk: BSD awk (macOS) rejects a -v value that
 # spans lines — and eval-set requirements always do — while gsub turns any "&"
 # in the text into the matched placeholder. Quoted bash replacement is literal.
-prompt=$(<"$JUDGE_TEMPLATE")
-prompt=${prompt//"{{requirement}}"/"$req"}
-prompt=${prompt//"{{output}}"/"$out"}
+template=$(<"$JUDGE_TEMPLATE")
+
+# ---------------------------------------------------------------------------
+# split_criteria TEXT → CRITERIA (array). Plain bash, no model: the same text
+# always splits the same way.
+#   1. An *Acceptance…* heading (any level) narrows the text to its section,
+#      up to the next heading of the same or a higher level.
+#   2. Each top-level list item (-, *, + or 1. / 1)) is a criterion, with its
+#      continuation lines and nested items; a "[ ]"/"[x]" checkbox is dropped,
+#      and so is a bare template placeholder ("AC1").
+#   3. No item: the (narrowed) text is the one criterion. Nothing narrowed and
+#      no item: the whole requirement.
+# ---------------------------------------------------------------------------
+split_criteria() {
+  local text="$1" line section="" in_sec=false sec_level=0 hashes
+  local -a lines=()
+  CRITERIA=()
+  while IFS= read -r line || [ -n "$line" ]; do lines+=( "${line%$'\r'}" ); done <<< "$text"
+
+  for line in "${lines[@]}"; do
+    if [[ $line =~ ^(#{1,6})[[:space:]] ]]; then
+      hashes=${BASH_REMATCH[1]}
+      if $in_sec && [ "${#hashes}" -le "$sec_level" ]; then break; fi
+      if ! $in_sec && [[ $line =~ [Aa]cceptance ]]; then
+        in_sec=true; sec_level=${#hashes}; continue
+      fi
+    fi
+    $in_sec && section+="$line"$'\n'
+  done
+  $in_sec && [ -n "${section//[[:space:]]/}" ] || section="$text"
+
+  local item_re='^([[:space:]]*)([-*+]|[0-9]+[.)])[[:space:]]+(.*)$'
+  local top=-1 cur="" ind
+  lines=()
+  while IFS= read -r line || [ -n "$line" ]; do lines+=( "$line" ); done <<< "$section"
+  for line in "${lines[@]}"; do
+    if [[ $line =~ $item_re ]]; then
+      ind=${#BASH_REMATCH[1]}
+      [ "$top" -ge 0 ] || top=$ind
+    fi
+  done
+  if [ "$top" -lt 0 ]; then
+    CRITERIA=( "$section" ); return 0
+  fi
+
+  _flush() {
+    local c="${cur%$'\n'}"
+    [[ $c =~ ^\[[[:space:]xX]\][[:space:]]+(.*)$ ]] && c=${BASH_REMATCH[1]}
+    [[ $c =~ ^AC[0-9]+[[:space:]]*$ ]] && c=""
+    [ -z "${c//[[:space:]]/}" ] || CRITERIA+=( "$c" )
+    cur=""
+  }
+  local started=false
+  for line in "${lines[@]}"; do
+    if [[ $line =~ $item_re ]] && [ "${#BASH_REMATCH[1]}" -le "$top" ]; then
+      local body="${BASH_REMATCH[3]}"   # _flush's own matches reset BASH_REMATCH
+      $started && _flush
+      started=true; cur="$body"$'\n'
+    elif [[ $line =~ ^#{1,6}[[:space:]] ]]; then
+      $started && _flush; started=false
+    elif $started; then
+      cur+="$line"$'\n'
+    fi
+  done
+  $started && _flush
+  [ ${#CRITERIA[@]} -gt 0 ] || CRITERIA=( "$section" )
+  return 0
+}
+split_criteria "$req"
+n_crit=${#CRITERIA[@]}
+
+# build_prompt CRITERION → PROMPT. Quoted bash replacement is literal (see above).
+build_prompt() {
+  local ctx="$req"
+  # One criterion that is the whole requirement: no need to send it twice.
+  [ "$n_crit" -gt 1 ] || [ "$1" != "$req" ] || ctx="(the criterion below is the whole requirement)"
+  PROMPT=${template//"{{requirement}}"/"$ctx"}
+  PROMPT=${PROMPT//"{{criterion}}"/"$1"}
+  PROMPT=${PROMPT//"{{output}}"/"$out"}
+}
 
 # Resolve judge command:
 #   1) .tlk/PROJECT.md  →  - **Judge command:** `<cmd>`
@@ -204,7 +295,6 @@ extract_verdict() {
 judge_err=$(mktemp "${TMPDIR:-/tmp}/tlk-judge-err.XXXXXX")
 judge_in=$(mktemp "${TMPDIR:-/tmp}/tlk-judge-in.XXXXXX")
 trap 'rm -f "$judge_err" "$judge_in"' EXIT
-printf '%s\n' "$prompt" > "$judge_in"
 
 _login_hint() {  # _login_hint <stdout> <stderr file>
   case "$1$(cat "$2" 2>/dev/null)" in *"Not logged in"*|*"/login"*|*"authentication method"*|*"API key"*)
@@ -214,8 +304,13 @@ _login_hint() {  # _login_hint <stdout> <stderr file>
 
 judge_once() {
   local raw_verdict judge_rc err_tail
+  # CLAUDECODE is unset for the judge (#66). Bagnik runs this from inside a
+  # Claude Code session, whose shell carries CLAUDECODE=1, and Claude Code
+  # builds refuse to start a `claude` under it (the nested-session guard): exit
+  # 1, nothing useful on stdout, on every sample and in --self-test. The judge
+  # is a separate one-shot process with no tools, so the guard does not apply.
   set +e
-  raw_verdict=$(TALAKA_SYNC_HOOKS=off eval "$JUDGE_CMD" <"$judge_in" 2>"$judge_err")
+  raw_verdict=$(unset CLAUDECODE; TALAKA_SYNC_HOOKS=off eval "$JUDGE_CMD" <"$judge_in" 2>"$judge_err")
   judge_rc=$?
   set -e
 
@@ -239,6 +334,13 @@ judge_once() {
         echo "  $err_tail"
       fi
       _login_hint "$raw_verdict" "$judge_err"
+      if [ "$judge_rc" -ne 0 ] && [ -z "${raw_verdict//[[:space:]]/}" ] && [ ! -s "$judge_err" ]; then
+        # Nothing at all to go on: say what to run by hand.
+        echo "  The command printed nothing on stdout or stderr. Run it by hand, from this shell:"
+        echo "    printf 'Reply with the digit 1 and nothing else.\\n' | $JUDGE_CMD; echo \"exit \$?\""
+        case "$JUDGE_CMD" in claude\ *) echo "  and \`claude --version\`; \`claude -p --debug …\` prints why it stops." ;; esac
+        echo "  Another CLI can judge instead: .tlk/PROJECT.md → - **Judge command:** \`<cmd>\`"
+      fi
       echo "  Check the judge with: $0 --self-test"
     } >&2
     return 3
@@ -247,48 +349,76 @@ judge_once() {
 }
 
 # ---------------------------------------------------------------------------
-# Cache. One small file per key: "verdict=…" and "votes=…". Only produced
+# Cache. One small file per criterion: "verdict=…" and "votes=…". Only produced
 # verdicts are cached — never a broken run, never the self-test. Written only
 # when the artefacts dir exists; the kit does not create .tlk behind your back.
 # ---------------------------------------------------------------------------
-cache_file=""
+cache_on=false
 if $use_cache && ! $self_test && [ -d "$ARTEFACTS" ]; then
   # shellcheck source=../../shared/lifecycle/tools/lib.sh
   source "$PKG_DIR/../shared/lifecycle/tools/lib.sh"
-  if key=$(kit_sha256_string "$JUDGE_CMD"$'\n'"samples=$samples"$'\n'"$prompt" 2>/dev/null) && [ -n "$key" ]; then
-    cache_file="$ARTEFACTS/autoresearch/judge-cache/$key"
-  fi
+  cache_on=true
 fi
-
-emit() {  # emit VERDICT VOTES CACHED
-  if $as_json; then
-    printf '{"verdict":%s,"votes":[%s],"samples":%s,"cached":%s}\n' "$1" "$2" "$samples" "$3"
-  else
-    echo "$1"
+cache_path() {  # cache_path PROMPT → CACHE_FILE ("" when off)
+  CACHE_FILE=""
+  $cache_on || return 0
+  local key
+  if key=$(kit_sha256_string "$JUDGE_CMD"$'\n'"samples=$samples"$'\n'"$1" 2>/dev/null) && [ -n "$key" ]; then
+    CACHE_FILE="$ARTEFACTS/autoresearch/judge-cache/$key"
   fi
 }
 
-if [ -n "$cache_file" ] && [ -f "$cache_file" ]; then
-  c_verdict=""; c_votes=""
-  while IFS='=' read -r k v || [ -n "$k" ]; do
-    case "$k" in verdict) c_verdict=$v ;; votes) c_votes=$v ;; esac
-  done < "$cache_file"
-  if { [ "$c_verdict" = 0 ] || [ "$c_verdict" = 1 ]; } && [[ $c_votes =~ ^[01](,[01])*$ ]]; then
-    [ "${VERBOSE:-}" = "1" ] && echo "judge.sh: cached verdict $c_verdict (votes $c_votes)" >&2
-    emit "$c_verdict" "$c_votes" true
-    exit 0
-  fi
-fi
-
 # ---------------------------------------------------------------------------
-# Sample. Strict: every sample must say 1; the first 0 decides.
+# Judge each criterion in turn. Strict twice over: every sample must say 1 for
+# a criterion to pass, and every criterion must pass. The first 0 decides.
 # ---------------------------------------------------------------------------
-votes=""
 final=1
-for (( i = 1; i <= samples; i++ )); do
-  judge_once || exit 3
-  votes="${votes:+$votes,}$VERDICT"
-  if [ "$VERDICT" = "0" ]; then final=0; break; fi
+all_votes=""
+crit_json=""
+all_cached=true
+failed=null
+for (( ci = 0; ci < n_crit; ci++ )); do
+  build_prompt "${CRITERIA[$ci]}"
+  cache_path "$PROMPT"
+  c_verdict=""; c_votes=""; c_cached=false
+  if [ -n "$CACHE_FILE" ] && [ -f "$CACHE_FILE" ]; then
+    while IFS='=' read -r k v || [ -n "$k" ]; do
+      case "$k" in verdict) c_verdict=$v ;; votes) c_votes=$v ;; esac
+    done < "$CACHE_FILE"
+    if { [ "$c_verdict" = 0 ] || [ "$c_verdict" = 1 ]; } && [[ $c_votes =~ ^[01](,[01])*$ ]]; then
+      c_cached=true
+      [ "${VERBOSE:-}" = "1" ] && echo "judge.sh: criterion $(( ci + 1 )): cached verdict $c_verdict (votes $c_votes)" >&2
+    else
+      c_verdict=""; c_votes=""
+    fi
+  fi
+  if ! $c_cached; then
+    all_cached=false
+    printf '%s\n' "$PROMPT" > "$judge_in"
+    c_verdict=1
+    for (( i = 1; i <= samples; i++ )); do
+      judge_once || exit 3
+      c_votes="${c_votes:+$c_votes,}$VERDICT"
+      if [ "$VERDICT" = "0" ]; then c_verdict=0; break; fi
+    done
+    if [ -n "$CACHE_FILE" ]; then
+      mkdir -p "${CACHE_FILE%/*}" 2>/dev/null || true
+      tmp="$CACHE_FILE.tmp.$$"
+      if printf 'verdict=%s\nvotes=%s\n' "$c_verdict" "$c_votes" > "$tmp" 2>/dev/null; then
+        mv -f "$tmp" "$CACHE_FILE" 2>/dev/null || rm -f "$tmp"
+      fi
+    fi
+  fi
+  all_votes="${all_votes:+$all_votes,}$c_votes"
+  crit_json="${crit_json:+$crit_json,}{\"verdict\":$c_verdict,\"votes\":[$c_votes],\"cached\":$c_cached}"
+  if [ "$c_verdict" = 0 ]; then
+    final=0; failed=$(( ci + 1 ))
+    if ! $self_test && [ "$n_crit" -gt 1 ]; then
+      first_line=${CRITERIA[$ci]%%$'\n'*}
+      echo "judge.sh: criterion $failed of $n_crit not met: ${first_line:0:160}" >&2
+    fi
+    break
+  fi
 done
 
 if $self_test; then
@@ -297,7 +427,7 @@ if $self_test; then
     exit 0
   fi
   {
-    echo "judge.sh: self-test FAILED — the judge returned 0 (votes: $votes) for a pair it cannot"
+    echo "judge.sh: self-test FAILED — the judge returned 0 (votes: $all_votes) for a pair it cannot"
     echo "  legitimately fail (requirement: contain the word BANANA; output: BANANA)."
     echo "  command: $JUDGE_CMD"
     echo "  Scores from this pipeline are not trustworthy. Fix the judge before scoring."
@@ -305,15 +435,12 @@ if $self_test; then
   exit 3
 fi
 
-if [ -n "$cache_file" ]; then
-  mkdir -p "${cache_file%/*}" 2>/dev/null || true
-  tmp="$cache_file.tmp.$$"
-  if printf 'verdict=%s\nvotes=%s\n' "$final" "$votes" > "$tmp" 2>/dev/null; then
-    mv -f "$tmp" "$cache_file" 2>/dev/null || rm -f "$tmp"
-  fi
-fi
-
 # Per program.md rule 5 the *model* answers 0 when it is uncertain; that arrives
 # here as a real verdict, and so does disagreement between samples. Tool-level
 # failures no longer masquerade as one.
-emit "$final" "$votes" false
+if $as_json; then
+  printf '{"verdict":%s,"votes":[%s],"samples":%s,"cached":%s,"criteria":[%s],"failed":%s}\n' \
+    "$final" "$all_votes" "$samples" "$all_cached" "$crit_json" "$failed"
+else
+  echo "$final"
+fi

@@ -334,4 +334,62 @@ test_teardown_keeps_a_synced_dir() {
   assert_file_contains "$a/.git/info/exclude" "/.tlk/" "still hidden from the project repo"
 }
 
+# ---------------------------------------------------------------------------
+# Your settings for every project (#121): branch `me` of the same repo.
+# Each "device" has its own user directory.
+_syncu() { local d="$1" u="$2"; shift 2; ( cd "$d" && TALAKA_USER_DIR="$u" bash talaka/shared/sync/tools/sync.sh "$@" ) </dev/null; }
+
+test_your_settings_for_every_project_travel_on_branch_me() {
+  _world; local a b; a=$(_device A); b=$(_device B)
+  mkdir -p "$a/.tlk" "$W/uA"; echo n > "$a/.tlk/x.md"
+  echo '{"models":{"gpt-9":{"input":1,"output":2}}}' > "$W/uA/prices.json"
+  _syncu "$a" "$W/uA" enable --mode=personal --remote="$W/state.git" --no-auto -y >/dev/null 2>&1 || fail "enable A"
+  assert_contains "$(_remote_files me)" "prices.json" "pushed to branch me"
+  assert_not_contains "$(_remote_files acme/app)" "prices.json" "not into the project's branch"
+  assert_not_contains "$(_remote_files me)" ".sync/" "the sync state stays local"
+
+  # Another device: connecting the project brings your prices too.
+  _syncu "$b" "$W/uB" enable --mode=personal --remote="$W/state.git" --no-auto -y >/dev/null 2>&1 || fail "enable B"
+  assert_eq '{"models":{"gpt-9":{"input":1,"output":2}}}' "$(cat "$W/uB/prices.json" 2>/dev/null)" "pulled on device B"
+
+  # A change on B reaches A on A's next sync.
+  echo '{"models":{"gpt-9":{"input":3,"output":4}}}' > "$W/uB/prices.json"
+  _syncu "$b" "$W/uB" run >/dev/null 2>&1 || fail "run B"
+  _syncu "$a" "$W/uA" run >/dev/null 2>&1 || fail "run A"
+  assert_contains "$(cat "$W/uA/prices.json")" '"input":3' "B's change reached A"
+  assert_contains "$(_syncu "$a" "$W/uA" status 2>&1)" "branch me, ok" "status names it"
+}
+
+test_nothing_to_share_creates_no_branch_me() {
+  _world; local a; a=$(_device A)
+  mkdir -p "$a/.tlk"; echo n > "$a/.tlk/x.md"
+  _syncu "$a" "$W/u-empty" enable --mode=personal --remote="$W/state.git" --no-auto -y >/dev/null 2>&1 || fail "enable"
+  assert_eq "" "$(git --git-dir="$W/state.git" branch --list me)" "no empty branch me"
+  assert_file_absent "$W/u-empty/.git" "the user directory is left alone"
+}
+
+test_project_mode_keeps_your_settings_on_this_device() {
+  _world; local a; a=$(_device A)
+  git init -q --bare "$W/origin.git"; ( cd "$a" && git remote set-url origin "$W/origin.git" )
+  mkdir -p "$a/.tlk" "$W/uA"; echo n > "$a/.tlk/x.md"; echo '{}' > "$W/uA/prices.json"
+  _syncu "$a" "$W/uA" enable --mode=project --no-auto -y >/dev/null 2>&1 || fail "enable"
+  assert_file_absent "$W/uA/.git" "not synced in project mode"
+  assert_contains "$(_syncu "$a" "$W/uA" status 2>&1)" "on this device only"
+}
+
+test_a_conflict_on_me_does_not_stop_the_project_sync() {
+  _world; local a b; a=$(_device A); b=$(_device B)
+  mkdir -p "$a/.tlk" "$W/uA"; echo n > "$a/.tlk/x.md"; echo '{"v":1}' > "$W/uA/prices.json"
+  _syncu "$a" "$W/uA" enable --mode=personal --remote="$W/state.git" --no-auto -y >/dev/null 2>&1
+  _syncu "$b" "$W/uB" enable --mode=personal --remote="$W/state.git" --no-auto -y >/dev/null 2>&1
+  echo '{"v":"B"}' > "$W/uB/prices.json"; _syncu "$b" "$W/uB" run >/dev/null 2>&1
+  echo '{"v":"A"}' > "$W/uA/prices.json"; echo more > "$a/.tlk/y.md"
+  local rc=0; _syncu "$a" "$W/uA" run >/dev/null 2>&1 || rc=$?
+  assert_eq "0" "$rc" "the project's sync still succeeds"
+  assert_contains "$(_remote_files acme/app)" "y.md" "and pushed the project's work"
+  assert_contains "$(_syncu "$a" "$W/uA" status 2>&1)" "tlk sync --me resolve" "the conflict is named, with its command"
+  _syncu "$a" "$W/uA" --me resolve --theirs >/dev/null 2>&1 || fail "resolve --me"
+  assert_eq '{"v":"B"}' "$(cat "$W/uA/prices.json")" "resolved from the remote"
+}
+
 run_tests "$@"

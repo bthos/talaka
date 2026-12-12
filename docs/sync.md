@@ -32,6 +32,8 @@ git config --global talaka.sync.remote URL
 
 **What travels and what does not.** Everything in `.tlk/` syncs except what describes *this* checkout: `.talaka.cfg`, `.talaka.files`, `.migrations`, `.base/`, `.conflicts/` (another device's would corrupt its 3-way merges and migration ledger), `PIPELINE.md` (a copy of this kit version's template — each device writes its own), and caches (`dashboard/`, `scratch/`, `usage.env`, `.sync/`). They are listed in `.tlk/.gitignore`, which the synced repo tracks.
 
+**Your settings for every project travel too.** `~/.config/talaka/` holds what is yours in every project — today your token prices, `prices.json` (`tlk price set …`). In personal mode it is synced on branch **`me`** of the same repo, by the same `tlk sync`, hooks and `init.sh`: a new device gets your prices the moment its first project connects. Project branches are named `owner/repo`, so `me` never clashes with one. The branch is created only once there is something to put on it. It follows the first repo it was connected to: a project synced to another repo leaves it alone, and `tlk sync status` says so. In project mode it stays on each device. A conflict on `me` never stops a project's sync; `tlk sync status` names it, and `tlk sync --me resolve --ours | --theirs | --manual` settles it (`tlk sync --me status | run | continue` work the same way). `TALAKA_SYNC_USER_LAYER=off` keeps it out of sync.
+
 **Nothing is overwritten.** Changes from two devices are merged by git. When both changed the same lines, the sync stops, keeps both, and says so — in the terminal, in the statusline (`sync:conflict`), and to Claude at the next session start:
 
 ```bash

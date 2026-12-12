@@ -21,13 +21,16 @@
 #
 # Usage:
 #   collect-usage.sh [--since <epoch-seconds>] [--session <id>] [--cwd <path>]
-#                    [--harness auto|claude|omp] [--transcript <file>]
+#                    [--run-start <epoch>] [--harness auto|claude|omp] [--transcript <file>]
 #                    [--agent <name>] [--pricing <file>] [--prices <file>] [--sidechain-only]
 #                    [--json|--tokens|--cost]
 #
 #   --since            Only count messages at or after this epoch second.
 #                      record-metrics.sh passes the start mark agents write
 #                      with --mark-start. Default: the whole transcript.
+#   --run-start        When the run being measured began, if before --since
+#                      (record-metrics.sh: a second row of one run). Only used
+#                      to pick the agent's subagent transcript. Default: --since.
 #   --session          Session id. Default: newest transcript for --cwd.
 #   --cwd              Project root the session ran in. Default: $PWD.
 #   --harness          Whose transcripts to read. Default: $TLK_HARNESS, else
@@ -35,7 +38,9 @@
 #                      transcript for --cwd across both harnesses.
 #   --transcript       Read this transcript file; the harness is read off its
 #                      first line. For a harness or a location the search
-#                      above does not know.
+#                      above does not know. Default: $TLK_TRANSCRIPT — set it
+#                      in the agent's environment and record-metrics.sh, which
+#                      agents call without arguments, reads it too (#70).
 #   --agent            Agent whose run this is. When one of the session's
 #                      subagent transcripts holds that agent's
 #                      `record-metrics.sh --mark-start --agent <name>` call,
@@ -48,7 +53,7 @@
 #                      to the kit template next to this script.
 #   --prices           The user's price table: any model, negotiated rates,
 #                      provider globs, aliases. Default:
-#                      <artefacts>/autoresearch/prices.json (see prices.sh).
+#                      <artefacts>/autoresearch/prices.json (see price.sh).
 #   --json             Full breakdown (default). `by_pair` lists usage per
 #                      provider/model pair: tokens, cost, and which price was
 #                      used. TLK_PROVIDER names the provider for turns whose
@@ -70,11 +75,12 @@ PROJECT_ROOT="$(pwd)"
 ARTEFACTS="${ARTEFACTS_DIR:-$PROJECT_ROOT/.tlk}"
 
 SINCE=""
+RUN_START=""
 SESSION=""
 TARGET_CWD="$PROJECT_ROOT"
 CWD_GIVEN=false
 HARNESS="${TLK_HARNESS:-auto}"
-TRANSCRIPT_ARG=""
+TRANSCRIPT_ARG="${TLK_TRANSCRIPT:-}"
 PRICING=""
 USER_PRICES=""
 SIDECHAIN_ONLY=false
@@ -84,6 +90,7 @@ MODE="json"
 while [ $# -gt 0 ]; do
   case "$1" in
     --since)          SINCE="$2"; shift 2 ;;
+    --run-start)      RUN_START="$2"; shift 2 ;;
     --session)        SESSION="$2"; shift 2 ;;
     --cwd)            TARGET_CWD="$2"; CWD_GIVEN=true; shift 2 ;;
     --harness)        HARNESS="$2"; shift 2 ;;
@@ -95,7 +102,7 @@ while [ $# -gt 0 ]; do
     --json)           MODE="json"; shift ;;
     --tokens)         MODE="tokens"; shift ;;
     --cost)           MODE="cost"; shift ;;
-    -h|--help)        sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)        sed -n '2,69p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "collect-usage: unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -253,7 +260,7 @@ else
       echo "collect-usage: no transcript for session $SESSION (harness: $HARNESS)" >&2
     else
       echo "collect-usage: no transcript found for $WANT_CWD (harness: $HARNESS; looked in $CLAUDE_PROJECTS$(_omp_roots | sed 's/^/, /' | tr -d '\n'))" >&2
-      echo "collect-usage: another harness? Pass --transcript <file>." >&2
+      echo "collect-usage: another harness? Pass --transcript <file>, or set TLK_TRANSCRIPT=<file> in its environment." >&2
     fi
     exit 3
   fi
@@ -278,7 +285,25 @@ fi
 #   otherwise       the session transcript plus its subagent files.
 # ---------------------------------------------------------------------------
 _mark_re=""
+# Does FILE hold the agent's --mark-start call made in this run? A subagent
+# file from an earlier run of the same agent holds the same call; taking it
+# counted only that old run's turns, none of them in range, and the row came
+# out "no usage rows in range" (#85). With --since (--run-start when given),
+# the call must be no older than it (a minute's slack); a file whose entries carry no timestamp passes.
+_holds_mark() {
+  grep -E -- "$_mark_re" "$1" 2>/dev/null > "$_MARK_TMP" || return 1
+  local s=${RUN_START:-$SINCE}
+  [ -n "$s" ] || return 0
+  jq -R -n -e --argjson s "$s" '
+    [ inputs | fromjson? | .timestamp
+      | if type == "number" then (if . > 100000000000 then . / 1000 else . end)
+        elif type == "string" then (sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601? // null)
+        else null end ]
+    | length == 0 or any(. == null or . >= $s - 60)' "$_MARK_TMP" >/dev/null 2>&1
+}
+_MARK_TMP=""
 if [ -n "$AGENT" ]; then
+  _MARK_TMP="$(mktemp)"
   _agent_re=$(printf '%s' "$AGENT" | sed 's/[.]/\\./g')
   _mark_re="\"command\":\"[^\"]*record-metrics\\.sh --mark-start --agent ${_agent_re}([^A-Za-z0-9_.-]|\$)"
 fi
@@ -302,7 +327,7 @@ if [ "$HARNESS" = omp ]; then
     if [ ${#_cands[@]} -gt 0 ]; then
       while IFS= read -r f; do
         [ -f "$f" ] || continue
-        if grep -Eq -- "$_mark_re" "$f" 2>/dev/null; then
+        if _holds_mark "$f"; then
           while IFS= read -r g; do FILES+=( "$g" ); done < <(_omp_tree "$f")
           break
         fi
@@ -317,7 +342,7 @@ else
     _proj_dir=$(dirname "$TRANSCRIPT")
     while IFS= read -r f; do
       [ -f "$f" ] || continue
-      if grep -Eq -- "$_mark_re" "$f" 2>/dev/null; then FILES=( "$f" ); break; fi
+      if _holds_mark "$f"; then FILES=( "$f" ); break; fi
     done < <(ls -1t "$_proj_dir"/*/subagents/*.jsonl 2>/dev/null | head -n 30 || true)
   fi
   if [ ${#FILES[@]} -eq 0 ]; then
@@ -329,6 +354,9 @@ else
   fi
 fi
 
+[ -z "$_MARK_TMP" ] || rm -f "$_MARK_TMP"
+_MARK_TMP=""
+
 # ---------------------------------------------------------------------------
 # Price tables. Never inlined in this script: the numbers go stale, and a stale
 # number baked into code is indistinguishable from an invented one. Two files,
@@ -336,7 +364,10 @@ fi
 #   tools/pricing.json  the kit's: Anthropic's list prices, with where they came
 #                       from and when they were checked
 #   prices.json         the user's: anything else. The kit never writes it.
-# The lookup itself lives in prices.jq, shared with estimate.sh.
+#                       This project's in <artefacts>/autoresearch/, yours for
+#                       every project in ~/.config/talaka/ (#121); the
+#                       project's wins.
+# The lookup itself lives in price.jq, shared with estimate.sh.
 # ---------------------------------------------------------------------------
 if [ -z "$PRICING" ]; then
   if [ -f "$ARTEFACTS/autoresearch/tools/pricing.json" ]; then
@@ -353,12 +384,19 @@ elif ! jq empty "$USER_PRICES" >/dev/null 2>&1; then
   echo "collect-usage: $USER_PRICES is not valid JSON — ignored." >&2
   USER_PRICES=""
 fi
-if [ -z "$PRICING" ] && [ -z "$USER_PRICES" ]; then
+GLOBAL_PRICES="${TALAKA_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/talaka}/prices.json"
+if [ ! -f "$GLOBAL_PRICES" ]; then
+  GLOBAL_PRICES=""
+elif ! jq empty "$GLOBAL_PRICES" >/dev/null 2>&1; then
+  echo "collect-usage: $GLOBAL_PRICES is not valid JSON — ignored." >&2
+  GLOBAL_PRICES=""
+fi
+if [ -z "$PRICING" ] && [ -z "$USER_PRICES" ] && [ -z "$GLOBAL_PRICES" ]; then
   echo "collect-usage: no pricing.json — reporting tokens, cost null." >&2
 fi
-PRICES_JQ="$SELF_DIR/prices.jq"
+PRICES_JQ="$SELF_DIR/price.jq"
 if [ ! -f "$PRICES_JQ" ]; then
-  echo "collect-usage: prices.jq missing next to this script — re-run update.sh." >&2
+  echo "collect-usage: price.jq missing next to this script — re-run update.sh." >&2
   exit 1
 fi
 
@@ -369,6 +407,7 @@ SINCE_ARG="${SINCE:-0}"
 _PRICE_TMP="$(mktemp)"; printf 'null\n' > "$_PRICE_TMP"
 _PRICE_FILE="${PRICING:-$_PRICE_TMP}"
 _USER_FILE="${USER_PRICES:-$_PRICE_TMP}"
+_GLOBAL_FILE="${GLOBAL_PRICES:-$_PRICE_TMP}"
 # Must end in a true command: bash takes the EXIT trap's last status as the
 # script's exit status, so a bare `[ -n "" ]` here would report failure on every
 # successful run — and callers gate on that status.
@@ -376,6 +415,7 @@ _ROWS_TMP=""
 cleanup() {
   [ -n "$_PRICE_TMP" ] && rm -f "$_PRICE_TMP"
   [ -n "$_ROWS_TMP" ] && rm -f "$_ROWS_TMP"
+  [ -n "$_MARK_TMP" ] && rm -f "$_MARK_TMP"
   return 0
 }
 trap cleanup EXIT
@@ -476,15 +516,22 @@ else
   esac
 fi
 
-result=$(jq -s \
+# Only lines with a `"usage"` key reach jq (#76). A transcript runs to tens of
+# MB, nearly all of it tool output, and parsing every line of it was most of a
+# 30-second record-metrics.sh on Git Bash. Inside a JSON string the key's quotes
+# are escaped (\"usage\"), so the match is a real key. Lines are parsed one by
+# one (fromjson?): the live file's last line, mid-write, is skipped instead of
+# failing the whole slurp.
+result=$({ grep -h -F '"usage"' -- "${SUM_FILES[@]}" 2>/dev/null || true; } | jq -n -R \
   --argjson since "$SINCE_ARG" \
   --argjson sidechain_only "$([ "$SIDECHAIN_ONLY" = true ] && echo true || echo false)" \
   --arg provider_default "$PROVIDER_DEFAULT" \
-  --slurpfile kit_arr "$_PRICE_FILE" --slurpfile user_arr "$_USER_FILE" "$(cat "$PRICES_JQ")"'
+  --slurpfile kit_arr "$_PRICE_FILE" --slurpfile user_arr "$_USER_FILE" --slurpfile global_arr "$_GLOBAL_FILE" "$(cat "$PRICES_JQ")"'
   def tok: .input + .cache_write_5m + .cache_write_1h + .cache_write_untyped + .cache_read + .output;
-  any_table as $priced
+  [ inputs | fromjson? | objects ] as $all
+  | any_table as $priced
   | kit_table as $pricing
-  | [ .[]
+  | [ $all[]
       | select(.message.usage != null)
       | select(($sidechain_only | not) or (.isSidechain == true))
       | select(
@@ -567,7 +614,7 @@ result=$(jq -s \
       first_party_priced: ($pairs | map(select(.price_source == "first-party"
                               and (.provider | IN("anthropic", "unknown") | not))
                               | .provider + "/" + .model) | unique) }
-' "${SUM_FILES[@]}")
+')
 
 n=$(printf '%s' "$result" | jq -r '.messages')
 if [ "$n" -eq 0 ]; then
@@ -576,11 +623,11 @@ if [ "$n" -eq 0 ]; then
 fi
 
 unpriced=$(printf '%s' "$result" | jq -r '.unpriced_models | join(",")')
-[ -z "$unpriced" ] || echo "collect-usage: no price for model(s): $unpriced — priced at the default model's rate. Price them: prices.sh set <model> --input N --output N" >&2
+[ -z "$unpriced" ] || echo "collect-usage: no price for model(s): $unpriced — priced at the default model's rate. Price them: price.sh set <model> --input N --output N" >&2
 harness_priced=$(printf '%s' "$result" | jq -r '.harness_priced_models | join(",")')
 [ -z "$harness_priced" ] || echo "collect-usage: no price for model(s): $harness_priced — priced from the $HARNESS transcript's own cost figure." >&2
 first_party=$(printf '%s' "$result" | jq -r '.first_party_priced | join(",")')
-[ -z "$first_party" ] || echo "collect-usage: no provider price for $first_party — priced at Anthropic's list price. For the real rate: prices.sh set <model> --provider <name> …" >&2
+[ -z "$first_party" ] || echo "collect-usage: no provider price for $first_party — priced at Anthropic's list price. For the real rate: price.sh set <model> --provider <name> …" >&2
 
 # Say it out loud when the price table has never been fetched. A cost computed
 # from seed values is a real number from a possibly stale table, and the

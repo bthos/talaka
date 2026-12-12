@@ -133,7 +133,9 @@ mkdir -p "$prop_dir/$(dirname "$rel")"
 mut_err=$(mktemp "${TMPDIR:-/tmp}/tlk-mutate-err.XXXXXX")
 trap 'rm -f "$mut_err"' EXIT
 mut_rc=0
-printf '%s\n' "$mutate_prompt" | TALAKA_SYNC_HOOKS=off claude -p --allowedTools 'none' > "$prop_dir/$rel" 2>"$mut_err" || mut_rc=$?
+# --tools "": no tools (--allowedTools only pre-approves them). CLAUDECODE unset:
+# run from inside a session, claude otherwise refuses to start nested (#66).
+printf '%s\n' "$mutate_prompt" | ( unset CLAUDECODE; TALAKA_SYNC_HOOKS=off claude -p --tools "" ) > "$prop_dir/$rel" 2>"$mut_err" || mut_rc=$?
 
 # A failed `claude -p` still prints something — "Not logged in · Please run
 # /login" — and that text must never become the proposed agent file.

@@ -93,8 +93,11 @@ if [ -f "$PRICE_FILE" ]; then
     fi
   fi
 fi
+if [ -f "${TALAKA_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/talaka}/prices.json" ]; then
+  price_note="${price_note:+$price_note; }your rates for every project: ~/.config/talaka/prices.json"
+fi
 if [ -f "$ARTEFACTS/autoresearch/prices.json" ]; then
-  price_note="${price_note:+$price_note; }your own rates: prices.json"
+  price_note="${price_note:+$price_note; }this project's rates: prices.json"
 fi
 
 cutoff=$(( $(date +%s) - DAYS * 86400 ))

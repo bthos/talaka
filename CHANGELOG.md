@@ -10,6 +10,159 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — the judge asks one question per acceptance criterion
+
+- **`judge.sh` splits the requirement into its acceptance criteria** (the top-level list
+  items of the *Acceptance…* section, or of the whole text when there is none) and asks
+  about each one separately, with the whole requirement as context. The verdict is `1` only
+  when every criterion is met; the first unmet one ends the run and is named on stderr.
+  A requirement with no list is one question, as before. The split is deterministic text
+  processing, no model.
+- **Why:** a judge weighs a whole spec loosely, and a decision model (omp's `judge` role,
+  TypeSafe Jev) only answers one explicit question about one observable fact. This is the
+  shape such a judge needs.
+- **`judge.md`** now has a `{{criterion}}` placeholder; rule 4 says to judge only that
+  criterion. Stricter, not looser: a spec passes only criterion by criterion.
+- **Cache and `--json`:** verdicts are cached per criterion; `--json` adds `criteria` and
+  `failed`. Old cache entries no longer match and are simply not used. Scores before and
+  after this change are not comparable; Veles compares within a round, so ratchets are
+  unaffected.
+- **Doctor test** no longer hangs where a wrapper heading PATH (a hosted session's `rm`
+  guard) hands off to the next one on PATH: the sandbox takes basic utilities from
+  `/usr/bin` or `/bin`.
+
+### Fixed — field reports: metrics, estimates, memory writes, the judge
+
+- **Estimates and metrics without AutoResearch (#123).** `PIPELINE.md` called
+  `estimate.sh` at the estimate gate whether or not AutoResearch was set up, and it is
+  opt-in. Now the coordinator skips estimates, model trials, metrics and the pace
+  look-ahead when `.tlk/autoresearch/tools/estimate.sh` is absent, and says once how
+  to turn it on (`init.sh --with-autoresearch`) instead of reporting a kit error.
+- **A second row of one run is measured (#85).** `record-metrics.sh` removed the start
+  mark with the first row, so a worker recording two features got `wall_ms: null` on the
+  second. The mark now moves on to the row's end (`<epoch> continued <run start>`); the
+  next `--mark-start` replaces it.
+- **The right subagent transcript (#85).** `collect-usage.sh --agent` took the newest
+  subagent file holding the agent's `--mark-start`, even one from an earlier run, and
+  then found "no usage rows in range". The mark must now be no older than the run's
+  start (`--since`, or the new `--run-start` for a continued mark).
+- **`TLK_TRANSCRIPT` (#70).** Names the transcript to measure for a harness
+  `collect-usage.sh` does not find itself; `record-metrics.sh`, which agents call with no
+  transcript argument, passes it on.
+- **Faster `record-metrics.sh` (#76).** Only transcript lines with a `"usage"` key are
+  parsed — transcripts are mostly tool output — and a line cut off mid-write is skipped
+  instead of failing the whole read.
+- **`log.sh` returns before the full promotion (#76).** The interval-triggered
+  `promote.sh` run (10–25 s on Git Bash) goes to the background; a high-confidence entry
+  still reaches L3 before the command returns. `promote.sh` takes a lock
+  (`.tlk/memory/.promote.lock`), so the background run, the Stop hook and `tick.sh` never
+  rewrite L3 at once. `TALAKA_MEMORY_PROMOTE_BG=0` keeps it in the foreground; `--promote`
+  always is.
+- **The judge runs from inside a session (#66).** `judge.sh` and `mutate-agent.sh` unset
+  `CLAUDECODE` for their `claude -p` call: under Bagnik the shell carries it, and claude
+  refuses to start nested — exit 1, nothing printed, on every sample. A judge that fails
+  without printing anything now says what to run by hand. `mutate-agent.sh` also moves
+  from `--allowedTools 'none'` (which restricted nothing) to `--tools ""`.
+
+### Added — `contradictions-resolving`: inventive problem solving (TRIZ)
+
+- **A new side-loop skill** for the moment a worker is about to pick A over B and pay for it.
+  It finds the contradiction that makes the choice look forced and resolves it instead
+  of compromising: function → model → technical and physical contradiction → ideal final
+  result → resources → separation → principles → at least five concept cards. It recommends
+  one or two; the stuck worker chooses. Never decides, never builds, never invokes.
+- **Built against the model's pull to the obvious answer:** sections are filled in order
+  (concepts before the PC and the IFR are discarded), a *compromise detector* sets aside
+  "tune the threshold / make it configurable / add capacity", and a *stop rule* returns at
+  once when there is no contradiction rather than inventing one.
+- **Modes:** `quick` (default), `full` (ARIZ-85V, adapted), `predict` (laws and trends of
+  system evolution), `subvert` (anti-TRIZ: "how would I make it fail?").
+- **References, read when their step comes:** the 40 principles with software readings,
+  separation, resources, ARIZ, the 76 standards read as interactions, evolution trends,
+  operators against psychological inertia (size-time-cost, smart little people, nine windows).
+- **`new-session.sh <slug> [feature-path]`** writes `triz-<slug>.md` into the feature, or
+  creates `.tlk/features/YYYY-MM-DD-triz-<slug>/` when run standalone.
+- **Evals:** six hand-written cases in `evals/` (five with a known inventive answer and a
+  tempting compromise, one with no contradiction), run with `run-evals.sh` through the kit's
+  generator and judge. They stay out of Veles' eval-set, which scores every agent.
+- **Coordinator:** offers it in one line when a return reports a forced trade-off or a fix
+  loop trades the same two failures; routes the cards back to the worker that was stuck.
+
+### Changed — `tlk price` (was `tlk prices`)
+
+- The command is `tlk price`, and its scripts are `price.sh` and `price.jq`
+  (were `prices.sh`, `prices.jq`). No alias: the old name is gone. The data
+  files `prices.json` and `pricing.json` keep their names.
+- Migration 003 removes the old installed copies from
+  `.tlk/autoresearch/tools/` on the next `update.sh` when they are untouched;
+  an edited copy is kept with a warning, for you to carry your edits over.
+
+### Added — your prices for every project, synced (#121)
+
+- **`~/.config/talaka/prices.json`**: your token prices for all your projects
+  (`$XDG_CONFIG_HOME/talaka`, or `TALAKA_USER_DIR`). The lookup is now *this project's
+  `prices.json` → yours → the kit's `pricing.json`*; a project overrides only the models it
+  names. Rows priced from it record `price_source: "global"`.
+- **`price.sh set | unset | alias | unalias` write your table for every project by default**;
+  `--project` writes this project's. *Behaviour change:* before, they wrote the project's.
+- **`price.sh promote [<model>…]`** moves this project's entries into your table. One your table
+  prices differently stays in the project and is named (exit 1); nothing is overwritten.
+- `price.sh show` prints both tables; `which` says which one a price comes from. The dashboard
+  reads your table too (Cost → Prices).
+- **`tlk sync` syncs it between your devices** on branch **`me`** of the same repo, in personal
+  mode: every project sync (command, hooks, `init.sh`) syncs it too, and a new device gets your
+  prices with its first project. The branch appears only once there is something on it. A
+  conflict there never stops the project's sync: `tlk sync status` names it, `tlk sync --me
+  resolve …` settles it. Project mode keeps it on each device. `TALAKA_SYNC_USER_LAYER=off`
+  turns it off.
+
+### Changed — `tlk` actions, described plainly
+
+- Every action's label and description rewritten: what it is in a few words, then one sentence
+  on what you get and the arguments it takes. No internals (memory layers, hashes, script names).
+  Keys are unchanged.
+- A new **Reports** group (`replay`, `diet`, `prices`, `issues`) out of *Maintenance & memory*,
+  now just *Maintenance*. `components` moves to *Setup*.
+- **`tlk help`** (also `--help`) lists every action with its description, grouped, instead of
+  bare labels.
+- `tlk replay <slug>` replays that feature (it ran `--all` and ignored the slug); `tlk price
+  --all` lists every model and its price (`price.sh missing --all` = `price.sh used`).
+
+### Added — every model in use, and the command that prices it
+
+- **`price.sh used [--json]`**: every provider/model in measured rows, unpriced first, with its
+  tokens, today's price and the table it comes from. `price.sh missing` now prints the
+  `price.sh set <model> --input N --output N` line for each unpriced model.
+- **Cost → Prices → Models in use** replaces *Unpriced models*: every model, where its price came
+  from, and a Copy button with the `price.sh set` command on each unpriced one. A model priced
+  since its rows were written (in `prices.json` or a newer `pricing.json`) no longer shows as
+  unpriced. `prices.json` is still written only by `price.sh`, never automatically: an
+  empty entry would price a model at $0 instead of warning about it.
+
+### Added — estimate calibration chart (#112)
+
+- **Cost → Estimates vs actual** plots every closed estimate: the typical estimate across, the
+  tokens the feature actually took up, on log scales, with the on-target diagonal and a ×1.5
+  band. Hover names the feature and its usual range; a click opens its Estimate tab. Hidden
+  below three closed estimates.
+- A new figure beside it: **in the usual range** — how many features landed inside the
+  estimate's p25–p75. A well-calibrated estimate lands there about half the time.
+- `estimate.sh --close` now keeps `est_p25_tokens` and `est_p75_tokens` in
+  `runs/estimates.jsonl`. Older rows take the range from the feature's own `estimate.json`.
+
+### Added — context diet (#99)
+
+- **`diet.sh` / `tlk diet [--features N] [--json]`** lists what the project carries and never
+  uses, for you to decide on: skills and agents with no run in the last N features (default 10)
+  — no `cost.jsonl` row and no Skill call, subagent launch or slash command in the project's
+  Claude Code transcripts — and curated (L3) memory entries no search returned. Without
+  transcripts, a skill that records no metrics of its own is listed as *unknown* rather than
+  unused. Nothing is removed. Skills correlated with gate failures (the idea's third list) are
+  left out: correlation over a handful of features would mislead more than it helps.
+- **`memory/tools/search.sh` logs its L3 hits** to `.tlk/memory/search-hits.tsv` (time, then the
+  ids it returned), both backends, last 10000 searches. `TALAKA_SEARCH_LOG=0` turns it off. The
+  dashboard does not read it.
+
 ### Added — `tlk watch` (#102)
 
 - **`feature-status.sh --watch [--interval N] [--once]`**: a live view for a second terminal or

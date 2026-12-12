@@ -20,6 +20,11 @@
 #     calls pick it up.
 #   - --promote forces a run; --no-promote skips promotion entirely (no L3
 #     write either).
+#   - a full run the interval triggers goes to the background (#76): this
+#     command returns once the entry is written (and, for high, curated), and
+#     L3/L4 refresh a few seconds later. promote.sh's lock keeps it from
+#     overlapping another run. TALAKA_MEMORY_PROMOTE_BG=0 runs it in the
+#     foreground, as --promote always does.
 #
 #   observed → logged (L2, here) → curated (L3, via promote.sh) → …
 #
@@ -174,8 +179,21 @@ else
 fi
 
 if $run_promote && [ -x "$SELF_DIR/promote.sh" ]; then
-  ARTEFACTS_DIR="$ARTEFACTS" "$SELF_DIR/promote.sh" >/dev/null 2>&1 || true
-  echo "Promotion run complete (L3/L4 refreshed)."
+  if $FORCE_PROMOTE || [ "${TALAKA_MEMORY_PROMOTE_BG:-1}" = 0 ]; then
+    ARTEFACTS_DIR="$ARTEFACTS" "$SELF_DIR/promote.sh" >/dev/null 2>&1 || true
+    echo "Promotion run complete (L3/L4 refreshed)."
+  else
+    # The single-shot contract does not wait for the background run.
+    if [ "$CONFIDENCE" = "high" ]; then
+      ARTEFACTS_DIR="$ARTEFACTS" bash "$SELF_DIR/promote.sh" --single-shot "$DAILY" || true
+    fi
+    # Claim the interval now, so writes in the next seconds do not start more.
+    printf '%s\n' "$NOW" > "$STAMP" 2>/dev/null || true
+    # Every stream closed: a harness waiting for the command's output would
+    # otherwise wait for promote.sh too.
+    ( ARTEFACTS_DIR="$ARTEFACTS" "$SELF_DIR/promote.sh" </dev/null >/dev/null 2>&1 & )
+    echo "Promotion started in the background (L3/L4 refresh in a few seconds)."
+  fi
 elif ! $NO_PROMOTE; then
   # Single-shot contract: a high entry reaches L3 now; promote.sh writes it.
   if [ "$CONFIDENCE" = "high" ] && [ -x "$SELF_DIR/promote.sh" ]; then

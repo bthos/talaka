@@ -8,6 +8,9 @@
 #   index.html     a copy of the kit's viewer.html
 #   manifest.js    TLK.manifest({...})       every file: path, size, mtime, chunk id
 #   data/c<N>.js   TLK.chunk("<path>",`…`)   one per text file, content verbatim
+#                  …and "user_prices": your price table for every project
+#                  (~/.config/talaka/prices.json, #121) as text, or null — it
+#                  lives outside .tlk/, so it is not a file of the snapshot
 #   params.js      TLK.params({...})         the kit's parameter registry
 #                  (shared/config/parameters.tsv) and the values of its
 #                  environment settings found in .claude/settings.local.json and
@@ -257,9 +260,15 @@ case "$SELF_DIR" in                  # kit path, for the commands the page shows
   *)                                 kit_dir=$SELF_DIR/../.. ;;
 esac
 relpath "$kit_dir"; jstr "$REPLY"; j_kit=$REPLY
+j_uprices=null
+_uprices="${TALAKA_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/talaka}/prices.json"
+if [ -f "$_uprices" ]; then
+  _txt=""; IFS= read -r -d '' _txt < "$_uprices" || true
+  jstr "$_txt"; j_uprices=$REPLY
+fi
 {
-  printf 'TLK.manifest({"v":1,"generated":"%s","root":%s,"project":%s,"artefacts":%s,"wiki":%s,"kit":%s,"files":[\n' \
-    "$NOW" "$j_root" "$j_proj" "$j_art" "$j_wiki" "$j_kit"
+  printf 'TLK.manifest({"v":1,"generated":"%s","root":%s,"project":%s,"artefacts":%s,"wiki":%s,"kit":%s,"user_prices":%s,"files":[\n' \
+    "$NOW" "$j_root" "$j_proj" "$j_art" "$j_wiki" "$j_kit" "$j_uprices"
   n=${#entries[@]} i=0
   for e in "${entries[@]}"; do
     i=$((i + 1))

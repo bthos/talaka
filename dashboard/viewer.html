@@ -453,7 +453,7 @@ function isText(p){const b=p.split("/").pop();if(!b.includes("."))return true;
 
 const Snap={kind:"snapshot",
   async list(){TLK._m=null;await loadScript("manifest.js?t="+Date.now());const m=TLK._m;if(!m||!Array.isArray(m.files))throw new Error("manifest.js is not a dashboard manifest");
-    META={root:m.root,project:m.project,art:m.artefacts||".tlk",wiki:m.wiki||"wiki",kit:m.kit||"talaka",generated:m.generated};
+    META={root:m.root,project:m.project,art:m.artefacts||".tlk",wiki:m.wiki||"wiki",kit:m.kit||"talaka",generated:m.generated,userPrices:m.user_prices||null};
     OWNER={root:m.root||"",project:m.project||"",art:m.artefacts||".tlk"};
     return m.files.map(([path,size,mtime,id])=>({path,size,mtime,id,text:id!=null}))},
   read(f){return new Promise((res,rej)=>{TLK._w.set(f.path,res);
@@ -509,7 +509,7 @@ const txt=p=>{const t=TEXT.get(p);return t&&t.sig===sig(FILES.get(p)||{})?t.text
 function areaOf(path){const a=META.art+"/",w=META.wiki+"/";if(path.startsWith(a))return["A",path.slice(a.length)];if(path.startsWith(w))return["W",path.slice(w.length)];return["?",path]}
 function isHot(f){if(!f.text)return false;const [ar,rel]=areaOf(f.path);if(ar==="W")return rel.endsWith(".md");if(ar!=="A")return false;
   if(/^(features|archive|goals|audits|maps|debug|side-tasks)\/.+\/(handoff-log\.md|deferred\.md|summary\.md|goal\.md|metrics\.jsonl|estimate\.json|uat\.jsonl|LESSONS\.md|brief\.md|outcome\.md)$/.test(rel))return true;
-  if(rel.startsWith("memory/"))return rel!=="memory/index.jsonl";
+  if(rel.startsWith("memory/"))return!/^memory\/(index\.jsonl|search-hits\.tsv)$/.test(rel);
   return rel.startsWith("autoresearch/runs/")||rel.startsWith("proposed-patches/")||ART_TOPS.includes(rel)}
 async function ensure(list,onProgress){
   const need=list.filter(f=>f&&f.text&&(TEXT.get(f.path)||{}).sig!==sig(f));if(!need.length)return 0;
@@ -630,7 +630,7 @@ function build(){NOW=new Date();
 
   /* memory */
   const facts=[],fby=new Map();let l2=0,l2Days=0;
-  const memFiles=A.filter(([rel])=>rel.startsWith("memory/")&&!/^memory\/(SCHEMA\.md|index\.jsonl)$/.test(rel));
+  const memFiles=A.filter(([rel])=>rel.startsWith("memory/")&&!/^memory\/(SCHEMA\.md|index\.jsonl|search-hits\.tsv)$/.test(rel));
   const daily=new Map();
   for(const [rel,f] of memFiles){const base=rel.slice(7);const dm=base.match(/^(\d{4}-\d{2}-\d{2})\.md(\.compact)?$/);const t=txt(f.path);if(t==null)continue;
     if(dm){const prev=daily.get(dm[1]);if(!prev||dm[2])daily.set(dm[1],{t,f})}
@@ -668,6 +668,9 @@ function build(){NOW=new Date();
   const prog=artText("autoresearch/program.md");const lm=prog&&prog.match(/λ\s*=\s*([0-9.]+)/);const lambda=lm?+lm[1]:0.3;
   const targets=[...new Set(rounds.map(r=>r.target))];
   const userPrices=artText("autoresearch/prices.json")!=null;
+  // Model ids either price table names (models, provider models, aliases): priced now, whatever older rows recorded.
+  const pricedNames=new Set();[artText("autoresearch/prices.json"),artText("autoresearch/tools/pricing.json"),META.userPrices].forEach(x=>{let t=null;try{t=JSON.parse(x||"null")}catch(_){}
+    if(!t||typeof t!=="object")return;[t.models,t.aliases,...Object.values(t.providers||{}).map(p=>p&&p.models)].forEach(o=>Object.keys(o||{}).forEach(k=>pricedNames.add(k)))});
   let pricingAge=null;const pj=artText("autoresearch/tools/pricing.json");if(pj){try{const p=JSON.parse(pj);const d=D(p._fetched||p._verified);if(d)pricingAge=Math.floor((NOW-d)/DAY)}catch(e){}}
 
   /* wiki */
@@ -688,7 +691,7 @@ function build(){NOW=new Date();
   const ej=artText("autoresearch/runs/estimates.jsonl");const estimates=ej?parseJsonl(ej).filter(r=>r&&r.ratio>0).map(r=>({...r,t:new Date(r.ts)})):[];
 
   const all=[...items.values()].sort((a,b)=>(b.start||0)-(a.start||0)||a.slug.localeCompare(b.slug));
-  M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,runLogs,targets,lambda,pricingAge,userPrices,wiki,wby,wikiIndex,orphans,broken,issues,conflicts,estimates};
+  M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,runLogs,targets,lambda,pricingAge,userPrices,pricedNames,wiki,wby,wikiIndex,orphans,broken,issues,conflicts,estimates};
   M.features=all.filter(i=>i.kind==="feature");M.archived=all.filter(i=>i.kind==="archived");M.goals=all.filter(i=>i.kind==="goal");M.other=all.filter(i=>["audit","map","debug"].includes(i.kind));M.sides=all.filter(i=>i.kind==="side");
   M.inbox=buildInbox();return M}
 
@@ -1002,7 +1005,7 @@ function vCost(){
   <div class="grid two" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
     <section class="panel"><div class="ph"><h2>By feature and goal</h2><span class="r muted" style="font-size:12px">Click a column to sort</span></div><div class="tw" id="ft"></div></section>
     <section class="panel"><div class="ph"><h2>By worker</h2></div><div class="pb">${whos.map(w=>`<div class="hb" style="grid-template-columns:150px minmax(0,1fr) 64px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${chip(w.who,{sm:true})}</span><span class="tr"><i style="width:${w.cost/wmax*100}%;background:${AG[akey(w.who)].c}"></i></span><span class="num" style="text-align:right" data-tip="${w.meas}/${w.runs} runs measured · ${kfmt(w.tokens)} tokens${w.acc.length?` · mean accuracy ${(w.acc.reduce((a,b)=>a+b,0)/w.acc.length).toFixed(2)}`:""}">${usd(w.cost)}</span></div>`).join("")}
-      <p class="note" style="margin:12px 0 0">Measured from the session transcripts and priced per model and per token kind: your prices.json first, then the kit's pricing.json.</p></div></section>
+      <p class="note" style="margin:12px 0 0">Measured from the session transcripts and priced per model and per token kind: this project's prices.json first, then yours for every project (~/.config/talaka/prices.json), then the kit's pricing.json.</p></div></section>
   </div>
   <div class="grid two" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);margin-top:14px">
     <section class="panel"><div class="ph"><h2>Models</h2><span class="r muted" style="font-size:12px">which model is cheaper for each worker — fairest comparison first</span></div><div class="tw">${modelTable(rows)}</div></section>
@@ -1013,19 +1016,23 @@ function vCost(){
   $("#sb").innerHTML=stacked(data,Math.max(560,$("#sb").clientWidth));costTable(rows)}
 /* Where measured rows got their prices (#118), and the models no table prices:
    charged at the harness's own figure or the default rate until someone prices them. */
-function pricePanel(rows){const src={},miss=new Map();
+function pricePanel(rows){const src={},use=new Map();
   rows.filter(r=>r.source==="measured"&&r.models).forEach(r=>r.models.forEach(m=>{if(!m||typeof m!=="object")return;
     const s=m.price_source||"unknown",t=m.tokens||0;src[s]=(src[s]||0)+t;
-    if(s==="default"||s==="harness"){const k=(m.provider||"unknown")+"/"+(m.model||"unknown"),e=miss.get(k)||{k,model:m.model||"unknown",s:new Set(),tok:0,n:0};e.s.add(s);e.tok+=t;e.n++;miss.set(k,e)}}));
+    const k=(m.provider||"unknown")+"/"+(m.model||"unknown"),e=use.get(k)||{k,model:m.model||"unknown",s:new Set(),tok:0,n:0};e.s.add(s);e.tok+=t;e.n++;use.set(k,e)}));
   const total=Object.values(src).reduce((a,b)=>a+b,0),tools=`${META.art}/autoresearch/tools`;
   if(!total)return empty("No priced rows yet","Measured rows record where each price came from.");
-  const LBL={user:"your prices.json",provider:"kit table — provider rate","first-party":"kit table — list price",harness:"the harness's own figure",default:"default rate — a guess",unknown:"not recorded (older rows)"};
-  const order=["user","provider","first-party","harness","default","unknown"];
+  const LBL={user:"this project's prices.json",global:"your prices for every project",provider:"kit table — provider rate","first-party":"kit table — list price",harness:"the harness's own figure",default:"default rate — a guess",unknown:"not recorded (older rows)"};
+  const SHORT={user:"project",global:"every project",provider:"kit · provider","first-party":"kit · list",harness:"harness figure",default:"default rate",unknown:"not recorded"};
+  const order=["user","global","provider","first-party","harness","default","unknown"];
   let h=`<div>${order.filter(k=>src[k]).map(k=>`<div class="hb" style="grid-template-columns:220px minmax(0,1fr) 90px"><span>${LBL[k]}</span><span class="tr"><i style="width:${src[k]/total*100}%;background:${k==="default"?"var(--warn,#c80)":"var(--accent)"}"></i></span><span class="num" style="text-align:right">${kfmt(src[k])} tok</span></div>`).join("")}</div>`;
-  const ms=[...miss.values()].sort((a,b)=>b.tok-a.tok);
-  h+=ms.length?`<h3 class="mh">Unpriced models <span class="muted">— most tokens first; price these first</span></h3><table class="tbl"><thead><tr><th>Provider / model</th><th class="r">Tokens</th><th class="r">Entries</th><th>Charged at</th></tr></thead><tbody>${ms.map(e=>`<tr><td class="mono" style="font-size:12px">${esc(e.k)}</td><td class="r num">${kfmt(e.tok)}</td><td class="r num">${e.n}</td><td>${[...e.s].map(x=>`<span class="badge ${x==="default"?"b-warn":"b-info"}">${x==="default"?"default rate":"harness figure"}</span>`).join(" ")}</td></tr>`).join("")}</tbody></table>${cmdBox(`bash ${tools}/prices.sh set ${ms[0].model} --input N --output N`)}`
-    :`<p class="note" style="margin:10px 0 0">Every measured model has a price.</p>`;
-  return h+`<p class="note" style="margin:10px 0 0">${M.userPrices?"Your own rates: prices.json (wins over the kit's table).":"No prices.json — every price is the kit's list price."} <span class="mono">bash ${esc(tools)}/prices.sh missing</span> lists what still needs a price.</p>`}
+  // Every model the measured rows used. Unpriced = its latest rows fell back to the harness figure or the default rate.
+  // A model priced since those rows were written (price.sh set, a newer pricing.json) is not unpriced any more.
+  const unpriced=e=>(e.s.has("default")||e.s.has("harness"))&&!M.pricedNames.has(e.model);
+  const ms=[...use.values()].sort((a,b)=>(unpriced(b)-unpriced(a))||b.tok-a.tok),nu=ms.filter(unpriced).length;
+  h+=`<h3 class="mh">Models in use <span class="muted">— ${nu?`${nu} without a price, listed first`:"every one has a price"}</span></h3><table class="tbl"><thead><tr><th>Provider / model</th><th class="r">Tokens</th><th class="r">Entries</th><th>Priced from</th><th></th></tr></thead><tbody>${ms.map(e=>{const cmd=`bash ${tools}/price.sh set ${e.model} --input N --output N`;/* for every project; add --project for this one only */
+    return `<tr><td class="mono" style="font-size:12px;overflow-wrap:anywhere">${esc(e.k)}</td><td class="r num">${kfmt(e.tok)}</td><td class="r num">${e.n}</td><td>${[...e.s].sort((a,b)=>order.indexOf(a)-order.indexOf(b)).map(x=>`<span class="${x==="default"?"badge b-warn":x==="harness"?"badge b-info":"chip"}">${SHORT[x]||esc(x)}</span>`).join(" ")}${!unpriced(e)&&(e.s.has("default")||e.s.has("harness"))?' <span class="chip" data-tip="Its older rows were charged at that figure; a table prices it now.">priced since</span>':""}</td><td class="r">${unpriced(e)?`<button class="tbtn" data-copy="${esc(cmd)}" data-tip="${esc(cmd)}<br>N is USD per million tokens. Sets it for every project; add --project for this one only.">Copy</button>`:""}</td></tr>`}).join("")}</tbody></table>`;
+  return h+`<p class="note" style="margin:10px 0 0">${[M.userPrices?"This project's rates: prices.json.":"",META.userPrices?"Yours for every project: ~/.config/talaka/prices.json.":""].filter(Boolean).join(" ")||"No price table of your own — every price is the kit's list price."} <span class="mono">bash ${esc(tools)}/price.sh used</span> shows each model's price today; <span class="mono">price.sh missing</span> the command for each unpriced one.</p>`}
 /* Which provider/model pair did each worker's runs use, and what did a run cost on each.
    Same rules as analyze-metrics.sh --by-model: a verdict only with ≥ 3 runs on both sides. */
 function modelTable(rows){const med=a=>{const s=a.slice().sort((x,y)=>x-y),n=s.length;return n?n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2:null};
@@ -1063,10 +1070,34 @@ function modelFair(){const med=a=>{const s=a.filter(v=>v!=null).sort((x,y)=>x-y)
       ps.forEach((p,i)=>{const r=i&&b.c>0&&p.c!=null?p.c/b.c:null;h+=`<tr><td>${i?"":chip(rowWho(a),{sm:true})}</td><td class="mono" style="font-size:12px">${esc(p.pair)}</td><td class="r num">${p.n}</td><td class="r num">${p.w==null?"—":"×"+p.w.toFixed(2)}</td><td class="r num">${usd(p.c)}</td><td style="white-space:normal;min-width:140px">${i?(r==null?"":"×"+r.toFixed(2)+" ")+badge(verdict(r,p.n,b.n)):"—"}</td></tr>`})}
     h+=`</tbody></table>`}
   return h}
+/* Calibration (#112): each closed estimate as a point, the typical estimate across, what it
+   actually took up. Log scales: features differ by orders of magnitude. On the diagonal the
+   estimate was right; the shaded band is within ×1.5. Hidden below three points. */
+function estItem(e){const slug=String(e.feature||"").split("/").pop();return M.items.find(i=>i.dir.split("/").pop()===slug)||null}
+function estBand(e){if(e.est_p25_tokens!=null&&e.est_p75_tokens!=null)return[e.est_p25_tokens,e.est_p75_tokens];
+  const it=estItem(e),t=it&&it.est&&((it.est.first||it.est).tokens);return t&&t.p25!=null&&t.p75!=null?[t.p25,t.p75]:null}
+function calChart(E){const P=E.filter(e=>e.est_p50_tokens>0&&e.actual_tokens>0);if(P.length<3)return "";
+  const W=360,H=240,pl=40,pr=8,pt=8,pb=32,L=Math.log10;
+  const vs=P.flatMap(e=>[e.est_p50_tokens,e.actual_tokens]),mn=Math.min(...vs),mx=Math.max(...vs);
+  const ticks=[];for(let k=Math.floor(L(mn));k<=Math.ceil(L(mx));k++)ticks.push(10**k,3*10**k);
+  const tk=ticks.filter(v=>v>=ticks.filter(t=>t<=mn).pop()&&v<=ticks.find(t=>t>=mx));
+  let lo=L(tk[0]),hi=L(tk[tk.length-1]);if(hi-lo<1)hi=lo+1;
+  const x=v=>pl+(L(v)-lo)/(hi-lo)*(W-pl-pr),y=v=>H-pb-(L(v)-lo)/(hi-lo)*(H-pt-pb);
+  const a=10**lo,b=10**hi;let s=`<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Estimated typical tokens against actual tokens, one point per closed feature">`;
+  for(const v of tk){s+=`<line class="gl" x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}"/><line class="gl" x1="${x(v)}" x2="${x(v)}" y1="${pt}" y2="${H-pb}"/><text class="ax" x="${pl-6}" y="${y(v)+4}" text-anchor="end">${kfmt(v)}</text><text class="ax" x="${x(v)}" y="${H-pb+15}" text-anchor="${v===tk[tk.length-1]?"end":"middle"}">${kfmt(v)}</text>`}
+  const cl=v=>Math.min(b,Math.max(a,v));
+  s+=`<path d="M${x(a)},${y(cl(a*1.5))} L${x(cl(b/1.5))},${y(b)} L${x(b)},${y(b)} L${x(b)},${y(cl(b/1.5))} L${x(cl(a*1.5))},${y(a)} L${x(a)},${y(a)}Z" fill="var(--accent-soft)" opacity=".7"/>`;
+  s+=`<line x1="${x(a)}" y1="${y(a)}" x2="${x(b)}" y2="${y(b)}" stroke="var(--line-2)" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+  s+=`<text class="ax" x="${W-pr-4}" y="${y(b)+14}" text-anchor="end">on target</text>`;
+  P.forEach(e=>{const it=estItem(e),bd=estBand(e),name=it?it.title:human(String(e.feature||"").split("/").pop());
+    const tp=`<b>${esc(name)}</b>${e.size?` · ${esc(e.size)}`:""}<br>estimated ${kfmt(e.est_p50_tokens)}${bd?` (usual ${kfmt(bd[0])}–${kfmt(bd[1])})`:""} · actual ${kfmt(e.actual_tokens)}<br>×${e.ratio}${bd?(e.actual_tokens>=bd[0]&&e.actual_tokens<=bd[1]?" · inside the usual range":" · outside the usual range"):""}`;
+    s+=`<g data-tip="${esc(tp)}" ${it?oa("item",it.dir,"estimate")+' style="cursor:pointer"':""}><circle cx="${x(e.est_p50_tokens)}" cy="${y(e.actual_tokens)}" r="10" fill="transparent"/><circle cx="${x(e.est_p50_tokens)}" cy="${y(e.actual_tokens)}" r="4.5" fill="var(--accent)" stroke="var(--panel)" stroke-width="2"/></g>`});
+  s+=`<text class="ax" x="${(pl+W-pr)/2}" y="${H-4}" text-anchor="middle">estimated typical tokens →</text><text class="ax" x="${pl+6}" y="${pt+12}">↑ actual tokens</text></svg>`;
+  return `<div style="margin:4px 0 10px">${s}<div class="muted" style="font-size:12px">Above the diagonal the work took more than estimated. The band is within ×1.5.</div></div>`}
 function estPanel(){const E=M.estimates,open=M.items.filter(i=>i.est&&!i.est.actual&&!i.inArchive);
   if(!E.length&&!open.length)return empty("No estimates yet",`After architecture-planning the coordinator runs estimate.sh. It needs 5 measured archived features first.`,`bash ${META.art}/autoresearch/tools/estimate.sh <feature> --report`);
   const rs=E.map(e=>e.ratio).sort((a,b)=>a-b),medr=rs.length?rs[Math.floor((rs.length-1)/2)]:null;
-  return `${E.length>=3?`<div class="stats"><div><b>×${medr.toFixed(2)}</b><span data-tip="Actual tokens ÷ the typical estimate, for each closed feature; this is the middle of those. ×1 means estimates are on target, above 1 that they run low.">actual ÷ estimate, middle</span></div><div><b>${E.filter(e=>e.ratio>=.67&&e.ratio<=1.5).length}/${E.length}</b><span>within ×1.5</span></div></div>`:`<p class="muted" style="margin-top:0">${E.length} closed estimate(s); calibration starts at 3.</p>`}
+  return `${E.length>=3?`<div class="stats"><div><b>×${medr.toFixed(2)}</b><span data-tip="Actual tokens ÷ the typical estimate, for each closed feature; this is the middle of those. ×1 means estimates are on target, above 1 that they run low.">actual ÷ estimate, middle</span></div><div><b>${E.filter(e=>e.ratio>=.67&&e.ratio<=1.5).length}/${E.length}</b><span>within ×1.5</span></div>${(()=>{const B=E.map(e=>[e,estBand(e)]).filter(([,bd])=>bd);return B.length?`<div><b>${B.filter(([e,bd])=>e.actual_tokens>=bd[0]&&e.actual_tokens<=bd[1]).length}/${B.length}</b><span data-tip="Features whose actual tokens fell inside the estimate's usual range (p25–p75, the middle half). A well-calibrated estimate lands there about half the time.">in the usual range</span></div>`:""})()}</div>${calChart(E)}`:`<p class="muted" style="margin-top:0">${E.length} closed estimate(s); calibration starts at 3.</p>`}
     ${open.map(i=>`<div class="hb c" style="grid-template-columns:minmax(0,1fr) 110px;cursor:pointer" ${oa("item",i.dir,"estimate")}><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(i.title)} <span class="chip">${esc(i.est.size||"?")}</span>${i.overrun?' <span class="badge b-warn">over</span>':""}</span><span class="num" style="text-align:right">${kfmt(i.tokens)} <span class="muted" data-tip="spent / typical estimate">/ ${kfmt(i.est.tokens.p50)}</span></span></div>`).join("")}
     ${E.slice(-8).reverse().map(e=>`<div class="hb" style="grid-template-columns:minmax(0,1fr) 60px 56px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(human(String(e.feature||"").split("/").pop()))} ${e.size?`<span class="chip">${esc(e.size)}</span>`:""}</span><span class="num muted" style="text-align:right">${kfmt(e.actual_tokens)}</span><span class="num" style="text-align:right;color:${e.ratio>1.5||e.ratio<.67?"var(--warn-ink)":"inherit"}">×${e.ratio}</span></div>`).join("")}`}
 function costTable(rows){const by=new Map();rows.forEach(r=>{const k=r.dir||"(no folder)";if(!by.has(k))by.set(k,[]);by.get(k).push(r)});

@@ -208,7 +208,7 @@ test_no_legacy_ide_sweep() {
 }
 
 test_every_worker_carries_the_output_discipline_block() {
-  # The kit runs a coordinator plus six agents and nineteen skills, all of them
+  # The kit runs a coordinator plus six agents and twenty skills, all of them
   # narrating. Concise output is a shipped rule, not a preference: a worker that
   # inherits it only from PIPELINE.md loses it on a trimmed context.
   local f
@@ -412,6 +412,14 @@ test_tracked_shell_scripts_are_executable() {
     [ "$mode" = "100755" ] && continue
     fail "not executable in git: $path — run: git update-index --chmod=+x $path"
   done < <(git -C "$KIT_ROOT" ls-files -s -- '*.sh')
+}
+
+test_tlk_action_texts_have_no_field_separator() {
+  # kit.sh splits each registry row on "|": one inside a label or description
+  # cuts it short in the menu and in --help (it once ate half of `why`).
+  local bad
+  bad=$(grep -nE '^[[:space:]]*c?add [a-z-]+ .*"[^"]*\|[^"]*"' "$KIT_ROOT/kit.sh" || true)
+  [ -z "$bad" ] || fail "kit.sh registry text contains '|': $bad"
 }
 
 run_tests "$@"
