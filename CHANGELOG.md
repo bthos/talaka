@@ -10,6 +10,27 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — the judge asks one question per acceptance criterion
+
+- **`judge.sh` splits the requirement into its acceptance criteria** (the top-level list
+  items of the *Acceptance…* section, or of the whole text when there is none) and asks
+  about each one separately, with the whole requirement as context. The verdict is `1` only
+  when every criterion is met; the first unmet one ends the run and is named on stderr.
+  A requirement with no list is one question, as before. The split is deterministic text
+  processing, no model.
+- **Why:** a judge weighs a whole spec loosely, and a decision model (omp's `judge` role,
+  TypeSafe Jev) only answers one explicit question about one observable fact. This is the
+  shape such a judge needs.
+- **`judge.md`** now has a `{{criterion}}` placeholder; rule 4 says to judge only that
+  criterion. Stricter, not looser: a spec passes only criterion by criterion.
+- **Cache and `--json`:** verdicts are cached per criterion; `--json` adds `criteria` and
+  `failed`. Old cache entries no longer match and are simply not used. Scores before and
+  after this change are not comparable; Veles compares within a round, so ratchets are
+  unaffected.
+- **Doctor test** no longer hangs where a wrapper heading PATH (a hosted session's `rm`
+  guard) hands off to the next one on PATH: the sandbox takes basic utilities from
+  `/usr/bin` or `/bin`.
+
 ### Fixed — field reports: metrics, estimates, memory writes, the judge
 
 - **Estimates and metrics without AutoResearch (#123).** `PIPELINE.md` called
