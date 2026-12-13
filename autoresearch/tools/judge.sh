@@ -39,6 +39,10 @@
 #   2  usage error (bad args, missing judge.md, no judge command)
 #   3  the judge ran but produced nothing usable — a broken pipeline, NOT a
 #      failing score. Callers must not record this as accuracy 0.
+#  75  agent driver only (TLK_AGENT_DRIVER): some calls are queued for a
+#      subagent and no 0 is known yet. Every call the verdict could need is
+#      queued in one pass — all samples of all criteria — so one round of
+#      subagents answers them; a 0 already known decides without the rest.
 #
 # Run from project root.
 
@@ -224,6 +228,9 @@ if ! [[ $samples =~ ^[0-9]+$ ]] || [ "$samples" -lt 1 ] || [ "$samples" -gt 15 ]
   exit 2
 fi
 
+if [ -n "${TLK_AGENT_DRIVER:-}" ]; then
+  JUDGE_CMD="bash $(printf '%q' "$PKG_DIR/tools/agent-call.sh") judge"
+fi
 if [ -z "$JUDGE_CMD" ]; then
   if command -v claude &>/dev/null; then
     JUDGE_CMD='claude -p --tools ""'   # "" = no tools: the judge only reads its prompt
@@ -310,9 +317,11 @@ judge_once() {
   # 1, nothing useful on stdout, on every sample and in --self-test. The judge
   # is a separate one-shot process with no tools, so the guard does not apply.
   set +e
-  raw_verdict=$(unset CLAUDECODE; TALAKA_SYNC_HOOKS=off eval "$JUDGE_CMD" <"$judge_in" 2>"$judge_err")
+  raw_verdict=$(unset CLAUDECODE; export TLK_CALL_SALT="${1:-}"; TALAKA_SYNC_HOOKS=off eval "$JUDGE_CMD" <"$judge_in" 2>"$judge_err")
   judge_rc=$?
   set -e
+  # Agent driver: queued for a subagent, not an answer and not a failure.
+  if [ "$judge_rc" -eq 75 ] && [ -n "${TLK_AGENT_DRIVER:-}" ]; then return 75; fi
 
   if [ "${VERBOSE:-}" = "1" ] || [ "${DEBUG:-}" = "1" ]; then
     echo "judge.sh: command exited $judge_rc; raw stdout: ${raw_verdict:0:400}" >&2
@@ -377,6 +386,7 @@ all_votes=""
 crit_json=""
 all_cached=true
 failed=null
+pending=false
 for (( ci = 0; ci < n_crit; ci++ )); do
   build_prompt "${CRITERIA[$ci]}"
   cache_path "$PROMPT"
@@ -396,11 +406,17 @@ for (( ci = 0; ci < n_crit; ci++ )); do
     all_cached=false
     printf '%s\n' "$PROMPT" > "$judge_in"
     c_verdict=1
+    c_pending=false
     for (( i = 1; i <= samples; i++ )); do
-      judge_once || exit 3
+      jrc=0; judge_once "sample=$i" || jrc=$?
+      if [ "$jrc" -eq 75 ]; then c_pending=true; continue; fi
+      [ "$jrc" -eq 0 ] || exit 3
       c_votes="${c_votes:+$c_votes,}$VERDICT"
       if [ "$VERDICT" = "0" ]; then c_verdict=0; break; fi
     done
+    # Queued samples and no 0 among the answered ones: undecided. Not cached;
+    # go on to queue the other criteria too.
+    if $c_pending && [ "$c_verdict" = 1 ]; then pending=true; continue; fi
     if [ -n "$CACHE_FILE" ]; then
       mkdir -p "${CACHE_FILE%/*}" 2>/dev/null || true
       tmp="$CACHE_FILE.tmp.$$"
@@ -420,6 +436,12 @@ for (( ci = 0; ci < n_crit; ci++ )); do
     break
   fi
 done
+
+# Agent driver: no 0 known, some calls still queued — no verdict yet.
+if $pending && [ "$final" = 1 ]; then
+  echo "judge.sh: queued for the agent driver — run its tasks, then score again." >&2
+  exit 75
+fi
 
 if $self_test; then
   if [ "$final" = "1" ]; then

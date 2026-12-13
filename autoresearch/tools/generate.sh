@@ -28,6 +28,8 @@
 #   2  usage error (bad args, missing generate.md, no generator command)
 #   3  the generator ran but produced nothing usable — a broken pipeline, not
 #      an empty answer. The ratchet aborts the round.
+#  75  agent driver only: the call is queued for a subagent (agent-call.sh);
+#      nothing is written. The ratchet queues the rest and waits.
 #
 # Run from project root.
 
@@ -76,7 +78,11 @@ model=$(awk 'NR==1 && !/^---[[:space:]]*$/ {exit} NR==1 {next} /^---[[:space:]]*
 export TLK_GEN_MODEL="$model"
 
 GEN_CMD=""
-if [ -f "$PROJECT_MD" ]; then
+# Agent driver (autoresearch/step.sh): a subagent in the user's session answers,
+# through agent-call.sh — no model CLI is run.
+if [ -n "${TLK_AGENT_DRIVER:-}" ]; then
+  GEN_CMD="bash $(printf '%q' "$PKG_DIR/tools/agent-call.sh") generator"
+elif [ -f "$PROJECT_MD" ]; then
   GEN_CMD=$(grep -E '^\s*-\s+\*\*Generator command:\*\*' "$PROJECT_MD" 2>/dev/null \
             | sed -E 's/^[^`]*`([^`]+)`.*/\1/' | head -n1 || true)
   case "$GEN_CMD" in '<'*) GEN_CMD="" ;; esac   # unfilled template placeholder
@@ -140,6 +146,7 @@ broken() {
   exit 3
 }
 
+if [ "$rc" -eq 75 ] && [ -n "${TLK_AGENT_DRIVER:-}" ]; then exit 75; fi
 [ "$rc" -eq 0 ] || broken "the command failed"
 
 cost=null

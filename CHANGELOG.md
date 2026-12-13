@@ -10,6 +10,27 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — `tlk ratchet`: the prompt ratchet driven by your coding agent
+
+- **`autoresearch/step.sh`** (`tlk ratchet start --rounds=N | step | status [--done] | stop`)
+  runs Veles rounds without a model CLI. Every mutator, generator and judge call becomes a
+  task file in `.tlk/autoresearch/agent/tasks/` with its role (`autoresearch/roles/`), a
+  model hint, the prompt and an answer file. `step` ends with an `[AGENT ACTION REQUIRED]`
+  prompt: one **fresh subagent** per task, then `step` again. Works with any harness.
+- **Isolation and blindness kept.** Subagents, not the session agent, answer, so the
+  generator sees only its variant and the judge only one criterion and one output; no task
+  names its variant (tested). The eval set, caches, invariant hashes, composite and
+  accept-or-revert are `run.sh`'s own code: `agent-call.sh` stands in for the model CLI
+  under `TLK_AGENT_DRIVER`, answering from disk or queuing a task (exit 75).
+  `generate.sh`, `judge.sh`, `mutate-agent.sh` and `ratchet.sh` treat 75 as "queued": the
+  ratchet queues both variants in one pass and keeps the baseline live meanwhile; the judge
+  queues every sample of every criterion at once, and a `0` already known decides.
+- **omp:** judge tasks go to the `judge` model role (eval `judge()`, `P(yes) ≥ 0.7`).
+  `start` prints a loop for each harness: Claude Code `/loop 15m …`, omp
+  `/loop N --until 'tlk ratchet status --done' …` (omp's loop has a count, not an interval).
+- **Trade-offs:** needs a live session (keep `run.sh` for cron/CI); no measured cost, so the
+  cost term is dropped as for any plain-text generator.
+
 ### Changed — init and update end with a next action for any agent, not `claude -p`
 
 - **No agent CLI is spawned.** `init.sh` no longer asks "Fill in PROJECT.md automatically

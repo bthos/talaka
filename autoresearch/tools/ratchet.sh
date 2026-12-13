@@ -101,7 +101,10 @@ entry_input() {
 # ---------------------------------------------------------------------------
 # Score one variant: generate a candidate per eval entry, judge it.
 # Echoes "<accuracy> <cost_usd|null> <entries>", or the literal JUDGE_BROKEN /
-# GENERATOR_BROKEN — the caller must abort rather than treat that as a score.
+# GENERATOR_BROKEN — the caller must abort rather than treat that as a score —
+# or PENDING under the agent driver: some generator or judge calls were queued
+# for subagents (exit 75 from generate.sh / judge.sh). Every entry is still
+# visited, so one pass queues all the calls the agent can run in parallel.
 # cost is the summed measured cost of the generations, or null when any one of
 # them went unmeasured (a partial sum would understate the variant).
 # (score_variant runs inside a command substitution, so it cannot exit the
@@ -112,7 +115,7 @@ score_variant() {
   local variant_file="$2"
   local out_dir="$VARIANTS_DIR/$round_id/outputs/$variant_label"
   echo "  scoring $variant_label:" >&2
-  local count=0 hits=0 cost_sum=0 cost_known=true
+  local count=0 hits=0 cost_sum=0 cost_known=true pending=false
 
   mkdir -p "$out_dir"
   shopt -s nullglob
@@ -130,6 +133,10 @@ score_variant() {
     c=$("$PKG_DIR/tools/generate.sh" --agent-file "$variant_file" \
           --input-file "$out_dir/.input-$entry_name" --out "$cand") || rc=$?
     rm -f "$out_dir/.input-$entry_name"
+    if [ "$rc" -eq 75 ]; then
+      echo "    [~] $entry_name — generation queued for the agent" >&2
+      pending=true; continue
+    fi
     if [ "$rc" -ne 0 ]; then
       echo "    [!] $entry_name — generator exited $rc" >&2
       echo "GENERATOR_BROKEN"; return 0
@@ -142,6 +149,10 @@ score_variant() {
     # an all-zeros accuracy for both variants and let it "decide" on noise.
     # Let its diagnostic through and abort the round instead.
     v=$("$PKG_DIR/tools/judge.sh" --requirement "$req" --output-file "$cand") || rc=$?
+    if [ "$rc" -eq 75 ]; then
+      echo "    [~] $entry_name — judging queued for the agent" >&2
+      pending=true; continue
+    fi
     if [ "$rc" -ne 0 ]; then
       echo "    [!] $entry_name — judge exited $rc" >&2
       echo "JUDGE_BROKEN"; return 0
@@ -150,6 +161,7 @@ score_variant() {
     echo "    [$v] $entry_name  (cost ${c})" >&2
   done
   shopt -u nullglob
+  if $pending; then echo "PENDING"; return 0; fi
 
   local acc=0
   [ "$count" -gt 0 ] && acc=$(awk -v h="$hits" -v c="$count" 'BEGIN{ printf "%.4f", h/c }')
@@ -198,6 +210,14 @@ abort_if_broken "$score_base"
 cp "$prop_file" "$target"
 score_prop=$(score_variant proposal "$prop_file")
 abort_if_broken "$score_prop"
+
+# Agent driver: calls of either variant still wait for subagents. Queue both
+# sides first (above), then stop with no verdict; the live file stays baseline.
+if [ "$score_base" = PENDING ] || [ "$score_prop" = PENDING ]; then
+  cp "$base_file" "$target"
+  echo "PENDING: calls queued for the agent driver — no verdict yet, $target is the baseline." >&2
+  exit 75
+fi
 
 read -r acc_base raw_cost_base n_entries <<<"$score_base"
 read -r acc_prop raw_cost_prop _ <<<"$score_prop"
