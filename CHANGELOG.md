@@ -10,6 +10,63 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — `tlk ratchet`: the prompt ratchet driven by your coding agent
+
+- **`autoresearch/step.sh`** (`tlk ratchet start --rounds=N | step | status [--done] | stop`)
+  runs Veles rounds without a model CLI. Every mutator, generator and judge call becomes a
+  task file in `.tlk/autoresearch/agent/tasks/` with its role (`autoresearch/roles/`), a
+  model hint, the prompt and an answer file. `step` ends with an `[AGENT ACTION REQUIRED]`
+  prompt: one **fresh subagent** per task, then `step` again. Works with any harness.
+- **Isolation and blindness kept.** Subagents, not the session agent, answer, so the
+  generator sees only its variant and the judge only one criterion and one output; no task
+  names its variant (tested). The eval set, caches, invariant hashes, composite and
+  accept-or-revert are `run.sh`'s own code: `agent-call.sh` stands in for the model CLI
+  under `TLK_AGENT_DRIVER`, answering from disk or queuing a task (exit 75).
+  `generate.sh`, `judge.sh`, `mutate-agent.sh` and `ratchet.sh` treat 75 as "queued": the
+  ratchet queues both variants in one pass and keeps the baseline live meanwhile; the judge
+  queues every sample of every criterion at once, and a `0` already known decides.
+- **omp:** judge tasks go to the `judge` model role (eval `judge()`, `P(yes) ≥ 0.7`).
+  `start` prints a loop for each harness: Claude Code `/loop 15m …`, omp
+  `/loop N --until 'tlk ratchet status --done' …` (omp's loop has a count, not an interval).
+- **Trade-offs:** needs a live session (keep `run.sh` for cron/CI); no measured cost, so the
+  cost term is dropped as for any plain-text generator.
+
+### Changed — init and update end with a next action for any agent, not `claude -p`
+
+- **No agent CLI is spawned.** `init.sh` no longer asks "Fill in PROJECT.md automatically
+  using Claude?" and runs `claude -p`. Work that needs judgement is collected during the
+  run and printed last, in every mode, as one **`[AGENT ACTION REQUIRED]`** prompt between
+  two `-------- 8< --------` lines. An agent that ran the script does it with its own
+  tools; a user in a shell pastes it into whichever coding agent they use.
+- **Template changes are applied, not just warned about.** When `PROJECT.md.template`
+  changes, the old template is parked at `.tlk/.conflicts/.tlk/PROJECT.md.oldtemplate`
+  (a snapshot now kept under `.tlk/.base/`) and the next action asks the agent to bring
+  the `diff -u` into `PROJECT.md`, keeping its values, then delete the parked file. It
+  stays pending until then; one diff covers every unapplied change. Installs from before
+  this compare against the whole template once.
+- **Kit updates that met a local edit** (`.tlk/.conflicts/*.newkit`, including
+  `PIPELINE.md`, agents and skills, or `<<<<<<<` markers left by *keep-merged*) are part
+  of the next action too, until resolved.
+- The "PIPELINE.md.template has changed since last init" warnings in `init.sh` and
+  `update.sh` are gone: `PIPELINE.md` is 3-way merged, and an overlap is a next action.
+- `update.sh` prints the legacy `.cursor/`/`.github/` notice before running init, so the
+  next action is the last thing on screen.
+- **The next action is worked out from disk, so it is not lost when skipped.** New
+  `shared/lifecycle/tools/next.sh` (`tlk next`) builds the prompt from what is there:
+  `PROJECT.md` failing `validate-config.sh` (with the fields still missing), a parked
+  `PROJECT.md.oldtemplate`, `.newkit` files in `.tlk/.conflicts/`, `<<<<<<<` markers in an
+  installed kit file. An item disappears exactly when its work is done. `init.sh` ends with
+  it; `--count` prints only the number.
+- **It surfaces where people and agents look:** an action refused at the *needs config*
+  stage (`tlk status`) prints the prompt instead of only "requires stage >= 2"; the
+  `kit.sh` menu header says how many are left; the statusline shows
+  `setup: N left → tlk next`; the managed block in `CLAUDE.md` / `AGENTS.md` tells every
+  agent session to run `kit.sh next` first when setup is unfinished.
+- **`--strict`** on `init.sh` / `update.sh` (and `next.sh`) exits 4 while anything is left,
+  for CI with no agent. The install itself still happens. `update.sh` without a TTY now adds
+  `--non-interactive` unless the flags already pick a mode, so `update.sh --strict` works
+  there too.
+
 ### Changed — the judge asks one question per acceptance criterion
 
 - **`judge.sh` splits the requirement into its acceptance criteria** (the top-level list

@@ -37,9 +37,15 @@
 # Flags:
 #   --force, --overwrite-all   Overwrite all existing kit-managed paths without prompting
 #   --skip, --skip-all         Skip every existing path without prompting
-#   --non-interactive, -n      Agent / CI mode: no prompts, skip existing files, emit
-#                              [AGENT ACTION REQUIRED] instruction to fill PROJECT.md
+#   --non-interactive, -n      Agent / CI mode: no prompts, skip existing files
 #                              (aliases: --yes, -y)
+#   --strict                   Exit 4 when a next action is left (CI with no agent)
+#
+# Whatever the mode, a run that leaves judgement work behind (fill PROJECT.md,
+# apply a PROJECT.md template change, merge a kit update into a file you
+# edited) ends with one [AGENT ACTION REQUIRED] prompt: the agent that ran the
+# script acts on it; a user in a shell pastes it into their agent's chat. No
+# agent CLI is spawned, so any agent will do.
 #
 # Interactive conflict prompt: [s]kip this  [o]verwrite this  overwrite [a]ll  skip [r]est
 
@@ -131,6 +137,9 @@ PIPELINE_TARGET="$PROJECT_ROOT/$PIPELINE_REL"
 PROJECT_TARGET="$PROJECT_ROOT/$PROJECT_REL"
 PIPELINE_TEMPLATE="$SCRIPT_DIR/templates/PIPELINE.md.template"
 PROJECT_TEMPLATE="$SCRIPT_DIR/templates/PROJECT.md.template"
+# The template PROJECT.md was last in step with, parked while a newer template's
+# changes wait to be applied (see project_template_track).
+PROJECT_TEMPLATE_PENDING="$KIT_CONFLICTS_DIR/$PROJECT_REL.oldtemplate"
 
 # ---------------------------------------------------------------------------
 # Help
@@ -144,7 +153,7 @@ show_help() {
 
   USAGE
     talaka/shared/lifecycle/tools/init.sh [--force | --overwrite-all | --skip | --skip-all]
-                              [--non-interactive | -n | --yes | -y]
+                              [--non-interactive | -n | --yes | -y] [--strict]
                               [--tune | --no-tune]
                               [--help | -h]
 
@@ -231,13 +240,22 @@ show_help() {
       r  skip rest (this file and every later conflict)
       d  show diff (current vs. incoming) — only when both are plain files
 
+  NEXT ACTION
+    When the run leaves work that needs judgement — fill in .tlk/PROJECT.md,
+    bring a PROJECT.md template change into your copy, merge a kit update into a
+    file you edited — the output ends with an [AGENT ACTION REQUIRED] prompt
+    between two scissor lines. An agent that ran this script does it with its
+    own tools; if you ran it yourself, paste that text into your coding agent's
+    chat (any agent: Claude Code, Codex, Cursor, …).
+
+    The prompt is worked out from the files on disk, so it stays until the work
+    is done: see it again any time with  talaka/kit.sh next.
+
+    --strict                Exit 4 when a next action is left (the install itself
+                            still happens). For CI, where no agent reads the prompt.
+
   AGENT INVOCATION
     talaka/shared/lifecycle/tools/init.sh --non-interactive
-
-    After the script exits, read the [AGENT ACTION REQUIRED] block in the output
-    and fill in .tlk/PROJECT.md yourself (inspect package.json, pyproject.toml,
-    Cargo.toml, go.mod, Makefile, etc.), then run:
-      talaka/shared/project/tools/validate-config.sh
 
   EXAMPLES
     talaka/shared/lifecycle/tools/init.sh                          # interactive
@@ -309,6 +327,7 @@ ask_merge_conflict() {
 
 MODE=""
 NON_INTERACTIVE=false
+STRICT=""        # 1 → exit 4 while a next action is left (CI with no agent)
 TUNE=false
 AUTORESEARCH=""  # "yes" | "no" | "" (auto-detect)
 MEMORY_HOOK=""   # "yes" | "no" | "" (ask)
@@ -326,6 +345,7 @@ for arg in "$@"; do
     --force|--overwrite-all)         MODE="force" ;;
     --skip|--skip-all)               MODE="skip" ;;
     --non-interactive|-n|--yes|-y)   NON_INTERACTIVE=true ;;
+    --strict)                        STRICT=1 ;;
     --ide=*)
       err "--ide=* was removed; talaka now installs a single Claude-shaped layout."
       err "Cursor, GitHub Copilot and other workspace-aware IDEs read AGENTS.md."
@@ -545,33 +565,53 @@ setup_artefacts_dir() {
   # whole purpose), so we never prompt to overwrite it on update — that question
   # has only one sensible answer. It is kept on every run and reset only by an
   # explicit --force / --overwrite-all (OVERWRITE_ALL).
-  if [ -f "$PROJECT_TARGET" ]; then
-    if $OVERWRITE_ALL; then
-      cp "$PROJECT_TEMPLATE" "$PROJECT_TARGET"
-      project_md_point_at_artefacts
-      manifest_set_hash "$PROJECT_REL" "$(kit_sha256_file "$PROJECT_TARGET")"
-      success "$PROJECT_REL (reset from template — --force)"
-      FRESH_PROJECT_MD=true
-    else
-      info "$PROJECT_REL (kept — your edits preserved)"
-      # Non-noisy drift signal: only mention it when the *template itself* changed
-      # since last init (a kit update may have added new config fields). This
-      # fires rarely, unlike a byte-compare against your edited copy.
-      local _saved_ptpl _cur_ptpl
-      _saved_ptpl=$(kit_cfg_get PROJECT_SHA 2>/dev/null || true)
-      _cur_ptpl=$(kit_sha256_file "$PROJECT_TEMPLATE" 2>/dev/null || true)
-      if [ -n "$_saved_ptpl" ] && [ -n "$_cur_ptpl" ] && [ "$_saved_ptpl" != "$_cur_ptpl" ]; then
-        warn "PROJECT.md.template gained changes since last init (new config fields may be available)."
-        info "Compare: diff \"$PROJECT_TARGET\" \"$PROJECT_TEMPLATE\"   (your copy is kept; --force resets it)"
-      fi
-    fi
+  if [ -f "$PROJECT_TARGET" ] && ! $OVERWRITE_ALL; then
+    info "$PROJECT_REL (kept — your edits preserved)"
+    project_template_track
   else
+    local _how=""
+    [ -f "$PROJECT_TARGET" ] && _how=" (reset from template — --force)"
     cp "$PROJECT_TEMPLATE" "$PROJECT_TARGET"
     project_md_point_at_artefacts
     manifest_set_hash "$PROJECT_REL" "$(kit_sha256_file "$PROJECT_TARGET")"
-    success "$PROJECT_REL"
-    FRESH_PROJECT_MD=true
+    # The new copy IS the template: in step, nothing pending.
+    kit_base_write "$PROJECT_REL" "$PROJECT_TEMPLATE"
+    rm -f "$PROJECT_TEMPLATE_PENDING"
+    success "$PROJECT_REL$_how"
   fi
+}
+
+# A kept PROJECT.md is yours, so a template change is never applied by
+# overwriting it — and a text merge cannot tell a field's placeholder from your
+# value. Applying it is judgement work, handed to the agent as a next action.
+#
+# .base/<PROJECT_REL> holds the template the copy was last brought in step with.
+# When the template moves on, that old template is parked at
+# .conflicts/<PROJECT_REL>.oldtemplate (unless an earlier, still unapplied one
+# is parked there already — it stays, so one diff covers every unapplied
+# change) and the base advances. The next action stays pending until the agent
+# applies the diff and deletes the parked file.
+project_template_track() {
+  local base; base=$(kit_base_path "$PROJECT_REL")
+  if [ -f "$base" ] && cmp -s "$base" "$PROJECT_TEMPLATE"; then return 0; fi
+  if [ ! -e "$PROJECT_TEMPLATE_PENDING" ]; then
+    if [ -f "$base" ]; then
+      mkdir -p "${PROJECT_TEMPLATE_PENDING%/*}"
+      cp "$base" "$PROJECT_TEMPLATE_PENDING"
+    else
+      # Installed by a kit that kept no snapshot — only the template's hash.
+      # Same hash: in step. Otherwise the old template is unknown, so all of
+      # the current one counts as new (an empty old side).
+      local _saved _cur
+      _saved=$(kit_cfg_get PROJECT_SHA 2>/dev/null || true)
+      _cur=$(kit_sha256_file "$PROJECT_TEMPLATE" 2>/dev/null || true)
+      if [ -z "$_saved" ] || [ "$_saved" != "$_cur" ]; then
+        mkdir -p "${PROJECT_TEMPLATE_PENDING%/*}"
+        : > "$PROJECT_TEMPLATE_PENDING"
+      fi
+    fi
+  fi
+  kit_base_write "$PROJECT_REL" "$PROJECT_TEMPLATE"
 }
 
 # A fresh PROJECT.md comes from the template, which names the default location.
@@ -659,23 +699,10 @@ info "project root: $PROJECT_ROOT"
 info "kit location: $SUBMODULE_DIR/"
 info "artefacts:    $ARTEFACTS_NAME/  (pipeline doc, project config, memory, features)"
 
-# Template drift detection: warn if PIPELINE.md.template changed since last init.
-_saved_sha=$(kit_cfg_get PIPELINE_SHA 2>/dev/null || true)
-if [ -n "$_saved_sha" ]; then
-  _current_sha=$(kit_sha256_file "$PIPELINE_TEMPLATE" 2>/dev/null || true)
-  if [ -n "$_current_sha" ] && [ "$_current_sha" != "$_saved_sha" ]; then
-    warn "PIPELINE.md.template has changed since last init."
-    info "Review:  diff $PIPELINE_TARGET $PIPELINE_TEMPLATE"
-    info "Refresh: $SUBMODULE_DIR/shared/lifecycle/tools/init.sh --force"
-  fi
-fi
-
 # ---------------------------------------------------------------------------
 # Run setups — wrapped in a manifest transaction so all SHA updates land in one
 # atomic write at the end (instead of rewriting .talaka.files per entry).
 # ---------------------------------------------------------------------------
-FRESH_PROJECT_MD=false
-
 manifest_begin
 trap 'manifest_abort; _kit_cleanup_temps' ERR
 
@@ -688,99 +715,6 @@ setup_gitignore
 
 manifest_commit
 trap _kit_cleanup_temps EXIT
-
-# ---------------------------------------------------------------------------
-# PROJECT.md autofill (CLI nudge or [AGENT ACTION REQUIRED] hint)
-# ---------------------------------------------------------------------------
-if [ "$FRESH_PROJECT_MD" = true ]; then
-  header "$PROJECT_REL — fill in project-specific config"
-
-  project_md_fill_prompt="Inspect this project's files (e.g. package.json, pyproject.toml, Makefile, Cargo.toml, go.mod — whatever exists) to infer the test command, build command, and any version files. Then fill in all the placeholder values in $PROJECT_REL and write the completed file. Only ask me if you genuinely cannot determine a value."
-
-  fill_cli=""
-  if command -v claude &>/dev/null; then
-    fill_cli="claude"
-  fi
-
-  if $NON_INTERACTIVE; then
-    # Agent / CI mode: do NOT spawn a nested agent process — the agent that invoked this
-    # script should fill PROJECT.md itself using its own tools after init completes.
-    printf "\n${BOLD}  [AGENT ACTION REQUIRED]${RESET} Fill in $PROJECT_REL — the install is not finished until this passes:\n"
-    printf "    ${SUBMODULE_DIR}/shared/project/tools/validate-config.sh\n\n"
-    printf "  Required fields (Project-Specific Configuration). The kit EXECUTES these values,\n"
-    printf "  so a placeholder or prose fails; infer them from package.json, pyproject.toml,\n"
-    printf "  Cargo.toml, go.mod, Makefile, CI workflows, etc.:\n"
-    printf "    Test command    full suite, e.g. npm test, pytest, cargo test, go test ./...\n"
-    printf "                    no tests? a real check, e.g. node --check app.js, or: true\n"
-    printf "    Build command   e.g. npm run build, make, cargo build; no build step: true\n"
-    printf "    Version files   comma-separated files holding the version, or: none\n"
-    # Hints only: probe-project.sh guesses from file names and scripts, and a
-    # wrong guess written straight into PROJECT.md would pass validate-config.sh
-    # while running the wrong thing. The agent checks each one before using it.
-    _hints=""
-    _probe="$SCRIPT_DIR/shared/project/tools/probe-project.sh"
-    if [ -f "$_probe" ]; then
-      _hints=$(cd "$PROJECT_ROOT" && bash "$_probe" --commands 2>/dev/null) || _hints=""
-    fi
-    if [ -n "$_hints" ]; then
-      printf "  Detected in this project — hints, not answers: confirm each one (open the file,\n"
-      printf "  check the tool is a dependency, run it) before you write it:\n"
-      while IFS=$'\t' read -r _kind _val _why; do
-        case "$_kind" in
-          test)    _label="Test command " ;;
-          build)   _label="Build command" ;;
-          version) _label="Version files" ;;
-          *)       continue ;;
-        esac
-        printf "    %s   %s   (%s)\n" "$_label" "$_val" "$_why"
-      done <<< "$_hints"
-      printf "  A field with no hint here has nothing detected: infer it yourself.\n"
-    fi
-    printf "  Fill the About section (What it is, Tech stack, Key conventions) too — optional,\n"
-    printf "  but agents get less context without it. Other optional fields may stay as they are.\n"
-    printf "  Then confirm: ${SUBMODULE_DIR}/kit.sh status runs (it needs stage 'ready').\n\n"
-  else
-    run_fill=false
-    if [ -n "$fill_cli" ]; then
-      if [ -t 0 ]; then
-        printf '\n'
-        printf "  Fill in ${BOLD}$PROJECT_REL${RESET} automatically using Claude? [${BOLD}Y${RESET}/n] "
-        read -r yn; yn="${yn:-Y}"
-        [[ "$yn" =~ ^[Yy]$ ]] && run_fill=true
-      elif { : >/dev/tty; } 2>/dev/null; then
-        # Bounded, and silence means NO here — unlike the TTY branch above, whose
-        # default is Y. Nobody is necessarily watching this terminal, and the
-        # "yes" path spawns a nested Claude process that edits PROJECT.md. An
-        # unanswered prompt must not start that on its own.
-        printf '\n'
-        printf "  Fill in ${BOLD}$PROJECT_REL${RESET} automatically using Claude? [${BOLD}Y${RESET}/n] " > /dev/tty
-        if read -t "${TALAKA_PROMPT_TIMEOUT:-15}" -r yn < /dev/tty; then
-          yn="${yn:-Y}"
-          [[ "$yn" =~ ^[Yy]$ ]] && run_fill=true
-        else
-          printf '\n' > /dev/tty
-          info "No answer — leaving $PROJECT_REL placeholders for you to fill in."
-        fi
-      fi
-    fi
-
-    if $run_fill; then
-      info "Running Claude..."
-      ( cd "$PROJECT_ROOT" && printf '%s\n' "$project_md_fill_prompt" | claude -p --allowedTools 'Edit,Write,Read,Glob,Grep,Bash' )
-      success "$PROJECT_REL filled in"
-      info "Run ${SUBMODULE_DIR}/shared/project/tools/validate-config.sh to verify."
-    else
-      if [ -n "$fill_cli" ] && [ ! -t 0 ]; then
-        info "$PROJECT_REL auto-fill skipped (no TTY). Pass --non-interactive for agent/CI mode, or edit it manually."
-      fi
-      if [ -z "$fill_cli" ]; then
-        info "Claude CLI (\`claude\`) not on PATH — install Claude Code or fill $PROJECT_REL manually."
-      fi
-      info "Edit $PROJECT_REL → Project-Specific Configuration, then run:"
-      info "${SUBMODULE_DIR}/shared/project/tools/validate-config.sh"
-    fi
-  fi
-fi
 
 # ---------------------------------------------------------------------------
 # Write .tlk/.talaka.cfg (persist template sha + kit version + resolved
@@ -1035,3 +969,16 @@ printf "\n  ${BOLD}Removal${RESET}\n"
 printf "  ${DIM}%-38s${RESET} %s\n" "Strip kit:" "${CYAN}${SUBMODULE_DIR}/shared/lifecycle/tools/teardown.sh${RESET}"
 printf "  ${DIM}%-38s${RESET} %s\n" "Strip kit + remove submodule:" "${CYAN}${SUBMODULE_DIR}/shared/lifecycle/tools/teardown.sh --remove-submodule${RESET}"
 printf '\n'
+
+# ---------------------------------------------------------------------------
+# Next action: what this run could not finish itself — fill PROJECT.md, bring
+# a template change into it, merge a kit update into a file you edited. It
+# needs judgement, so it goes to an agent as one prompt (next.sh), printed last.
+# --strict turns "something is left" into exit 4, for CI with no agent.
+# ---------------------------------------------------------------------------
+_next_rc=0
+bash "$SCRIPT_DIR/shared/lifecycle/tools/next.sh" ${STRICT:+--strict} || _next_rc=$?
+if [ "$_next_rc" -eq 4 ]; then
+  err "--strict: the setup is not finished — the next action above is still to do."
+fi
+exit "$_next_rc"

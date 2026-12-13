@@ -235,6 +235,37 @@ Set this to any CLI that accepts the prompt on stdin and emits a single `0` or `
 
 N lives in `PROJECT.md` next to the judge command rather than in `settings.json` `"env"`: that env reaches only Claude's own tool calls, so a ratchet run from a terminal would score with a different N than the same run from an agent.
 
+#### Run the ratchet through your coding agent (`tlk ratchet`)
+
+`run.sh` calls a model CLI for every mutation, generation and verdict. **`tlk ratchet`** (`autoresearch/step.sh`) runs the same rounds through the agent in your session instead — Claude Code, omp or any other — so no model CLI or API key is needed:
+
+```bash
+tlk ratchet start --rounds=5          # optional --target=.claude/agents/cmok.md
+tlk ratchet step                      # advance; prints the tasks for the agent
+tlk ratchet status [--done]           # --done exits 0 once the run has ended
+tlk ratchet stop
+```
+
+Each model call becomes a **task file** in `.tlk/autoresearch/agent/tasks/`. `step` ends with an `[AGENT ACTION REQUIRED]` prompt: hand each task file to a **fresh subagent** ("Read <task file> and do exactly what it says"), in parallel where the harness can, then run `step` again. A task file holds the role (`autoresearch/roles/`: mutator, generator, judge — what the subagent may and may not do), the model to use, the prompt, and the answer file the subagent writes.
+
+**Why subagents, not the agent itself.** The scores mean something only while each call is isolated: the generator sees its variant and nothing else, the judge one criterion and one output, and nobody grades their own mutation. A fresh subagent keeps that; the session agent answering in its own context would not. Task files are **blind**: none says which variant it belongs to (a test checks this), and the orchestrating agent is told not to open them.
+
+**Everything else stays in the scripts.** `step` replays the round from disk: answers found are used (through `agent-call.sh`, which stands in for the model CLI), missing ones are queued, and it stops at the first point that needs the agent. The eval set, caches, the invariant hashes, the composite and accept-or-revert are the same code as `run.sh`; only the transport differs. Between steps the live prompt is always the baseline. A round takes about three steps: the mutation; every generation of both variants; every verdict (all samples of all criteria at once — a `0` already known decides without the rest). Like `run.sh`, a run stops early after three rounds in a row without an accepted mutation.
+
+**Unattended, with a loop.** `start` prints both:
+
+- **Claude Code** — an interval: `/loop 15m Run \`talaka/kit.sh ratchet step\` and do what it prints. Stop the loop when it says the ratchet is finished.`
+- **omp** — a count and a stop condition: `/loop <rounds×4+2> --until 'talaka/kit.sh ratchet status --done' Run \`talaka/kit.sh ratchet step\` and do what it prints.` omp's `/loop` has no interval: a duration there (`/loop 2h …`) is a total budget. Set `loop.mode` to `reset` so each iteration starts from a fresh session.
+
+**Roles under omp.** The judge task asks omp to send its prompt to the **`judge` model role** (a decision model such as TypeSafe Jev, through eval's `judge()` with one `bool` question) and to write `1` when `P(yes) ≥ 0.7`. The mutator and generator run as task agents (`memory: false`; the generator read-only). In Claude Code they are ordinary subagents; the generator's model comes from the variant's front-matter, the judge's should be a small, fast one.
+
+**What differs from `run.sh`:**
+
+- **It needs a live session.** For cron or CI, keep `run.sh`.
+- **No measured cost.** A subagent's answer carries no `total_cost_usd`, so the cost term is dropped for both variants, as for any plain-text generator (invariant 10). Accuracy alone decides.
+- **Model choice is what the harness offers** a subagent (Claude Code's model aliases, omp's model roles), not any `--model` string.
+- **Volume.** One round is `entries × 2` generations plus up to `entries × 2 × criteria × samples` verdicts, each a subagent. With a large eval set, set `Judge samples` to `1` in `PROJECT.md` for agent runs.
+
 ## Estimates from past work
 
 The same measured rows also answer "what will this cost?". `estimate.sh` works by analogy and never guesses. It finds the archived features that look most like the one at hand: acceptance criteria in `spec.md`, words in its spec and plan, source paths those name, and kind (feature, fix, CLI, side-task). It then reports what those features measurably cost:

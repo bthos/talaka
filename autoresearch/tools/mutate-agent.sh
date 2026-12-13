@@ -53,7 +53,14 @@ done
 [ -f "$target" ] || { echo "Target not found: $target" >&2; exit 2; }
 [ -f "$PROGRAM" ] || { echo "program.md missing at $PROGRAM — run: bash talaka/autoresearch/run.sh --init" >&2; exit 2; }
 
-if ! command -v claude &>/dev/null; then
+# Agent driver (autoresearch/step.sh): a subagent proposes the mutation,
+# through agent-call.sh; the round id is the driver's and fixed across steps.
+AGENT=false
+[ -n "${TLK_AGENT_DRIVER:-}" ] && AGENT=true
+if $AGENT && [ -z "$round_id" ]; then
+  echo "agent driver: --round-id is required" >&2; exit 2
+fi
+if ! $AGENT && ! command -v claude &>/dev/null; then
   echo "claude CLI required for mutation step" >&2
   exit 2
 fi
@@ -82,7 +89,8 @@ mkdir -p "$base_dir" "$prop_dir"
 # Path under variants/.../<rel>
 rel="${target#./}"
 mkdir -p "$base_dir/$(dirname "$rel")"
-cp "$target" "$base_dir/$rel"
+# The agent driver comes back to the same round: its baseline is the first copy.
+if ! $AGENT || [ ! -f "$base_dir/$rel" ]; then cp "$target" "$base_dir/$rel"; fi
 
 mutate_prompt="You are mutating an installed agent or skill prompt to improve a development pipeline.
 
@@ -129,18 +137,35 @@ Do NOT:
 
 CRITICAL: Your entire response must be the raw file content only — the complete text of the modified file, starting from line 1. No markdown fences, no explanation, no preamble, no diff. Just the file. If you add ANY commentary before or after the file content, the output will be unusable."
 
+# The agent driver asks the same question on every step of a round: freeze the
+# prompt the first time (memory hits and the reject log may move meanwhile), so
+# the subagent's answer is found under the same key.
+frozen="$VARIANTS_DIR/$round_id/.mutate-prompt"
+if $AGENT; then
+  if [ -f "$frozen" ]; then mutate_prompt=$(<"$frozen"); else printf '%s' "$mutate_prompt" > "$frozen"; fi
+fi
+
 mkdir -p "$prop_dir/$(dirname "$rel")"
 mut_err=$(mktemp "${TMPDIR:-/tmp}/tlk-mutate-err.XXXXXX")
 trap 'rm -f "$mut_err"' EXIT
 mut_rc=0
 # --tools "": no tools (--allowedTools only pre-approves them). CLAUDECODE unset:
 # run from inside a session, claude otherwise refuses to start nested (#66).
-printf '%s\n' "$mutate_prompt" | ( unset CLAUDECODE; TALAKA_SYNC_HOOKS=off claude -p --tools "" ) > "$prop_dir/$rel" 2>"$mut_err" || mut_rc=$?
+if $AGENT; then
+  printf '%s\n' "$mutate_prompt" | bash "$PKG_DIR/tools/agent-call.sh" mutator > "$prop_dir/$rel" 2>"$mut_err" || mut_rc=$?
+  if [ "$mut_rc" -eq 75 ]; then
+    rm -f "$prop_dir/$rel"
+    echo "mutation queued for the agent driver" >&2
+    exit 75
+  fi
+else
+  printf '%s\n' "$mutate_prompt" | ( unset CLAUDECODE; TALAKA_SYNC_HOOKS=off claude -p --tools "" ) > "$prop_dir/$rel" 2>"$mut_err" || mut_rc=$?
+fi
 
 # A failed `claude -p` still prints something — "Not logged in · Please run
 # /login" — and that text must never become the proposed agent file.
 if [ "$mut_rc" -ne 0 ]; then
-  echo "Mutation command failed (claude -p exited $mut_rc) — aborting round." >&2
+  echo "Mutation command failed (exit $mut_rc) — aborting round." >&2
   { head -c 300 "$prop_dir/$rel"; tail -c 300 "$mut_err"; } 2>/dev/null | sed 's/^/  /' >&2
   if grep -qiE 'not logged in|/login|authentication|api key' < <(cat "$prop_dir/$rel" "$mut_err" 2>/dev/null); then
     echo "  claude is not logged in for this shell: run \`claude\` and /login, or set ANTHROPIC_API_KEY." >&2

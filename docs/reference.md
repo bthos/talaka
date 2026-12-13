@@ -12,7 +12,8 @@ Every flag of the kit's scripts. Run any of them with `--help` for the same text
 
 | Flag | Effect |
 |------|--------|
-| `--non-interactive`, `-n`, `--yes`, `-y` | Agent / CI mode: no prompts, defaults accepted, existing files skipped, prints `[AGENT ACTION REQUIRED]` for `PROJECT.md`. |
+| `--non-interactive`, `-n`, `--yes`, `-y` | Agent / CI mode: no prompts, defaults accepted, existing files skipped. (The `[AGENT ACTION REQUIRED]` next action prints in every mode — see [setup](setup.md#the-next-action).) |
+| `--strict` | Exit 4 when a next action is left (the install still happens). For CI, where no agent reads the prompt. `update.sh` forwards it. |
 | `--skip`, `--skip-all` | Skip every existing kit-managed path without prompting (automatic when stdin is not a TTY). |
 | `--force`, `--overwrite-all` | Overwrite every existing kit-managed path without prompting, including `PROJECT.md` (reset from the template). |
 | `--with-autoresearch` | Set up AutoResearch (eval set, `program.md`, `record-metrics.sh`); an initialised one is always refreshed. |
@@ -188,6 +189,7 @@ Each skill bundles its own script. Shared scripts live under `talaka/shared/<cat
 | Script | What it does |
 |--------|-------------|
 | `talaka/shared/project/tools/bump-version.sh patch\|minor` | Bumps version in all files listed in `.tlk/PROJECT.md` (Cmok uses `patch`, Zlydni uses `minor`) — run from project root |
+| `talaka/shared/lifecycle/tools/next.sh` | What is left to set up, as one `[AGENT ACTION REQUIRED]` prompt worked out from disk (`tlk next`). `--count`: the number only; `--strict`: exit 4 while anything is left |
 | `talaka/shared/project/tools/validate-config.sh` | Checks `.tlk/PROJECT.md` for unfilled `<placeholder>` values — run after `init.sh` |
 | `talaka/shared/project/tools/diet.sh [--features N] [--json]` | Context diet (`tlk diet`): skills in `.claude/skills/` and agents in `.claude/agents/` with no run in the last N features (default 10) — no `cost.jsonl` row and no call in the project's Claude Code transcripts — and curated (L3) memory entries no search returned, from `.tlk/memory/search-hits.tsv`. Without transcripts, a skill that records no metrics is listed as *unknown*, not unused. Removes nothing. |
 | `talaka/shared/project/tools/feature-status.sh` | Shows pipeline status for active features in `.tlk/features/` |
@@ -204,7 +206,7 @@ Each skill bundles its own script. Shared scripts live under `talaka/shared/<cat
 
 | Script | What it does |
 |--------|-------------|
-| `kit.sh` | **Recommended human entry point** (`tlk` from any folder of the project). The menu offers only what fits the install stage: not installed, needs config, ready. Actions come in four groups — *Setup* (`init`, `doctor`, `probe`, `edit-pm`, `validate`, `update`, `teardown`, `sync`, `components`), *Daily work* (`status`, `watch`, `sidetask`, `dashboard`, `memory`, `why`), *Reports* (`replay`, `diet`, `prices`, `issues`) and *Maintenance* (`bump`, `bump-min`, `distill`, `mem-prom`, `mem-roll`, `patches`, `claude-check`). `tlk help` (or `h` in the menu) gives one line on each; arguments after the action go to its tool. |
+| `kit.sh` | **Recommended human entry point** (`tlk` from any folder of the project). The menu offers only what fits the install stage: not installed, needs config, ready. Actions come in four groups — *Setup* (`init`, `next`, `doctor`, `probe`, `edit-pm`, `validate`, `update`, `teardown`, `sync`, `components`), *Daily work* (`status`, `watch`, `sidetask`, `dashboard`, `memory`, `why`), *Reports* (`replay`, `diet`, `prices`, `issues`) and *Maintenance* (`bump`, `bump-min`, `distill`, `mem-prom`, `mem-roll`, `ratchet`, `patches`, `claude-check`). `tlk help` (or `h` in the menu) gives one line on each; arguments after the action go to its tool. |
 | `shared/lifecycle/tools/init.sh` | Sets up `.tlk/`; copies agents to `.claude/agents/` and skills to `.claude/skills/`; manages include blocks in `CLAUDE.md` and `AGENTS.md`; writes `.tlk/.gitignore` and `.claude/.gitignore`; maintains **`.tlk/.talaka.files`**. |
 | `shared/lifecycle/tools/doctor.sh` | Checks the tools the kit needs: bash ≥ 4, git, sha256sum/shasum (required), jq (recommended), and python3, gh, claude (optional). `--install [TOOL…]` installs missing ones through the system package manager without ever prompting for a password. `--allow-download` adds a fallback that downloads jq's official binary, checked against a pinned SHA-256, into a user bin dir. Exit 4 means the user has to run the printed command. Also `kit.sh doctor`. |
 | `shared/lifecycle/tools/update.sh` | `git submodule update --remote` for the kit, then re-runs `shared/lifecycle/tools/init.sh` with the same arguments you pass (optional `--no-pull` to skip the fetch). Warns once if `.cursor/` or `.github/` copies from a pre-Claude-only install are still present (it does not remove them — see [Leftovers from old installs](setup.md#leftovers-from-old-installs)). Warns if `templates/PIPELINE.md.template` drifted since last init. |

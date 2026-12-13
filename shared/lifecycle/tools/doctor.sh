@@ -12,7 +12,7 @@
 #                 setting is written (statusline, output style, TALAKA_* env,
 #                 memory hook, a custom artefacts location)
 #   optional      python3 (debug log server, faster memory search), gh (filing
-#                 kit issues), claude (PROJECT.md auto-fill, AutoResearch)
+#                 kit issues), claude (AutoResearch)
 #
 # --install [TOOL…]  Install missing tools (default: the missing recommended ones;
 #                    installable: jq, python3, gh, bash). Uses the system package
@@ -125,7 +125,7 @@ check_all() {
   if have gh; then line ok gh "present"
   else line info gh "missing — kit-issue.sh submit prints the issue for you to file instead"; MISSING_OPTIONAL+=(gh); fi
   if have claude; then line ok claude "present"
-  else line info claude "missing — no PROJECT.md auto-fill in an interactive init, no AutoResearch"; MISSING_OPTIONAL+=(claude); fi
+  else line info claude "missing — no AutoResearch"; MISSING_OPTIONAL+=(claude); fi
 
   # What the missing tools rule out. init.sh and kit.sh never enable these.
   local f m label blocked=0
