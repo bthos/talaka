@@ -10,6 +10,27 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — init and update end with a next action for any agent, not `claude -p`
+
+- **No agent CLI is spawned.** `init.sh` no longer asks "Fill in PROJECT.md automatically
+  using Claude?" and runs `claude -p`. Work that needs judgement is collected during the
+  run and printed last, in every mode, as one **`[AGENT ACTION REQUIRED]`** prompt between
+  two `-------- 8< --------` lines. An agent that ran the script does it with its own
+  tools; a user in a shell pastes it into whichever coding agent they use.
+- **Template changes are applied, not just warned about.** When `PROJECT.md.template`
+  changes, the old template is parked at `.tlk/.conflicts/.tlk/PROJECT.md.oldtemplate`
+  (a snapshot now kept under `.tlk/.base/`) and the next action asks the agent to bring
+  the `diff -u` into `PROJECT.md`, keeping its values, then delete the parked file. It
+  stays pending until then; one diff covers every unapplied change. Installs from before
+  this compare against the whole template once.
+- **Kit updates that met a local edit** (`.tlk/.conflicts/*.newkit`, including
+  `PIPELINE.md`, agents and skills, or `<<<<<<<` markers left by *keep-merged*) are part
+  of the next action too, until resolved.
+- The "PIPELINE.md.template has changed since last init" warnings in `init.sh` and
+  `update.sh` are gone: `PIPELINE.md` is 3-way merged, and an overlap is a next action.
+- `update.sh` prints the legacy `.cursor/`/`.github/` notice before running init, so the
+  next action is the last thing on screen.
+
 ### Changed — the judge asks one question per acceptance criterion
 
 - **`judge.sh` splits the requirement into its acceptance criteria** (the top-level list

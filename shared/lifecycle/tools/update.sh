@@ -140,33 +140,6 @@ else
   info "Skipped (--no-pull)"
 fi
 
-# Drift check: warn if the canonical pipeline copy is out of sync with the
-# submodule template (init.sh refreshes it, but a heads-up makes the upcoming
-# overwrite less surprising).
-PIPELINE_CANONICAL="$ARTEFACTS/PIPELINE.md"
-PIPELINE_TEMPLATE="$SCRIPT_DIR/templates/PIPELINE.md.template"
-if [ -f "$PIPELINE_CANONICAL" ] && [ -f "$PIPELINE_TEMPLATE" ]; then
-  _have=$(kit_sha256_file "$PIPELINE_CANONICAL" || true)
-  _want=$(kit_sha256_file "$PIPELINE_TEMPLATE" || true)
-  if [ -n "$_have" ] && [ -n "$_want" ] && [ "$_have" != "$_want" ]; then
-    info "Pipeline drift detected — $ARTEFACTS_NAME/PIPELINE.md will be refreshed by init.sh."
-    info "Diff:    diff $ARTEFACTS_NAME/PIPELINE.md $SUBMODULE_DIR/templates/PIPELINE.md.template"
-  fi
-fi
-
-# Without a TTY nobody can answer init's prompts, and init.sh run bare there
-# only prints its help — the refresh would silently not happen. Agent / CI mode.
-if [ ${#forward_args[@]} -eq 0 ] && [ ! -t 0 ]; then
-  forward_args=(--non-interactive)
-fi
-
-# Run the refresh. Not `exec`: the legacy-leftover notice runs after it.
-"$SCRIPT_DIR/shared/lifecycle/tools/init.sh" "${forward_args[@]}"
-init_exit=$?
-if [ $init_exit -ne 0 ]; then
-  exit $init_exit
-fi
-
 # Pre-Claude-only installs left .cursor/ and .github/ copies behind. The kit no
 # longer scans for or deletes them (issue #16) — it only says so, once.
 for _legacy in .cursor/agents .cursor/skills .cursor/rules .github/agents .github/instructions; do
@@ -175,3 +148,15 @@ for _legacy in .cursor/agents .cursor/skills .cursor/rules .github/agents .githu
     break
   fi
 done
+
+# Without a TTY nobody can answer init's prompts, and init.sh run bare there
+# only prints its help — the refresh would silently not happen. Agent / CI mode.
+if [ ${#forward_args[@]} -eq 0 ] && [ ! -t 0 ]; then
+  forward_args=(--non-interactive)
+fi
+
+# Run the refresh last: init.sh ends with the next action for the agent (a
+# PROJECT.md template change to apply, a kit update to merge into a file you
+# edited), and that must be the last thing on screen.
+exec "$SCRIPT_DIR/shared/lifecycle/tools/init.sh" "${forward_args[@]}"
+

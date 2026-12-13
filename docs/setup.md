@@ -36,9 +36,18 @@ talaka/shared/lifecycle/tools/init.sh --overwrite-all  # replace all kit-managed
 
 When a kit-managed path already exists, the interactive prompt is: **s**kip this file, **o**verwrite this file, overwrite **a**ll remaining, skip **r**est (this file and every later conflict), or **d**iff (show `diff -u` of your copy vs the kit's before you decide).
 
-> **`.tlk/PROJECT.md` is never part of this prompt.** It holds *your* project config and is *meant* to diverge from the template, so init/update always **keep it** silently — there's no sensible "overwrite?" question to ask. Reset it from the template only with an explicit `--force` / `--overwrite-all`. If a kit update changes `PROJECT.md.template` (e.g. adds a new config field), init prints a one-line notice with a `diff` command so you can adopt new fields by hand — it still never overwrites your copy.
+> **`.tlk/PROJECT.md` is never part of this prompt.** It holds *your* project config and is *meant* to diverge from the template, so init/update always **keep it** silently — there's no sensible "overwrite?" question to ask. Reset it from the template only with an explicit `--force` / `--overwrite-all`. If a kit update changes `PROJECT.md.template` (e.g. adds a new config field), the old template is parked at `.tlk/.conflicts/.tlk/PROJECT.md.oldtemplate` and the next action asks your agent to bring the `diff -u` into your copy, keeping your values, then delete the parked file. Until it is deleted, every run asks again — and one diff covers every template change since.
 
-`--non-interactive` / `-n` is the recommended flag for agents and CI (aliases: `--yes`, `-y`): it skips existing files, suppresses all Y/n prompts, and prints a structured **`[AGENT ACTION REQUIRED]`** block instructing the calling agent to fill `.tlk/PROJECT.md` itself — no nested CLI process is spawned. The block lists the test/build commands and version files `probe-project.sh --commands` detects, with their evidence, as hints; init never writes them into `PROJECT.md`, because a wrong guess would pass `validate-config.sh` and then run the wrong thing. The agent reads the script output and uses its own tools (Read / Glob / Edit) to replace the placeholders.
+`--non-interactive` / `-n` is the recommended flag for agents and CI (aliases: `--yes`, `-y`): it skips existing files and suppresses all Y/n prompts.
+
+### The next action
+
+Some of what an install or update leaves behind needs judgement, not a script: filling a fresh `.tlk/PROJECT.md`, bringing a `PROJECT.md.template` change into your copy, merging a kit update into a file you edited (anything waiting in `.tlk/.conflicts/`, or left with `<<<<<<<` markers). `init.sh` and `update.sh` collect these and end with one **`[AGENT ACTION REQUIRED]`** prompt between two `-------- 8< --------` lines — in every mode, interactive or not.
+
+- **An agent ran the script:** it reads the prompt and does the work with its own tools (Read / Glob / Edit).
+- **You ran it in a shell:** paste the text between the scissor lines into your coding agent's chat.
+
+The kit never spawns an agent CLI for this, so it works with whichever agent you use. For a fresh `PROJECT.md` the prompt lists the test/build commands and version files `probe-project.sh --commands` detects, with their evidence, as hints; init never writes them into `PROJECT.md`, because a wrong guess would pass `validate-config.sh` and then run the wrong thing. A run with nothing left to do prints no prompt.
 
 Then open **`.tlk/PROJECT.md`** and fill in the **Project-Specific Configuration** section:
 
@@ -132,7 +141,7 @@ The one deliberate exception is **knowledge-curating's `wiki/`**, which lives at
    - `.tlk/PIPELINE.md` ← from `talaka/templates/PIPELINE.md.template` (kit-managed; refreshed on `--force`)
    - `.tlk/PROJECT.md` ← from `talaka/templates/PROJECT.md.template` (your edits preserved unless `--force`)
 2. Writes the per-directory `.gitignore` files described above — `.tlk/.gitignore` ignores **all of `.tlk/`** (the kit commits nothing), `.claude/.gitignore` the kit-installed `.claude/agents|skills` copies. knowledge-curating's root-level `wiki/` is intentionally left tracked.
-3. After any fresh copy of `PROJECT.md`, optionally fills placeholders via **`claude -p`** (Claude Code). If stdin is not a TTY but `/dev/tty` exists, the Y/n prompt is read from `/dev/tty` so the step is not skipped silently in some IDE terminals.
+3. Ends with the **next action** when the run left work that needs judgement — see [The next action](#the-next-action) below. It never runs an agent CLI itself.
 4. Copies `agents/*.md` → `.claude/agents/` (records SHA-256 in **`.tlk/.talaka.files`**).
 5. Copies `skills/*/` → `.claude/skills/` (same).
 6. Copies `templates/loop.md.template` → `.claude/loop.md` — the goal-loop protocol, which Claude Code's bundled `/loop` runs when given no prompt (same SHA tracking). The kit ships no `/goal` or `/loop` command of its own, so the built-ins are never shadowed.
@@ -173,11 +182,11 @@ git commit -m "chore: update talaka"
 - **Locally-improved agents/skills are 3-way merged, not clobbered.** `init.sh` snapshots the kit version it installs as a merge base under **`.tlk/.base/`**; on the next update it merges `local ⨝ base ⨝ new-kit`, so your local edits — Veles autoresearch ratchets, `apply-patches.sh` blocks, hand tweaks — are carried forward and combined with the incoming kit changes. Non-overlapping changes merge silently; a genuine overlap surfaces as a conflict (interactive: `[k]eep-merged / take-[o]urs / take-[t]heirs`; under `--skip`/`--non-interactive` the local copy is kept and the incoming kit is dropped to `.tlk/.conflicts/…` for review). `--force`/`--overwrite-all` still takes the kit version outright. All comparisons are CR-normalized, so a CRLF-vs-LF mismatch no longer shows a one-line change as a whole-file diff.
 - Scripts under `talaka/shared/` and the component `tools/` dirs — they ship with the submodule; `git submodule update` brings new versions
 - **Your `.tlk/` layout.** When a kit version changes where something lives under `.tlk/`, it ships a migration in `shared/lifecycle/migrations/NNN-<slug>.sh`. `init.sh`, `update.sh` and `teardown.sh` (not `--dry-run`) each run the ones not yet applied first, in order, and records them in `.tlk/.migrations`; each runs once. A migration that fails is reported, left unrecorded and retried on the next run, and the ones after it wait. Kit tools read only the current layout, so a project is migrated rather than read both ways. `000-root-state-into-artefacts` moves `.talaka.cfg` / `.talaka.files` from the project root of very old installs into `.tlk/`; `001-archive-features` moves features archived directly under `.tlk/archive/` into `.tlk/archive/features/`.
-- `.tlk/PIPELINE.md` — refreshed in place when you pass `--force` (or answer **o**); `update.sh` warns you if `talaka/templates/PIPELINE.md.template` has changed since last init so you know when a refresh is worth running
+- `.tlk/PIPELINE.md` — 3-way merged like the agents and skills; a genuine overlap with your edits lands in `.tlk/.conflicts/` and becomes part of the next action
 - The managed blocks in `CLAUDE.md` and `AGENTS.md` — refreshed in place; everything outside the markers is preserved
 
 **What does NOT update automatically:**
-- `.tlk/PROJECT.md` — project-specific config, never touched (use `--force` to reset from the template)
+- `.tlk/PROJECT.md` — project-specific config, never touched (use `--force` to reset from the template). A change to its template is handed to your agent as the next action instead.
 - User content **outside** the managed block in `CLAUDE.md` / `AGENTS.md`
 - Paths you keep via **`--skip`** / **`--skip-all`** during updates — unchanged until you overwrite
 

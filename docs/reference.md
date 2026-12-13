@@ -12,7 +12,7 @@ Every flag of the kit's scripts. Run any of them with `--help` for the same text
 
 | Flag | Effect |
 |------|--------|
-| `--non-interactive`, `-n`, `--yes`, `-y` | Agent / CI mode: no prompts, defaults accepted, existing files skipped, prints `[AGENT ACTION REQUIRED]` for `PROJECT.md`. |
+| `--non-interactive`, `-n`, `--yes`, `-y` | Agent / CI mode: no prompts, defaults accepted, existing files skipped. (The `[AGENT ACTION REQUIRED]` next action prints in every mode — see [setup](setup.md#the-next-action).) |
 | `--skip`, `--skip-all` | Skip every existing kit-managed path without prompting (automatic when stdin is not a TTY). |
 | `--force`, `--overwrite-all` | Overwrite every existing kit-managed path without prompting, including `PROJECT.md` (reset from the template). |
 | `--with-autoresearch` | Set up AutoResearch (eval set, `program.md`, `record-metrics.sh`); an initialised one is always refreshed. |
