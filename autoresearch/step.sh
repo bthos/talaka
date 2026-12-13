@@ -58,21 +58,21 @@ done
 # ---------------------------------------------------------------------------
 # State: key=value lines. finished="" while a run is going.
 # ---------------------------------------------------------------------------
-S_rounds=0 S_done=0 S_accepted=0 S_rejected=0 S_aborted=0 S_streak=0
+S_rounds=0 S_completed=0 S_accepted=0 S_rejected=0 S_aborted=0 S_streak=0
 S_target="" S_round_id="" S_finished="" S_fixed_target=""
 state_load() {
   [ -f "$STATE" ] || return 1
   local k v
   while IFS='=' read -r k v || [ -n "$k" ]; do
     case "$k" in
-      rounds|done|accepted|rejected|aborted|streak|target|round_id|finished|fixed_target) printf -v "S_$k" '%s' "$v" ;;
+      rounds|completed|accepted|rejected|aborted|streak|target|round_id|finished|fixed_target) printf -v "S_$k" '%s' "$v" ;;
     esac
   done < "$STATE"
 }
 state_save() {
   mkdir -p "$QUEUE"
   { local k
-    for k in rounds done accepted rejected aborted streak target round_id finished fixed_target; do
+    for k in rounds completed accepted rejected aborted streak target round_id finished fixed_target; do
       local n="S_$k"; printf '%s=%s\n' "$k" "${!n}"
     done
   } > "$STATE.tmp.$$" && mv -f "$STATE.tmp.$$" "$STATE"
@@ -107,9 +107,9 @@ loop_hint() {
 
 summary() {
   printf '  Ratchet: round %s of %s done — accepted %s, rejected %s, aborted %s.' \
-    "$S_done" "$S_rounds" "$S_accepted" "$S_rejected" "$S_aborted"
+    "$S_completed" "$S_rounds" "$S_accepted" "$S_rejected" "$S_aborted"
   if [ -n "$S_finished" ]; then printf ' Finished: %s.\n' "$S_finished"
-  elif [ -n "$S_target" ]; then printf ' Now: round %s on %s.\n' "$(( S_done + 1 ))" "$S_target"
+  elif [ -n "$S_target" ]; then printf ' Now: round %s on %s.\n' "$(( S_completed + 1 ))" "$S_target"
   else printf '\n'; fi
 }
 
@@ -119,9 +119,9 @@ finish_round() {   # finish_round accepted|rejected|aborted
     rejected) S_rejected=$((S_rejected + 1)); S_streak=$((S_streak + 1)) ;;
     aborted)  S_aborted=$((S_aborted + 1));   S_streak=$((S_streak + 1)) ;;
   esac
-  S_done=$((S_done + 1)); S_target=""; S_round_id=""
+  S_completed=$((S_completed + 1)); S_target=""; S_round_id=""
   clear_queue
-  if [ "$S_done" -ge "$S_rounds" ]; then S_finished="all $S_rounds round(s) run"
+  if [ "$S_completed" -ge "$S_rounds" ]; then S_finished="all $S_rounds round(s) run"
   elif [ "$S_streak" -ge 3 ]; then S_finished="three rounds in a row without an accepted mutation — stopping early"; fi
   state_save
 }
@@ -189,14 +189,14 @@ run_step() {
       S_round_id="agent-$(date -u +%Y%m%dT%H%M%SZ)-$RANDOM"
       clear_queue
       state_save
-      echo "  ── Round $(( S_done + 1 ))/$S_rounds — target: $S_target"
+      echo "  ── Round $(( S_completed + 1 ))/$S_rounds — target: $S_target"
     fi
 
     prop="$VARIANTS_DIR/$S_round_id/proposal/${S_target#./}"
     if [ ! -f "$prop" ]; then
       rc=0
       out=$(TLK_AGENT_DRIVER=1 "$PKG_DIR/tools/mutate-agent.sh" --target "$S_target" \
-              --round-id "$S_round_id" --reason "round $(( S_done + 1 ))" 2>&1) || rc=$?
+              --round-id "$S_round_id" --reason "round $(( S_completed + 1 ))" 2>&1) || rc=$?
       if [ "$rc" -eq 75 ]; then
         [ -n "$(pending_tasks)" ] || { echo "step.sh: mutation reported queued, but no task is waiting" >&2; return 3; }
         continue
@@ -245,7 +245,7 @@ case "$cmd" in
     if [ -n "$TARGET_ARG" ] && [ ! -f "$TARGET_ARG" ]; then
       echo "step.sh: --target $TARGET_ARG: no such file" >&2; exit 2
     fi
-    S_rounds=$ROUNDS S_done=0 S_accepted=0 S_rejected=0 S_aborted=0 S_streak=0
+    S_rounds=$ROUNDS S_completed=0 S_accepted=0 S_rejected=0 S_aborted=0 S_streak=0
     S_target="" S_round_id="" S_finished="" S_fixed_target="$TARGET_ARG"
     clear_queue; state_save
     echo "  Ratchet run started: $ROUNDS round(s)${TARGET_ARG:+ on $TARGET_ARG}."

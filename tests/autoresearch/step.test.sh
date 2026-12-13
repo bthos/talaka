@@ -27,6 +27,9 @@ _project() {
   printf '%s' "$proj"
 }
 
+# _count GLOB… — how many of the expanded paths exist (0 for an unmatched glob).
+_count() { local n=0 f; for f in "$@"; do [ -e "$f" ] && n=$((n + 1)); done; echo "$n"; }
+
 _ratchet() { ( cd "$1" && PATH="$1/.bin:$PATH" bash talaka/autoresearch/step.sh "${@:2}" </dev/null ) 2>&1; }
 
 # _agent PROJ MUTATION — play the subagents: answer every queued task.
@@ -123,7 +126,7 @@ test_tasks_are_blind_to_the_variant() {
     [ -f "$f" ] || continue
     if grep -qiE 'baseline|proposal|variants/' "$f"; then fail "$(basename "$f") names the variant"; fi
   done
-  assert_eq "4" "$(ls "$proj"/.tlk/autoresearch/agent/tasks/judge-*.md | grep -c .)" "judge tasks were checked"
+  assert_eq "4" "$(_count "$proj"/.tlk/autoresearch/agent/tasks/judge-*.md)" "judge tasks were checked"
 }
 
 test_status_done_and_stop() {
@@ -148,7 +151,7 @@ test_judge_queues_every_call_in_one_pass_and_a_known_zero_decides() {
                  --samples 2 --requirement "$req" --output "A and B done" ) 2>/dev/null; }
   rc=0; _judge >/dev/null || rc=$?
   assert_eq 75 "$rc" "queued, no verdict"
-  assert_eq 4 "$(ls "$proj"/.tlk/autoresearch/agent/tasks/judge-*.md | grep -c .)" "2 criteria × 2 samples, all at once"
+  assert_eq 4 "$(_count "$proj"/.tlk/autoresearch/agent/tasks/judge-*.md)" "2 criteria × 2 samples, all at once"
   # One sample of criterion B says 0: the verdict is 0 though others still wait.
   for t in "$proj"/.tlk/autoresearch/agent/tasks/judge-*.md; do
     if awk '/^The criterion to judge:/{c=1} c' "$t" | grep -q 'Does B'; then
