@@ -128,7 +128,7 @@ test_interval_run_goes_to_the_background() {
     sleep 0.2
   done
   assert_file_not_contains "$art/MEMORY.md" "12345" "the background run regenerated L4"
-  assert_eq "" "$(ls -A "$art/memory" | grep -F .promote.lock || true)" "lock released"
+  [ ! -d "$art/memory/.promote.lock" ] || fail "lock released"
 }
 
 test_a_held_lock_is_waited_for() {

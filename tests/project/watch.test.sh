@@ -43,7 +43,12 @@ LOG
   assert_contains "$out" "bagnik → [test gate] pass — PASS" "latest entries, newest first"
   assert_contains "$out" "side-tasks/2026-11-02-typo" "other work in flight"
   assert_contains "$out" "■ waits for you" "and whether it waits for the user"
-  assert_eq "$out" "$(_fs "$art" --watch --once)" "--once is the same single frame"
+  # The header ends in the clock (HH:MM:SS), which can tick between the two
+  # runs: compare the header without it, and every line after it.
+  local once; once=$(_fs "$art" --watch --once)
+  local head=${out%%$'\n'*} once_head=${once%%$'\n'*}
+  assert_eq "${head% · *}" "${once_head% · *}" "--once: the same header, clock aside"
+  assert_eq "${out#*$'\n'}" "${once#*$'\n'}" "--once is the same single frame"
 }
 
 test_a_stop_and_a_return_read_differently() {
