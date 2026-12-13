@@ -56,6 +56,7 @@ talaka / update.sh
 
     Any other argument is forwarded to init.sh unchanged. Common ones:
       --non-interactive, -n, --yes, -y
+      --strict             exit 4 while a next action is left (CI with no agent)
       --skip-all | --overwrite-all | --force
       --tune | --no-tune
       --with-autoresearch | --no-autoresearch
@@ -150,9 +151,14 @@ for _legacy in .cursor/agents .cursor/skills .cursor/rules .github/agents .githu
 done
 
 # Without a TTY nobody can answer init's prompts, and init.sh run bare there
-# only prints its help — the refresh would silently not happen. Agent / CI mode.
-if [ ${#forward_args[@]} -eq 0 ] && [ ! -t 0 ]; then
-  forward_args=(--non-interactive)
+# only prints its help — the refresh would silently not happen. Agent / CI mode,
+# unless the flags already say how to behave (-n, or a --skip/--force choice).
+if [ ! -t 0 ]; then
+  _ni=false
+  for _a in ${forward_args[@]+"${forward_args[@]}"}; do
+    case "$_a" in --non-interactive|-n|--yes|-y|--skip|--skip-all|--force|--overwrite-all) _ni=true ;; esac
+  done
+  $_ni || forward_args+=(--non-interactive)
 fi
 
 # Run the refresh last: init.sh ends with the next action for the agent (a

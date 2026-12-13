@@ -142,7 +142,7 @@ stage_badge() {
 stage_hint() {
   case "$1" in
     0) printf "Run %s1) init%s to install the kit into this project." "$BOLD" "$RESET" ;;
-    1) printf "Edit %s%s/PROJECT.md%s, then run %svalidate%s." "$CYAN" "$ARTEFACTS_NAME" "$RESET" "$BOLD" "$RESET" ;;
+    1) printf "Run %snext%s: what is left, as a prompt for your coding agent." "$BOLD" "$RESET" ;;
     2) printf "All systems go. Pick any action below." ;;
   esac
 }
@@ -157,6 +157,15 @@ print_header() {
   fi
   printf "  %sIDE%s       %s\n" "$DIM" "$RESET" "${ide:-${GREY}—${RESET}}"
   printf "  %sstage%s     %b   %s\n" "$DIM" "$RESET" "$(stage_badge "$stage")" "$(stage_hint "$stage")"
+  # Ready, yet something is left (a template change, a kit update to merge).
+  local left=0
+  if [ "$stage" -eq 2 ]; then
+    left=$(bash "$KIT/shared/lifecycle/tools/next.sh" --count 2>/dev/null) || left=0
+  fi
+  if [ "${left:-0}" -gt 0 ] 2>/dev/null; then
+    printf "  %snext%s      %s%s left to set up%s — run %snext%s for the prompt to give your agent\n" \
+      "$DIM" "$RESET" "$YELLOW" "$left" "$RESET" "$BOLD" "$RESET"
+  fi
   rule
 }
 
@@ -185,6 +194,8 @@ register_actions() {
   # ---- setup ----
   add init     0 setup "Install or refresh"               "Install the kit into this project, or refresh it. Safe to re-run: your edits are kept." \
        "::init"
+  add next     1 setup "What is left to set up"           "The next action for your coding agent: fill PROJECT.md, bring in a template change, merge a kit update into a file you edited. Prints nothing when all is done; --strict exits 4 while something is left." \
+       "$KIT/shared/lifecycle/tools/next.sh"
   add doctor   0 setup "Check required tools"             "Check bash 4+, git and jq, plus the optional tools. tlk doctor --install adds what is missing." \
        "$KIT/shared/lifecycle/tools/doctor.sh"
   add probe    1 setup "Detect project stack"             "Read package.json, pyproject.toml, Cargo.toml… and write $ARTEFACTS_NAME/PROJECT_PROFILE.md for the agents." \
@@ -575,7 +586,7 @@ EOF
 
 STAGES
   0  not installed   → 'init' and 'doctor' are offered
-  1  needs config    → init, doctor, probe, edit-pm, validate, teardown, components
+  1  needs config    → init, next, doctor, probe, edit-pm, validate, teardown, components
   2  ready           → all actions
 
   'components' opens a sub-menu of optional add-ons (statusline, AutoResearch,
@@ -640,6 +651,10 @@ if [ -n "$ACTION_ARG" ]; then
   if [ "$found_min" -gt "$STAGE" ]; then
     printf "kit.sh: action '%s' requires stage >= %s (current: %s)\n" \
       "$ACTION_ARG" "$found_min" "$STAGE" >&2
+    # Installed but not finished: say what is left, not just "no".
+    if [ "$STAGE" -ge 1 ]; then
+      bash "$KIT/shared/lifecycle/tools/next.sh" >&2 || true
+    fi
     exit 3
   fi
   run_action "$ACTION_ARG"

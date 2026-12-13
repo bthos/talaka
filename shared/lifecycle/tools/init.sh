@@ -39,6 +39,7 @@
 #   --skip, --skip-all         Skip every existing path without prompting
 #   --non-interactive, -n      Agent / CI mode: no prompts, skip existing files
 #                              (aliases: --yes, -y)
+#   --strict                   Exit 4 when a next action is left (CI with no agent)
 #
 # Whatever the mode, a run that leaves judgement work behind (fill PROJECT.md,
 # apply a PROJECT.md template change, merge a kit update into a file you
@@ -152,7 +153,7 @@ show_help() {
 
   USAGE
     talaka/shared/lifecycle/tools/init.sh [--force | --overwrite-all | --skip | --skip-all]
-                              [--non-interactive | -n | --yes | -y]
+                              [--non-interactive | -n | --yes | -y] [--strict]
                               [--tune | --no-tune]
                               [--help | -h]
 
@@ -247,6 +248,12 @@ show_help() {
     own tools; if you ran it yourself, paste that text into your coding agent's
     chat (any agent: Claude Code, Codex, Cursor, …).
 
+    The prompt is worked out from the files on disk, so it stays until the work
+    is done: see it again any time with  talaka/kit.sh next.
+
+    --strict                Exit 4 when a next action is left (the install itself
+                            still happens). For CI, where no agent reads the prompt.
+
   AGENT INVOCATION
     talaka/shared/lifecycle/tools/init.sh --non-interactive
 
@@ -320,6 +327,7 @@ ask_merge_conflict() {
 
 MODE=""
 NON_INTERACTIVE=false
+STRICT=""        # 1 → exit 4 while a next action is left (CI with no agent)
 TUNE=false
 AUTORESEARCH=""  # "yes" | "no" | "" (auto-detect)
 MEMORY_HOOK=""   # "yes" | "no" | "" (ask)
@@ -337,6 +345,7 @@ for arg in "$@"; do
     --force|--overwrite-all)         MODE="force" ;;
     --skip|--skip-all)               MODE="skip" ;;
     --non-interactive|-n|--yes|-y)   NON_INTERACTIVE=true ;;
+    --strict)                        STRICT=1 ;;
     --ide=*)
       err "--ide=* was removed; talaka now installs a single Claude-shaped layout."
       err "Cursor, GitHub Copilot and other workspace-aware IDEs read AGENTS.md."
@@ -569,7 +578,6 @@ setup_artefacts_dir() {
     kit_base_write "$PROJECT_REL" "$PROJECT_TEMPLATE"
     rm -f "$PROJECT_TEMPLATE_PENDING"
     success "$PROJECT_REL$_how"
-    FRESH_PROJECT_MD=true
   fi
 }
 
@@ -695,8 +703,6 @@ info "artefacts:    $ARTEFACTS_NAME/  (pipeline doc, project config, memory, fea
 # Run setups — wrapped in a manifest transaction so all SHA updates land in one
 # atomic write at the end (instead of rewriting .talaka.files per entry).
 # ---------------------------------------------------------------------------
-FRESH_PROJECT_MD=false
-
 manifest_begin
 trap 'manifest_abort; _kit_cleanup_temps' ERR
 
@@ -709,89 +715,6 @@ setup_gitignore
 
 manifest_commit
 trap _kit_cleanup_temps EXIT
-
-# ---------------------------------------------------------------------------
-# Next actions: what this run could not finish itself — filling PROJECT.md,
-# applying a template change to it, merging a kit update into a file you
-# edited. They need judgement, so they go to an agent: whichever one ran this
-# script, or the one the user pastes them into. Printed last (print_next_actions).
-# ---------------------------------------------------------------------------
-if [ "$FRESH_PROJECT_MD" = true ]; then
-  _act="Fill in $PROJECT_REL — the install is not finished until this passes:
-     $SUBMODULE_DIR/shared/project/tools/validate-config.sh
-   Required fields (Project-Specific Configuration). The kit EXECUTES these values,
-   so a placeholder or prose fails; infer them from package.json, pyproject.toml,
-   Cargo.toml, go.mod, Makefile, CI workflows, etc.:
-     Test command    full suite, e.g. npm test, pytest, cargo test, go test ./...
-                     no tests? a real check, e.g. node --check app.js, or: true
-     Build command   e.g. npm run build, make, cargo build; no build step: true
-     Version files   comma-separated files holding the version, or: none"
-  # Hints only: probe-project.sh guesses from file names and scripts, and a
-  # wrong guess written straight into PROJECT.md would pass validate-config.sh
-  # while running the wrong thing. The agent checks each one before using it.
-  _hints=""
-  _probe="$SCRIPT_DIR/shared/project/tools/probe-project.sh"
-  if [ -f "$_probe" ]; then
-    _hints=$(cd "$PROJECT_ROOT" && bash "$_probe" --commands 2>/dev/null) || _hints=""
-  fi
-  if [ -n "$_hints" ]; then
-    _act+="
-   Detected in this project — hints, not answers: confirm each one (open the file,
-   check the tool is a dependency, run it) before you write it:"
-    while IFS=$'\t' read -r _kind _val _why; do
-      case "$_kind" in
-        test)    _label="Test command " ;;
-        build)   _label="Build command" ;;
-        version) _label="Version files" ;;
-        *)       continue ;;
-      esac
-      _act+=$'\n'"     $_label   $_val   ($_why)"
-    done <<< "$_hints"
-    _act+=$'\n'"   A field with no hint here has nothing detected: infer it yourself."
-  fi
-  _act+="
-   Fill the About section (What it is, Tech stack, Key conventions) too — optional,
-   but agents get less context without it. Other optional fields may stay as they are.
-   Then confirm: $SUBMODULE_DIR/kit.sh status runs (it needs stage 'ready')."
-  next_action_add "$_act"
-fi
-
-if [ -e "$PROJECT_TEMPLATE_PENDING" ]; then
-  _pend_rel="$ARTEFACTS_NAME/.conflicts/$PROJECT_REL.oldtemplate"
-  if [ -s "$PROJECT_TEMPLATE_PENDING" ]; then
-    _act="The kit's PROJECT.md template changed since $PROJECT_REL was last brought in step. See what changed:
-     diff -u $_pend_rel $SUBMODULE_DIR/templates/PROJECT.md.template"
-  else
-    _act="The kit's PROJECT.md template may have changed (this install predates tracking it). Compare
-   $PROJECT_REL with $SUBMODULE_DIR/templates/PROJECT.md.template."
-  fi
-  _act+="
-   Bring those changes into $PROJECT_REL — new or renamed fields and sections, reworded
-   guidance — keeping every value already set there; fill a new required field from the
-   project like any other. Then delete $_pend_rel and run:
-     $SUBMODULE_DIR/shared/project/tools/validate-config.sh"
-  next_action_add "$_act"
-fi
-
-# Kit updates that met a local edit on the same lines: your copy was kept, the
-# kit's version waits in .conflicts/ (install-helpers.sh). This run's and any
-# earlier run's still unresolved.
-if [ -d "$KIT_CONFLICTS_DIR" ]; then
-  while IFS= read -r _c; do
-    _crel="${_c#"$KIT_CONFLICTS_DIR"/}"
-    _tgt="${_crel%.newkit}"
-    _cdisp="$ARTEFACTS_NAME/.conflicts/$_crel"
-    if [ -d "$_c" ]; then
-      next_action_add "A kit update and your local edits changed the same lines in $_tgt/; your copy was kept.
-   The kit's new version is in $_cdisp/. Merge it into $_tgt/ file by file: take the kit's
-   changes and keep your edits. Then delete $_cdisp/."
-    else
-      next_action_add "A kit update and your local edits changed the same lines of $_tgt; your copy was kept.
-   The kit's new version is $_cdisp. Merge it into $_tgt: take the kit's changes and keep
-   your edits. Then delete $_cdisp."
-    fi
-  done < <(find "$KIT_CONFLICTS_DIR" -name '*.newkit' -prune 2>/dev/null | LC_ALL=C sort)
-fi
 
 # ---------------------------------------------------------------------------
 # Write .tlk/.talaka.cfg (persist template sha + kit version + resolved
@@ -1047,4 +970,15 @@ printf "  ${DIM}%-38s${RESET} %s\n" "Strip kit:" "${CYAN}${SUBMODULE_DIR}/shared
 printf "  ${DIM}%-38s${RESET} %s\n" "Strip kit + remove submodule:" "${CYAN}${SUBMODULE_DIR}/shared/lifecycle/tools/teardown.sh --remove-submodule${RESET}"
 printf '\n'
 
-print_next_actions
+# ---------------------------------------------------------------------------
+# Next action: what this run could not finish itself — fill PROJECT.md, bring
+# a template change into it, merge a kit update into a file you edited. It
+# needs judgement, so it goes to an agent as one prompt (next.sh), printed last.
+# --strict turns "something is left" into exit 4, for CI with no agent.
+# ---------------------------------------------------------------------------
+_next_rc=0
+bash "$SCRIPT_DIR/shared/lifecycle/tools/next.sh" ${STRICT:+--strict} || _next_rc=$?
+if [ "$_next_rc" -eq 4 ]; then
+  err "--strict: the setup is not finished — the next action above is still to do."
+fi
+exit "$_next_rc"

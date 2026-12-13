@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # The next action: init.sh / update.sh never spawn an agent CLI. Work that needs
-# judgement — filling a fresh PROJECT.md, bringing a PROJECT.md template change
-# into the user's copy, merging a kit update that met a local edit — ends the
-# run as ONE [AGENT ACTION REQUIRED] prompt between scissor lines, in every mode.
+# judgement — filling PROJECT.md, bringing a PROJECT.md template change into the
+# user's copy, merging a kit update that met a local edit — ends the run as ONE
+# [AGENT ACTION REQUIRED] prompt between scissor lines, in every mode. next.sh
+# works it out from disk, so it stays until done: tlk next, the refusal of a
+# stage-2 action, the statusline and the managed block all point at it.
 # The kit copy is trimmed to one agent + one skill: a full install is slow on
 # Windows/git-bash filesystems.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
@@ -18,6 +20,22 @@ _project() {
 }
 # Prints init's output; fails the caller's assertion on a non-zero exit.
 _init() { ( cd "$1" && shift && bash talaka/shared/lifecycle/tools/init.sh "$@" </dev/null ) 2>&1; }
+
+_tlk()  { bash "$1/talaka/kit.sh" "${@:2}"; }
+_next() { ( cd "$1" && shift && bash talaka/shared/lifecycle/tools/next.sh "$@" </dev/null ) 2>&1; }
+
+# Fill the required PROJECT.md fields the way an agent would.
+_fill() {
+  local f="$1/.tlk/PROJECT.md" line out="" label
+  while IFS= read -r line || [ -n "$line" ]; do
+    for label in "Test command:" "Build command:"; do
+      [[ "$line" == "- **$label**"* ]] && line="- **$label** \`true\`"
+    done
+    [[ "$line" == "- **Version files:**"* ]] && line="- **Version files:** \`none\`"
+    out+="$line"$'\n'
+  done < "$f"
+  printf '%s' "$out" > "$f"
+}
 
 # What sits between the two scissor lines — the text a user pastes.
 _prompt() { awk '/^-------- 8< --------$/{n++; next} n==1' <<< "$1"; }
@@ -46,9 +64,20 @@ test_interactive_mode_prints_the_same_prompt_and_runs_no_agent() {
   assert_file_absent "$proj/claude.log" "no agent CLI is spawned"
 }
 
+test_unfilled_project_md_stays_a_next_action() {
+  # Derived from disk, not from "this run created it": skipping the prompt
+  # once does not lose it.
+  local proj out; proj=$(_project)
+  _init "$proj" --non-interactive >/dev/null || fail "init failed"
+  out=$(_init "$proj" --non-interactive) || fail "re-init failed: $out"
+  assert_contains "$(_prompt "$out")" "Fill in .tlk/PROJECT.md"
+  assert_contains "$(_prompt "$out")" "MISSING  Test command:" "names the fields still to fill"
+}
+
 test_nothing_left_to_do_prints_no_prompt() {
   local proj out; proj=$(_project)
   _init "$proj" --non-interactive >/dev/null || fail "init failed"
+  _fill "$proj"
   out=$(_init "$proj" --non-interactive) || fail "re-init failed: $out"
   assert_not_contains "$out" "[AGENT ACTION REQUIRED]" "an up-to-date re-run has no next action"
   assert_file_absent "$proj/$PENDING"
@@ -57,6 +86,7 @@ test_nothing_left_to_do_prints_no_prompt() {
 test_project_template_change_becomes_a_next_action() {
   local proj out; proj=$(_project)
   _init "$proj" --non-interactive >/dev/null || fail "init failed"
+  _fill "$proj"
   printf -- '- **Brand-new field:** `<value>`\n' >> "$proj/talaka/templates/PROJECT.md.template"
   printf 'MY_LOCAL_EDIT\n' >> "$proj/.tlk/PROJECT.md"
 
@@ -96,6 +126,7 @@ test_install_without_template_snapshot_compares_whole_template() {
   # Same template hash as recorded: in step, nothing to do.
   local proj2; proj2=$(_project)
   _init "$proj2" --non-interactive >/dev/null || fail "init failed"
+  _fill "$proj2"
   rm -f "$proj2/.tlk/.base/.tlk/PROJECT.md"
   out=$(_init "$proj2" --non-interactive) || fail "re-init failed: $out"
   assert_file_absent "$proj2/$PENDING" "no snapshot, unchanged template: nothing pending"
@@ -116,6 +147,7 @@ test_force_reset_clears_a_pending_template_change() {
 test_kit_update_conflict_becomes_a_next_action() {
   local proj out; proj=$(_project)
   _init "$proj" --non-interactive >/dev/null || fail "init failed"
+  _fill "$proj"
   printf 'OURS_TAIL\n'   >> "$proj/$AGENT_REL"
   printf 'THEIRS_TAIL\n' >> "$proj/talaka/agents/cmok.md"
 
@@ -129,6 +161,76 @@ test_kit_update_conflict_becomes_a_next_action() {
   rm -f "$proj/.tlk/.conflicts/$AGENT_REL.newkit"
   out=$(_init "$proj" --non-interactive) || true
   assert_not_contains "$out" "$AGENT_REL.newkit"
+}
+
+test_conflict_markers_left_in_an_installed_file() {
+  local proj out; proj=$(_project)
+  _init "$proj" --non-interactive >/dev/null || fail "init failed"
+  _fill "$proj"
+  printf '<<<<<<< ours\nA\n=======\nB\n>>>>>>> kit\n' >> "$proj/$AGENT_REL"
+  out=$(_next "$proj")
+  assert_contains "$(_prompt "$out")" "Resolve the merge conflict markers (<<<<<<< … >>>>>>>) in $AGENT_REL"
+}
+
+test_strict_exits_4_while_something_is_left() {
+  local proj rc=0 out; proj=$(_project)
+  out=$(_init "$proj" --non-interactive --strict) || rc=$?
+  assert_eq 4 "$rc" "init --strict with PROJECT.md unfilled"
+  assert_file_exists "$proj/.claude/agents/cmok.md" "the install itself still happened"
+  assert_contains "$out" "[AGENT ACTION REQUIRED]"
+
+  _fill "$proj"
+  rc=0; _init "$proj" --non-interactive --strict >/dev/null || rc=$?
+  assert_eq 0 "$rc" "nothing left: --strict passes"
+
+  rc=0; ( cd "$proj" && bash talaka/shared/lifecycle/tools/update.sh --no-pull --strict </dev/null ) >/dev/null 2>&1 || rc=$?
+  assert_eq 0 "$rc" "update.sh forwards --strict (and still runs init non-interactively)"
+}
+
+test_next_command_and_count() {
+  local proj out; proj=$(_project)
+  _init "$proj" --non-interactive >/dev/null || fail "init failed"
+  assert_eq 1 "$(_next "$proj" --count)" "one action: fill PROJECT.md"
+  out=$(_tlk "$proj" next </dev/null 2>&1) || fail "tlk next failed: $out"
+  assert_contains "$(_prompt "$out")" "Fill in .tlk/PROJECT.md"
+
+  _fill "$proj"
+  assert_eq 0 "$(_next "$proj" --count)"
+  out=$(_next "$proj")
+  assert_eq "" "$out" "nothing left: next prints nothing"
+}
+
+test_stage_refusal_prints_what_is_left() {
+  # `tlk status` before PROJECT.md is filled used to say only "requires stage >= 2".
+  local proj out rc=0; proj=$(_project)
+  _init "$proj" --non-interactive >/dev/null || fail "init failed"
+  out=$(_tlk "$proj" status </dev/null 2>&1) || rc=$?
+  assert_ne 0 "$rc" "status still refused"
+  assert_contains "$(_prompt "$out")" "Fill in .tlk/PROJECT.md"
+}
+
+test_managed_block_points_agents_at_next() {
+  local proj; proj=$(_project)
+  _init "$proj" --non-interactive >/dev/null || fail "init failed"
+  assert_file_contains "$proj/CLAUDE.md" "talaka/kit.sh next"
+  assert_file_contains "$proj/AGENTS.md" "talaka/kit.sh next"
+}
+
+test_statusline_shows_unfinished_setup() {
+  command -v jq >/dev/null 2>&1 || { skip_test "jq absent"; return; }
+  local proj out; proj=$(_project)
+  _init "$proj" --non-interactive >/dev/null || fail "init failed"
+  _sl() { printf '{"workspace":{"project_dir":"%s"}}' "$proj" | bash "$proj/talaka/statusline/tools/statusline.sh" 2>/dev/null; }
+  out=$(_sl)
+  assert_contains "$out" "setup: 1 left → tlk next" "unfilled PROJECT.md"
+  _fill "$proj"
+  mkdir -p "$proj/.tlk/.conflicts/.tlk"; : > "$proj/$PENDING"
+  mkdir -p "$proj/.tlk/.conflicts/.claude/agents"; : > "$proj/.tlk/.conflicts/$AGENT_REL.newkit"
+  out=$(_sl)
+  assert_contains "$out" "setup: 2 left" "parked template + kit update"
+  rm -rf "$proj/.tlk/.conflicts"
+  out=$(_sl)
+  assert_not_contains "$out" "setup:" "nothing left: no badge"
 }
 
 run_tests "$@"

@@ -30,6 +30,21 @@ tags yet — entries are dated and grouped by submodule HEAD).
   `update.sh` are gone: `PIPELINE.md` is 3-way merged, and an overlap is a next action.
 - `update.sh` prints the legacy `.cursor/`/`.github/` notice before running init, so the
   next action is the last thing on screen.
+- **The next action is worked out from disk, so it is not lost when skipped.** New
+  `shared/lifecycle/tools/next.sh` (`tlk next`) builds the prompt from what is there:
+  `PROJECT.md` failing `validate-config.sh` (with the fields still missing), a parked
+  `PROJECT.md.oldtemplate`, `.newkit` files in `.tlk/.conflicts/`, `<<<<<<<` markers in an
+  installed kit file. An item disappears exactly when its work is done. `init.sh` ends with
+  it; `--count` prints only the number.
+- **It surfaces where people and agents look:** an action refused at the *needs config*
+  stage (`tlk status`) prints the prompt instead of only "requires stage >= 2"; the
+  `kit.sh` menu header says how many are left; the statusline shows
+  `setup: N left → tlk next`; the managed block in `CLAUDE.md` / `AGENTS.md` tells every
+  agent session to run `kit.sh next` first when setup is unfinished.
+- **`--strict`** on `init.sh` / `update.sh` (and `next.sh`) exits 4 while anything is left,
+  for CI with no agent. The install itself still happens. `update.sh` without a TTY now adds
+  `--non-interactive` unless the flags already pick a mode, so `update.sh --strict` works
+  there too.
 
 ### Changed — the judge asks one question per acceptance criterion
 

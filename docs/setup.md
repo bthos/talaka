@@ -47,6 +47,14 @@ Some of what an install or update leaves behind needs judgement, not a script: f
 - **An agent ran the script:** it reads the prompt and does the work with its own tools (Read / Glob / Edit).
 - **You ran it in a shell:** paste the text between the scissor lines into your coding agent's chat.
 
+Every item is worked out from the files on disk — `PROJECT.md` failing `validate-config.sh`, a parked `PROJECT.md.oldtemplate`, a `.newkit` in `.tlk/.conflicts/`, `<<<<<<<` markers in an installed kit file — so it stays until the work is actually done, and nothing is lost when an agent skips it:
+
+- **`tlk next`** (`kit.sh next`) prints the prompt again at any time; nothing when all is done.
+- **`tlk status`** and other actions refused at the *needs config* stage print it instead of just refusing; the `kit.sh` menu header says how many are left.
+- **The statusline** shows `setup: N left → tlk next`.
+- **The managed block in `CLAUDE.md` / `AGENTS.md`** tells every agent session to run `kit.sh next` and do it first when the statusline or a kit command says setup is unfinished.
+- **`--strict`** (on `init.sh` or `update.sh`) exits 4 while anything is left — for CI, where no agent reads the prompt. The install itself still happens.
+
 The kit never spawns an agent CLI for this, so it works with whichever agent you use. For a fresh `PROJECT.md` the prompt lists the test/build commands and version files `probe-project.sh --commands` detects, with their evidence, as hints; init never writes them into `PROJECT.md`, because a wrong guess would pass `validate-config.sh` and then run the wrong thing. A run with nothing left to do prints no prompt.
 
 Then open **`.tlk/PROJECT.md`** and fill in the **Project-Specific Configuration** section:

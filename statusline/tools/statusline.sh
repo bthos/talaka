@@ -259,6 +259,25 @@ render_alerts() {
 # emit whatever limit alerts fired and stop.
 if [ ! -d "$AKT" ]; then render_alerts; exit 0; fi
 
+# --- Alert: kit setup left unfinished (next.sh) — only the cheap signals, no
+# forks: work parked in .conflicts/ (a template change to bring into PROJECT.md,
+# a kit update to merge) and a PROJECT.md still holding a required placeholder.
+# `tlk next` prints the full prompt.
+SETUP_LEFT=0
+if [ -d "$AKT/.conflicts" ]; then
+  shopt -s globstar nullglob dotglob
+  for _c in "$AKT/.conflicts/"**/*.newkit "$AKT/.conflicts/"**/*.oldtemplate; do SETUP_LEFT=$((SETUP_LEFT + 1)); done
+  shopt -u globstar nullglob dotglob
+fi
+if [ -f "$AKT/PROJECT.md" ]; then
+  while IFS= read -r _l || [ -n "$_l" ]; do
+    case "$_l" in
+      "- **Test command:**"*"<"*|"- **Build command:**"*"<"*|"- **Version files:**"*"<"*) SETUP_LEFT=$((SETUP_LEFT + 1)); break ;;
+    esac
+  done < "$AKT/PROJECT.md"
+fi
+[ "$SETUP_LEFT" -gt 0 ] && ALERTS+=("${Y}setup: ${SETUP_LEFT} left → tlk next${Z}")
+
 # --- Alert: Memory stale (SESSION-STATE.md > 24h) ---
 if [ -f "$AKT/SESSION-STATE.md" ]; then
   if command -v stat &>/dev/null; then

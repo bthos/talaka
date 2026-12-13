@@ -727,6 +727,8 @@ $TALAKA_BLOCK_BEGIN
 > appends a return entry to the feature's \`handoff-log.md\`, and returns to you. You read that
 > log and decide who runs next. Their \`Recommend:\` line is an input, not a jump.
 > Project-specific config: [\`$ARTEFACTS_NAME/PROJECT.md\`]($ARTEFACTS_NAME/PROJECT.md).
+> **Kit setup left unfinished?** When the statusline shows \`setup:\`, or a kit command says the setup is not
+> finished, run \`$SUBMODULE_DIR/kit.sh next\` and do what its \`[AGENT ACTION REQUIRED]\` prompt lists before other work.
 > Kit commands: \`$SUBMODULE_DIR/kit.sh <action>\` (\`--help\` lists them). To sync \`$ARTEFACTS_NAME/\` between the
 > user's devices: \`$SUBMODULE_DIR/kit.sh sync status\`, then \`… sync enable --mode=personal|project …\` (see \`sync --help\`).
 ${relocated}

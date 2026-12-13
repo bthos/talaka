@@ -12,36 +12,6 @@
 # identical file, rehashing the target would be redundant).
 # shellcheck shell=bash
 
-# ---------------------------------------------------------------------------
-# Next actions — work an install or update leaves for an agent: judgement the
-# script cannot make (fill PROJECT.md, apply a template change, merge a kit
-# update into a file you edited). Collected during the run, printed once at the
-# end as ONE prompt: the agent that ran the script acts on it, and a user in a
-# shell pastes it into their agent's chat. No agent CLI is spawned — any agent
-# will do.
-#
-#   next_action_add TEXT   first line is the action; continuation lines are
-#                          indented three spaces to sit under its number
-#   print_next_actions     prints the numbered block (nothing when empty)
-# ---------------------------------------------------------------------------
-NEXT_ACTIONS=()
-next_action_add() { NEXT_ACTIONS+=("$1"); }
-
-print_next_actions() {
-  [ ${#NEXT_ACTIONS[@]} -gt 0 ] || return 0
-  local i=0 a
-  printf "${BOLD}  [AGENT ACTION REQUIRED]${RESET} Next step — the setup is not finished until this is done.\n"
-  printf "  An agent ran this script? Do it now. Ran it yourself? Paste the text between the\n"
-  printf "  scissor lines into your coding agent's chat (Claude Code, Codex, Cursor, …).\n\n"
-  printf -- '-------- 8< --------\n'
-  printf 'Finish setting up the %s kit in this project (root: %s):\n\n' "${KIT_BRAND:-Talaka}" "$PROJECT_ROOT"
-  for a in "${NEXT_ACTIONS[@]}"; do
-    i=$((i + 1))
-    printf '%d. %s\n\n' "$i" "$a"
-  done
-  printf -- '-------- 8< --------\n\n'
-}
-
 # Copy kit file into project; record SHA-256 in manifest for teardown.
 # Project-patch blocks (<!-- project-patch:start/end -->) are preserved across
 # overwrites: extracted before copy, re-appended after.
@@ -139,8 +109,6 @@ install_kit_copy_file() {
             kit_base_write "$rel_path" "$src_file"
             manifest_set_hash "$rel_path" "$(kit_sha256_file "$target")"
             warn "$label (merged WITH CONFLICT MARKERS — resolve <<<<<<< in $rel_path)"
-            next_action_add "Resolve the merge conflict markers (<<<<<<< … >>>>>>>) in $rel_path:
-   a kit update and your local edits changed the same lines. Keep both intents."
             return 0 ;;
           theirs)
             rm -f "$target"; cp "$src_file" "$target"
@@ -262,8 +230,6 @@ install_kit_copy_tree() {
             kit_base_write "$rel_path" "$src_dir"
             manifest_set_hash "$rel_path" "$(kit_sha256_tree "$target")"
             warn "$label (merged WITH CONFLICT MARKERS — resolve <<<<<<< under $rel_path)"
-            next_action_add "Resolve the merge conflict markers (<<<<<<< … >>>>>>>) under $rel_path/:
-   a kit update and your local edits changed the same lines. Keep both intents."
             return 0 ;;
           theirs)
             rm -rf "$target"; cp -R "$src_dir" "$target"
