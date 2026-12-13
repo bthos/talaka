@@ -181,7 +181,10 @@ test_snapshot_temp_file_removed_on_term() {
 
 test_need_says_whether_the_next_step_fits() {
   local proj out; proj=$(make_tmp_project)
-  _snap "$proj" 5 62 $((2*H)) 41 $((4*DAY))
+  # The 5h reset sits 2h10m out, not at exactly 2h: pace_fmt_until floors, so
+  # a reset at now+2h read one second later is "1h" — on a slow runner the
+  # clock ticks between _snap and the pace call (macOS CI did).
+  _snap "$proj" 5 62 $((2*H + 600)) 41 $((4*DAY))
   out=$(_pace "$proj" --need "5h=12 7d=3")
   assert_contains "$out" "fits=yes" "62 + 12 stays under stop5h=90"
   out=$(_pace "$proj" --need "5h=30 7d=3")
