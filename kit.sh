@@ -68,7 +68,7 @@ for arg in "$@"; do
     continue
   fi
   case "$arg" in
-    -h|--help)         SHOW_HELP=true ;;
+    -h|--help|help)    SHOW_HELP=true ;;
     -n|--non-interactive) NON_INTERACTIVE=true ;;  # forwarded to init; implied when stdin is not a TTY
     --list-json)       LIST_JSON=true ;;
     -*)                printf "unknown flag: %s\n" "$arg" >&2; exit 2 ;;
@@ -178,64 +178,69 @@ register_actions() {
   ACTIONS=()
   add() { ACTIONS+=("$1|$2|$3|$4|$5|$6"); }
 
+  # Label: what it is, in a few plain words. Description: one sentence on what
+  # you get, then the arguments it takes, if any. No internals (layers, hashes,
+  # script names) unless you need them to use it.
+
   # ---- setup ----
-  add init     0 setup "Install / refresh kit"           "Run init.sh — copy agents, skills, IDE entry-point block, .tlk/ + .claude/ .gitignore files. Safe to re-run; your edits are preserved." \
+  add init     0 setup "Install or refresh"               "Install the kit into this project, or refresh it. Safe to re-run: your edits are kept." \
        "::init"
-  add doctor   0 setup "Check tools (doctor)"            "Check bash ≥ 4, git, sha256sum/shasum and jq (+ optional python3, gh, claude). Install missing ones with: doctor.sh --install." \
+  add doctor   0 setup "Check required tools"             "Check bash 4+, git and jq, plus the optional tools. tlk doctor --install adds what is missing." \
        "$KIT/shared/lifecycle/tools/doctor.sh"
-  add probe    1 setup "Probe project (--tune)"          "Inspect repo (package.json, pyproject.toml, Cargo.toml, …) and write $ARTEFACTS_NAME/PROJECT_PROFILE.md so agents self-tune." \
+  add probe    1 setup "Detect project stack"             "Read package.json, pyproject.toml, Cargo.toml… and write $ARTEFACTS_NAME/PROJECT_PROFILE.md for the agents." \
        "$KIT/shared/project/tools/probe-project.sh::--force"
-  add edit-pm  1 setup "Edit PROJECT.md"                 "Open $ARTEFACTS_NAME/PROJECT.md in \$EDITOR (fallback: vi). Fill in stack, test/build commands, version files." \
+  add edit-pm  1 setup "Edit PROJECT.md"                  "Open $ARTEFACTS_NAME/PROJECT.md in \$EDITOR: stack, test and build commands, version files." \
        "::edit-project-md"
-  add validate 1 setup "Validate PROJECT.md"             "Fail if PROJECT.md still has <placeholder> values. Run after editing." \
+  add validate 1 setup "Check PROJECT.md"                 "Fails while PROJECT.md still has <placeholder> values." \
        "$KIT/shared/project/tools/validate-config.sh"
-  add update   2 setup "Update kit"                      "git submodule update --remote talaka, then re-run init.sh with your saved IDE." \
+  add update   2 setup "Update the kit"                   "Pull the latest kit and re-run the install with your saved IDE." \
        "::update"
-  add teardown 1 setup "Uninstall (teardown)"            "Strip managed include blocks; remove kit-installed copies whose SHA-256 still matches the manifest. Asks for extra args." \
+  add teardown 1 setup "Uninstall"                        "Remove what the kit installed. Files you changed are kept." \
        "::teardown-prompt"
-
-  add sync     1 setup "Sync artefacts"                  "Keep $ARTEFACTS_NAME/ in a git repo of your own and sync it between your devices. Off: a short wizard. On: commit, pull, push. More: sync status | enable | disable | resolve." \
+  add sync     1 setup "Sync between devices"             "Keep $ARTEFACTS_NAME/ in your own git repo and sync it between machines. First run: a short wizard. Also: status, enable, disable, resolve." \
        "$KIT/shared/sync/tools/sync.sh"
-
-  # ---- optional components (multi-level submenu) ----
-  add components 1 extras "Manage components ▸"          "Install / remove optional add-ons (statusline, AutoResearch, memory Stop hook) from a sub-menu with live status." \
+  add components 1 setup "Optional components ▸"          "Turn add-ons on or off: statusline, AutoResearch, memory hook, the tlk command, sync, concise output." \
        "::components-menu"
 
   # ---- daily ----
-  add status   2 daily "Feature pipeline status"         "Show spec / UX / tech-plan / handoff state for every active feature under $ARTEFACTS_NAME/features/." \
+  add status   2 daily "Feature status"                   "Where each active feature stands: spec, UX, plan, the latest handoff." \
        "$KIT/shared/project/tools/feature-status.sh"
-  add watch    2 daily "Watch the work in flight"        "A live view for a second terminal or tmux pane: the feature in flight, who is working on it and for how long, what waits for you, its spend, the pace, the latest log entries. q quits." \
+  add watch    2 daily "Live view"                        "For a second terminal: what is running, who runs it and for how long, what waits for you. q quits." \
        "$KIT/shared/project/tools/feature-status.sh::--watch"
-  add sidetask 2 daily "Side-tasks"                      "Small tracked work outside any feature ($ARTEFACTS_NAME/side-tasks/): open ones, verified-but-uncommitted, open known gaps." \
+  add sidetask 2 daily "Side-tasks"                       "Small tracked work outside features: open, done but not committed, known gaps." \
        "$KIT/shared/side-tasks/tools/side-task.sh::status"
-  add memory   2 daily "Search memory"                   "Top-k retrieval across all memory layers (L1..L4). Prompts for a query." \
-       "::memory-prompt"
-  add why      2 daily "Why is it like this?"            "The history of a decision: curated memory entries about a word, file or mem_ id with what each replaced, and what archived logs said. No argument: the latest changes of mind." \
-       "$KIT/memory/tools/why.sh"
-  add dashboard 2 daily "Open dashboard"                 "Snapshot $ARTEFACTS_NAME/ and wiki/ into $ARTEFACTS_NAME/dashboard/ and open it in the browser. The memory Stop hook keeps it fresh after that." \
+  add dashboard 2 daily "Open dashboard"                  "One page in the browser: what waits for you, cost, memory, history." \
        "$KIT/dashboard/tools/snapshot.sh::--open"
-  add issues   2 daily "Kit issues (field reports)"      "List problems agents hit in the kit itself ($ARTEFACTS_NAME/kit-issues.md). File one with: kit-issue.sh submit KI-nnn." \
+  add memory   2 daily "Search memory"                    "What the agents have learned. tlk memory \"<query>\"; asks for one when run from the menu." \
+       "::memory-prompt"
+  add why      2 daily "Why is it like this?"             "How a decision came to be and what it replaced. tlk why <word, file or mem_id>; no argument: the latest changes." \
+       "$KIT/memory/tools/why.sh"
+
+  # ---- reports ----
+  add replay   2 reports "Routing check"                  "Did the coordinator follow its routing table? One line per archived feature; tlk replay <slug> for one in detail." \
+       "$KIT/shared/project/tools/replay.sh::--all"
+  add diet     2 reports "Unused parts"                   "Skills, agents and memory entries unused in the last 10 features (--features N). Removes nothing." \
+       "$KIT/shared/project/tools/diet.sh"
+  add price    2 reports "Unpriced models"                "Models with no price yet, each with the command that sets one for all your projects. Every model and its price: tlk price --all." \
+       "$KIT/templates/autoresearch/tools/price.sh::missing"
+  add issues   2 reports "Kit problems"                   "Problems agents hit in the kit itself ($ARTEFACTS_NAME/kit-issues.md), to report upstream." \
        "$KIT/shared/feedback/tools/kit-issue.sh::list::--all"
 
   # ---- maintenance ----
-  add bump     2 maint "Bump version (patch)"            "Increment Z in X.Y.Z across every file listed under 'Version files:' in PROJECT.md." \
+  add bump     2 maint "Bump patch version"               "X.Y.Z → X.Y.Z+1 in every file under 'Version files:' in PROJECT.md." \
        "$KIT/shared/project/tools/bump-version.sh::patch"
-  add bump-min 2 maint "Bump version (minor)"            "Increment Y, reset Z. Run before commit when shipping a new feature." \
+  add bump-min 2 maint "Bump minor version"               "X.Y.Z → X.Y+1.0, for a shipped feature." \
        "$KIT/shared/project/tools/bump-version.sh::minor"
-  add distill  2 maint "Distill lessons from archive"    "Read every archived feature's LESSONS.md and append to today's L2 daily memory." \
+  add distill  2 maint "Lessons into memory"              "Copy the lessons of archived features into today's memory log." \
        "$KIT/shared/learning/tools/distill-lessons.sh"
-  add mem-prom 2 maint "Memory promote (2-strike)"       "Run the L2→L3 promotion state machine; rebuild MEMORY.md root index." \
+  add mem-prom 2 maint "Curate memory"                    "Move facts seen on two days into curated memory and rebuild MEMORY.md. Usually runs by itself." \
        "$KIT/memory/tools/promote.sh"
-  add mem-roll 2 maint "Memory rollover"                 "Empty stale L1 in-flight decisions; compact L2 daily files older than 7 days into a weekly stub." \
+  add mem-roll 2 maint "Tidy memory"                      "Clear stale in-flight notes; fold daily logs older than 7 days into weekly ones. Usually runs by itself." \
        "$KIT/memory/tools/rollover.sh"
-    add claude-check 2 maint "Audit Claude install"       "Run a lightweight check of local Claude/skills/plugins/settings." \
-      "$KIT/shared/audit/tools/lean-claude.sh"
-  add replay   2 maint "Coordinator conformance"         "Replay every archived feature's handoff-log against the Routing Table: where the coordinator followed it, stopped, used judgement or deviated. One feature: replay.sh <slug>." \
-       "$KIT/shared/project/tools/replay.sh::--all"
-  add prices   2 maint "Unpriced models"                 "Models in measured cost rows that no price table prices, most tokens first. Price one: prices.sh set <model> --input N --output N." \
-       "$KIT/templates/autoresearch/tools/prices.sh::missing"
-  add patches  2 maint "Review proposed patches"         "Walk through $ARTEFACTS_NAME/proposed-patches/ interactively; accept or skip each." \
+  add patches  2 maint "Review prompt patches"            "Proposed changes to agent prompts, learned from memory: accept or skip each." \
        "$KIT/shared/learning/tools/apply-patches.sh"
+  add claude-check 2 maint "Audit Claude setup"           "A quick look at your local Claude Code skills, plugins and settings." \
+       "$KIT/shared/audit/tools/lean-claude.sh"
 }
 
 cat_label() {
@@ -243,11 +248,12 @@ cat_label() {
     setup)  printf "%sSetup & lifecycle%s"       "$BOLD$MAGENTA" "$RESET" ;;
     extras) printf "%sOptional components%s"     "$BOLD$GREEN"   "$RESET" ;;
     daily)  printf "%sDaily work%s"              "$BOLD$BLUE"    "$RESET" ;;
-    maint)  printf "%sMaintenance & memory%s"    "$BOLD$CYAN"    "$RESET" ;;
+    reports) printf "%sReports%s"                "$BOLD$YELLOW"  "$RESET" ;;
+    maint)  printf "%sMaintenance%s"             "$BOLD$CYAN"    "$RESET" ;;
   esac
 }
 
-CATEGORY_ORDER="setup extras daily maint"
+CATEGORY_ORDER="setup extras daily reports maint"
 
 # ---------------------------------------------------------------------------
 # Render menu
@@ -543,14 +549,27 @@ USAGE
   tlk <action> [args…]              # the same, from anywhere in the project (see below)
   talaka/kit.sh init -n             # install in agent / CI mode (no prompts)
   talaka/kit.sh --list-json         # dump action registry as JSON
-  talaka/kit.sh --help              # this help
+  talaka/kit.sh --help              # this help (also: tlk help)
 
-ACTIONS (filtered by detected stage; see 'h' inside the menu)
+ACTIONS — tlk <action> [args…]  (the menu offers only what fits the install stage)
 EOF
-  local row key min cat label desc
-  for row in "${ACTIONS[@]}"; do
-    IFS='|' read -r key min cat label desc _cmd <<<"$row"
-    printf "  %-12s  %s\n" "$key" "$label"
+  local row key min rcat label desc cat line first
+  for cat in $CATEGORY_ORDER; do
+    first=true
+    for row in "${ACTIONS[@]}"; do
+      IFS='|' read -r key min rcat label desc _cmd <<<"$row"
+      [ "$rcat" = "$cat" ] || continue
+      if $first; then
+        printf '\n  %s\n' "$(cat_label "$cat" | sed $'s/\033\\[[0-9;]*m//g')"
+        first=false
+      fi
+      # Wrap the description under its own column: key left, text from col 18.
+      first_line=true
+      while IFS= read -r line; do
+        if $first_line; then printf "    %-13s %s\n" "$key" "$line"; first_line=false
+        else printf "    %-13s %s\n" "" "$line"; fi
+      done < <(printf '%s\n' "$desc" | fold -s -w 62 | sed 's/ *$//')
+    done
   done
   cat <<'EOF'
 

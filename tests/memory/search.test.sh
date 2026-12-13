@@ -74,4 +74,50 @@ test_top_k_limits_results() {
   assert_not_contains "$out" "[2]" "top-k 1 returns a single ranked block (shell backend)"
 }
 
+_seed_l3() {
+  local art; art="$(make_tmp_project)/.tlk"
+  mkdir -p "$art/memory"
+  cat > "$art/memory/decisions.md" <<'EOF2'
+# Decisions
+
+- id: mem_aaaa1111
+  decided: 2026-04-30
+  entity_type: decision
+  entities: [db]
+  confidence: high
+  text: |
+    Use Postgres for the main store.
+
+- id: mem_bbbb2222
+  decided: 2026-05-01
+  entity_type: pattern
+  entities: [api]
+  confidence: high
+  text: |
+    Every API handler validates its input with zod schemas.
+EOF2
+  printf '%s' "$art"
+}
+
+test_logs_the_l3_ids_it_returns() {
+  local art; art=$(_seed_l3)
+  _run "$art" "postgres store" --top-k 1 >/dev/null 2>&1
+  _run "$art" "postgres store" --top-k 1 --json >/dev/null 2>&1
+  assert_file_exists "$art/memory/search-hits.tsv"
+  assert_eq "2" "$(grep -c $'\tmem_aaaa1111$' "$art/memory/search-hits.tsv")" "one line per search, text and --json, with the returned id"
+  assert_file_not_contains "$art/memory/search-hits.tsv" "mem_bbbb2222" "an entry not returned is not logged"
+}
+
+test_a_search_with_no_l3_hit_is_still_counted() {
+  local art; art=$(_seed_l3)
+  _run "$art" "zzqqxx nothing" >/dev/null 2>&1
+  assert_eq "1" "$(wc -l < "$art/memory/search-hits.tsv" | tr -d ' ')" "a search that returned nothing is a search"
+}
+
+test_search_log_can_be_turned_off() {
+  local art; art=$(_seed_l3)
+  TALAKA_SEARCH_LOG=0 _run "$art" "postgres" >/dev/null 2>&1
+  assert_file_absent "$art/memory/search-hits.tsv"
+}
+
 run_tests "$@"

@@ -79,6 +79,7 @@ Never run two techniques in one iteration "to save time". The whole value of the
 | Orientation in unfamiliar code | `/codebase-mapping` | `map.md` — tree, entry points, invocation edges, conventions |
 | Drift, contradictions, hardcoded values found | `/consistency-auditing` | ranked `audit.md`, every finding with `file:line` |
 | The approach stress-tested before it is locked | `/assumptions-challenging` | blind spots, advisory, read-only |
+| A trade-off resolved instead of compromised | `/contradictions-resolving` | `triz-<slug>.md` — concept cards, recommends one or two |
 | Verified facts before planning | `/research-briefing` | `research-brief.md`, converged on ONE approach |
 | An outside pattern brought in | `/patterns-adapting` | `adaptation.md` |
 | Requirements made explicit | `/requirements-eliciting` | `spec.md` with testable acceptance criteria |

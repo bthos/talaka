@@ -165,7 +165,34 @@ test_record_reads_the_mark_and_derives_wall_ms() {
   if [ "$wall" -lt 89000 ] || [ "$wall" -gt 95000 ]; then
     fail "wall_ms derived from the mark should be ~90000, got $wall"
   fi
-  assert_file_absent "$proj/.tlk/autoresearch/runs/.start-cmok" "mark consumed once the row is written"
+  local mark; mark=$(cat "$proj/.tlk/autoresearch/runs/.start-cmok")
+  case "$mark" in
+    *" continued $(( $(date +%s) - 90 ))"|*" continued $(( $(date +%s) - 91 ))") ;;
+    *) fail "mark moves on to the row's end, keeping the run's start; got '$mark'" ;;
+  esac
+}
+
+test_a_second_row_of_the_run_measures_from_the_first() {
+  # Issue #85: one worker, two features. The first row used to remove the mark,
+  # so the second had no start and recorded wall_ms null.
+  local proj; proj=$(_proj_with_feature)
+  mkdir -p "$proj/.tlk/features/2026-08-11-second" "$proj/.tlk/autoresearch/runs"
+  echo $(( $(date +%s) - 90 )) > "$proj/.tlk/autoresearch/runs/.start-cmok"
+  _run "$proj" --feature 2026-08-10-club-invite-link --agent cmok >/dev/null 2>&1
+  printf '%s continued %s\n' $(( $(date +%s) - 30 )) $(( $(date +%s) - 90 )) > "$proj/.tlk/autoresearch/runs/.start-cmok"
+  local err; err=$(_run "$proj" --feature 2026-08-11-second --agent cmok 2>&1 >/dev/null)
+  local row wall; row=$(tail -n1 "$proj/.tlk/features/2026-08-11-second/metrics.jsonl")
+  wall=${row#*\"wall_ms\":}; wall=${wall%%,*}
+  if [ "$wall" -lt 29000 ] || [ "$wall" -gt 35000 ]; then
+    fail "the second row measures from the first row's end (~30000), got $wall"
+  fi
+  assert_contains "$err" "measuring from its previous row" "says it continued"
+}
+
+test_a_row_without_a_start_leaves_no_mark() {
+  local proj; proj=$(_proj_with_feature)
+  _run "$proj" --feature 2026-08-10-club-invite-link --agent cmok --tokens 5 >/dev/null 2>&1
+  assert_file_absent "$proj/.tlk/autoresearch/runs/.start-cmok" "nothing to continue from"
 }
 
 test_mark_is_per_agent() {
@@ -296,7 +323,7 @@ test_measured_row_records_the_limit_points_it_took() {
   local row; row=$(_measured_run "$proj" 10 14 "$r" "$r")
   assert_eq '{"5h":[10,14],"7d":[20,21]}' "$(printf '%s' "$row" | jq -c '.limits')" "start and end used % per window"
   assert_eq "300" "$(printf '%s' "$row" | jq -r '.models[0].input + .models[0].output')" "per-kind tokens kept for re-pricing"
-  assert_file_absent "$proj/.tlk/autoresearch/runs/.start-cmok.usage" "the saved snapshot goes with the mark"
+  assert_file_contains "$proj/.tlk/autoresearch/runs/.start-cmok.usage" "used_5h=14" "the saved snapshot moves on with the mark"
 }
 
 test_a_window_that_reset_mid_run_is_not_recorded() {

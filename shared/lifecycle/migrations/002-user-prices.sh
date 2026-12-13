@@ -88,7 +88,7 @@ if [ "$n" -gt 0 ]; then
   rel=""
   for src in "${sources[@]}"; do rel+="${rel:+, }${src#"$ARTEFACTS"/}"; done
   jq --arg from "$rel" '
-    {_what: "Your own token prices, USD per million tokens. The kit never writes this file; tools/prices.sh does when you run it. Wins over tools/pricing.json.",
+    {_what: "Your own token prices, USD per million tokens. The kit never writes this file; tools/price.sh does when you run it. Wins over tools/pricing.json.",
      _moved_from: ("migration 002 — what you had added to " + $from)}
     + (if (.providers | length) > 0 then {providers} else {} end)
     + (if (.models | length) > 0 then {models} else {} end)

@@ -6,3 +6,6 @@
 .cursor/
 .specstory/
 .vscode/
+
+# Kit artefacts from running tools in this checkout (eval runs, caches)
+.tlk/

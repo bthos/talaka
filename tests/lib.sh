@@ -29,6 +29,9 @@ TESTS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TALAKA_BIN_DIR="$(mktemp -d "${TMPDIR:-/tmp}"/tlk-test-bin.XXXXXX)"
 export TALAKA_BIN_DIR
 export TALAKA_SYNC=off
+# Your tables for every project (~/.config/talaka, #121): never the real one.
+TALAKA_USER_DIR="$TALAKA_BIN_DIR.user"
+export TALAKA_USER_DIR
 # install-cli.sh edits the Windows user PATH through powershell.exe. Under test
 # it calls this stand-in instead, which keeps "the user PATH" in a file — so a
 # Windows developer's real PATH never collects temp dirs.
@@ -166,7 +169,7 @@ make_tmp_project() {
 
 _cleanup_tmp_dirs() {
   local d
-  [ -n "${TALAKA_BIN_DIR:-}" ] && rm -rf "$TALAKA_BIN_DIR" "$TALAKA_BIN_DIR".ps.sh "$TALAKA_BIN_DIR".userpath 2>/dev/null
+  [ -n "${TALAKA_BIN_DIR:-}" ] && rm -rf "$TALAKA_BIN_DIR" "$TALAKA_BIN_DIR".ps.sh "$TALAKA_BIN_DIR".userpath "$TALAKA_BIN_DIR".user 2>/dev/null
   for d in "${_TMP_DIRS[@]:-}"; do
     [ -n "$d" ] && [ -d "$d" ] && rm -rf "$d" 2>/dev/null || true
   done

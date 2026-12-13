@@ -312,6 +312,61 @@ test_omp_agent_counts_its_subagent_and_what_it_spawned() {
   assert_eq "135" "$out" "no subagent file for the agent: the whole session"
 }
 
+test_an_earlier_runs_subagent_file_is_not_taken() {
+  # Issue #85: the newest subagent file holding the agent's --mark-start was
+  # taken whatever its age. An earlier run's file held only that run's turns,
+  # none in range: "no usage rows in range". The mark must be this run's.
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local dir="$tmp/fakehome/projects/p" old="2026-01-01T00:00:00.000Z" since
+  since=$(( $(date +%s) - 30 ))
+  # An earlier session s0, whose subagent cmok marked its start long ago …
+  mkdir -p "$dir/s0/subagents"
+  _usage_row "$(pwd)" 1 1 false > "$dir/s0.jsonl"
+  {
+    printf '{"type":"assistant","cwd":"%s","isSidechain":true,"timestamp":"%s","message":{"content":[{"type":"tool_use","input":{"command":".tlk/autoresearch/tools/record-metrics.sh --mark-start --agent cmok"}}]}}\n' "$(pwd)" "$old"
+    printf '{"type":"assistant","cwd":"%s","isSidechain":true,"timestamp":"%s","message":{"model":"claude-opus-5","usage":{"input_tokens":20,"output_tokens":5}}}\n' "$(pwd)" "$old"
+  } > "$dir/s0/subagents/agent-old.jsonl"
+  # … and the session in progress, where cmok runs in the main thread.
+  sleep 1; _usage_row "$(pwd)" 100 0 false > "$dir/s1.jsonl"
+
+  local out
+  out=$(CLAUDE_CONFIG_DIR="$tmp/fakehome" "$TOOL" --pricing "$PRICING" --agent cmok --since "$since" --tokens 2>/dev/null)
+  assert_eq "100" "$out" "the old run's file is passed over: the session's turns in range count"
+
+  # A second row of a run that began before --since: the file is chosen by when
+  # the run began (here, the old one — its turns are all before --since).
+  local rc=0
+  out=$(CLAUDE_CONFIG_DIR="$tmp/fakehome" "$TOOL" --pricing "$PRICING" --agent cmok --since "$since" --run-start 1767000000 --tokens 2>/dev/null) || rc=$?
+  assert_eq "3" "$rc" "--run-start, not --since, decides whose file it is"
+}
+
+test_transcript_from_the_environment() {
+  # Issue #70: agents call record-metrics.sh with no transcript argument, so
+  # another harness's transcript is named once, in the environment.
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  _usage_row "$(pwd)" 7 3 false > "$tmp/elsewhere.jsonl"
+  local out
+  out=$(CLAUDE_CONFIG_DIR="$tmp/none" TLK_TRANSCRIPT="$tmp/elsewhere.jsonl" "$TOOL" --pricing "$PRICING" --tokens 2>/dev/null)
+  assert_eq "10" "$out" "TLK_TRANSCRIPT is read like --transcript"
+}
+
+test_usage_text_inside_tool_output_is_not_a_row() {
+  # #76: only lines with a real "usage" key reach jq. Text that merely mentions
+  # one, inside a tool result, is escaped and must not count.
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  {
+    _usage_row "$(pwd)" 7 3 false
+    printf '{"type":"user","cwd":"%s","message":{"content":"{\\"usage\\":{\\"input_tokens\\":999}}"}}\n' "$(pwd)"
+    printf '{"type":"assistant","message":{"usage":{"input_tok'
+  } > "$tmp/t.jsonl"
+  local out
+  out=$("$TOOL" --pricing "$PRICING" --transcript "$tmp/t.jsonl" --tokens 2>/dev/null)
+  assert_eq "10" "$out" "escaped text and a line cut off mid-write are skipped"
+}
+
 test_omp_skips_a_line_cut_off_mid_write() {
   _need_jq || return
   local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
@@ -485,6 +540,30 @@ test_user_prices_win_and_say_so() {
   out=$(HOME="$tmp/home" "$TOOL" --pricing "$PRICING" --json 2>"$err")
   assert_contains "$(cat "$err")" "not valid JSON" "a broken prices.json is named, not fatal"
   assert_eq "harness" "$(_pair "$out" anthropic gpt-9 price_source)"
+}
+
+test_your_table_for_every_project_prices_and_the_project_overrides_it() {
+  # #121: ~/.config/talaka/prices.json prices every project; a project's own
+  # prices.json wins for the models it names.
+  _need_jq || return
+  local tmp; tmp=$(make_tmp_project); cd "$tmp" || return
+  local d; d=$(_omp_sessions "$tmp/home")
+  {
+    _omp_header "$(pwd)"
+    _omp_row 1000000 0 0 0 "" gpt-9 0.25
+    _omp_row 1000000 0 0 0 "" gpt-mini 0.25
+  } > "$d/a_s1.jsonl"
+  mkdir -p "$tmp/user" .tlk/autoresearch
+  printf '%s\n' '{"models": {"gpt-9": {"input": 1, "output": 3}, "gpt-mini": {"input": 2, "output": 3}}}' > "$tmp/user/prices.json"
+  local out; out=$(HOME="$tmp/home" TALAKA_USER_DIR="$tmp/user" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "global global" "$(_pair "$out" anthropic gpt-9 price_source) $(_pair "$out" anthropic gpt-mini price_source)" \
+    "priced from your table for every project"
+  assert_eq "3" "$(printf '%s' "$out" | jq -r '.cost_usd')" "1 + 2"
+  printf '%s\n' '{"models": {"gpt-9": {"input": 0.5, "output": 3}}}' > .tlk/autoresearch/prices.json
+  out=$(HOME="$tmp/home" TALAKA_USER_DIR="$tmp/user" "$TOOL" --pricing "$PRICING" --json 2>/dev/null)
+  assert_eq "user global" "$(_pair "$out" anthropic gpt-9 price_source) $(_pair "$out" anthropic gpt-mini price_source)" \
+    "the project overrides only the model it names"
+  assert_eq "2.5" "$(printf '%s' "$out" | jq -r '.cost_usd')" "0.5 + 2"
 }
 
 test_the_stray_artefacts_pricing_path_is_not_read() {

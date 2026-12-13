@@ -10,11 +10,28 @@ DOCTOR="$KIT_ROOT/shared/lifecycle/tools/doctor.sh"
 # sudo or any package manager. Echoes the dir. Wrappers that exec the real
 # binary, not symlinks: Git Bash's `ln -s` copies the .exe, and a copied MSYS
 # binary cannot find msys-2.0.dll.
+#
+# The basic utilities come from /usr/bin or /bin when they are there, not from
+# whatever heads PATH: a wrapper that hands off to "the next one on PATH" (a
+# hosted session's rm guard does) finds only itself in the sandbox and execs
+# itself forever. bash, git and curl stay the first on PATH — on macOS the one
+# that matters is Homebrew's bash, not /bin/bash 3.2.
+_real_tool() {  # _real_tool NAME → path
+  local c first=""
+  while IFS= read -r c; do
+    [ -n "$first" ] || first=$c
+    case "$c" in /usr/bin/*|/bin/*) printf '%s' "$c"; return 0 ;; esac
+  done < <(type -a -P "$1" 2>/dev/null)
+  [ -n "$first" ] && printf '%s' "$first"
+}
 _sandbox_path() {
   local bin="$1/bin" t p
   mkdir -p "$bin"
   for t in bash env git uname sed cut mkdir chmod mv rm cat sha256sum shasum curl grep cygpath; do
-    p=$(command -v "$t" 2>/dev/null) || continue
+    case "$t" in
+      bash|git|curl|cygpath) p=$(command -v "$t" 2>/dev/null) || continue ;;
+      *) p=$(_real_tool "$t"); [ -n "$p" ] || continue ;;
+    esac
     printf '#!%s\nexec "%s" "$@"\n' "$BASH" "$p" > "$bin/$t"
     chmod +x "$bin/$t"
   done

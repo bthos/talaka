@@ -82,8 +82,8 @@ if $INIT; then
   #   pricing.json        turns measured tokens into a measured cost — the kit's
   #                       table: Anthropic's list prices (your own rates go in
   #                       ../prices.json, which the kit never writes)
-  #   prices.jq           the one price lookup over both tables
-  #   prices.sh           edits prices.json; `missing` lists unpriced models
+  #   price.jq           the one price lookup over both tables
+  #   price.sh           edits prices.json; `missing` lists unpriced models
   #   fetch-pricing.sh    refreshes pricing.json from the published price list
   #   estimate.sh         estimates a feature from the measured cost of similar past ones
   #   model-trial.sh      opt-in model trials: a coin picks the model per feature and worker
@@ -120,7 +120,7 @@ if $INIT; then
   # pricing.json.bak. A copy fetch-pricing.sh wrote after this seed was cut is
   # newer than the seed and is kept.
   _json_date() { sed -n 's/^ *"'"$1"'": *"\([0-9-]\{10\}\).*/\1/p' "$2" | head -n 1; }
-  for _t in record-metrics.sh collect-usage.sh analyze-metrics.sh fetch-pricing.sh estimate.sh model-trial.sh prices.sh prices.jq pricing.json; do
+  for _t in record-metrics.sh collect-usage.sh analyze-metrics.sh fetch-pricing.sh estimate.sh model-trial.sh price.sh price.jq pricing.json; do
     _src="$TEMPLATES_DIR/tools/$_t"
     _dest="$TOOLS_DIR/$_t"
     _new_blob=$(_blob_of "$_src")
@@ -146,14 +146,14 @@ if $INIT; then
         echo "  Kept existing (fetched $_fetched, newer than the kit's seed): $_dest"
       elif [ -e "$_dest.bak" ]; then
         echo "  Kept existing (locally modified; $_dest.bak already exists): $_dest" >&2
-        echo "           Put your own rates in $ARTEFACTS/autoresearch/prices.json (prices.sh set …)," >&2
+        echo "           Put your own rates in $ARTEFACTS/autoresearch/prices.json (price.sh set …)," >&2
         echo "           then delete $_dest and re-run, so the kit's new models reach this project." >&2
       else
         mv "$_dest" "$_dest.bak"
         cp "$_src" "$_dest"
         _record_blob "$_t" "$_new_blob"
         echo "  Refreshed (the kit's table; your edited copy is $_dest.bak): $_dest"
-        echo "           Your own rates belong in $ARTEFACTS/autoresearch/prices.json — see prices.sh."
+        echo "           Your own rates belong in $ARTEFACTS/autoresearch/prices.json — see price.sh."
       fi
     else
       echo "  Kept existing (locally modified): $_dest"

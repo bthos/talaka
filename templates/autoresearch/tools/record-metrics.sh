@@ -26,7 +26,10 @@
 # start) * 1000 ))` then silently becomes "now in epoch ms" (issues #9, #10).
 # --mark-start writes the epoch to .tlk/autoresearch/runs/.start-<agent>; the
 # recording call reads it back when --since is absent, derives --wall-ms from it
-# when --wall-ms is absent, and removes it once the row is written.
+# when --wall-ms is absent, and once the row is written moves it on to the end of
+# that row ("<epoch> continued"). A second row by the same agent in the same run
+# (one worker, two features) then measures from where the first stopped, instead
+# of finding no mark at all (#85). The next run's --mark-start replaces it.
 #
 # An explicit --since or --wall-ms is still accepted, but checked: a --since that
 # is empty, not an epoch, in the future or older than TALAKA_METRICS_MAX_RUN
@@ -73,6 +76,10 @@
 # MODEL TRIALS. When <feature>/trials.json (model-trial.sh) holds a roll for this
 # agent and --variant was not given, the row's variant is model:<model> (trial
 # arm) or trial-control (control arm).
+#
+# ANOTHER HARNESS. collect-usage.sh finds Claude Code and omp transcripts on its
+# own. For any other, set TLK_TRANSCRIPT=<transcript file> in the agent's
+# environment; this script passes it on. Without it the row is null (#70).
 #
 # Anything missing is recorded as null. Run from project root.
 
@@ -140,7 +147,7 @@ while [ $# -gt 0 ]; do
     --cost-per-token) cost_per_tok="$2"; shift 2 ;;
     --log-file=*) LOG_FILE="${1#--log-file=}"; shift ;;
     --log-file) LOG_FILE="${2:-}"; shift 2 ;;
-    -h|--help)        sed -n '2,77p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)        sed -n '2,85p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -150,6 +157,10 @@ case "$agent" in
   *[!A-Za-z0-9_.-]*|.*) echo "record-metrics: --agent '$agent' must be [A-Za-z0-9_.-]" >&2; exit 2 ;;
 esac
 start_file="$RUNS_DIR/.start-$agent"
+# When the run began: the mark's own time, or for a continued mark the run's
+# first one. collect-usage.sh uses it to tell this run's subagent transcript
+# from an earlier run's.
+run_start=""
 now=$(date +%s)
 
 # Usage-limit snapshot (.tlk/usage.env, written by the talaka statusline): the
@@ -194,8 +205,13 @@ fi
 # A number that cannot be a real measurement is recorded as null, loudly.
 # ---------------------------------------------------------------------------
 if ! $since_given && [ -f "$start_file" ]; then
-  since=$(tr -d '[:space:]' < "$start_file")
+  mark_kind=""; run_start=""
+  read -r since mark_kind run_start < "$start_file" || true
+  since=${since%$'\r'}; run_start=${run_start%$'\r'}
   since_given=true
+  if [ "${mark_kind%$'\r'}" = continued ]; then
+    echo "record-metrics: no new start mark for $agent — measuring from its previous row ($since)." >&2
+  fi
 elif ! $since_given && [ "$tokens" = "null" ]; then
   # Agent prompts call --mark-start with 2>/dev/null, so a mark that was never
   # written (a stale tool copy, another cwd) is otherwise invisible: say so here.
@@ -301,7 +317,12 @@ collector="$(dirname "$0")/collect-usage.sh"
 
 if [ -n "$since" ] && [ -x "$collector" ]; then
   collect_err=$(mktemp 2>/dev/null || echo "$RUNS_DIR/.collect-err.$$")
-  if usage_json=$(ARTEFACTS_DIR="$ARTEFACTS" "$collector" --since "$since" --agent "$agent" --json 2>"$collect_err"); then
+  is_uint "$run_start" && [ "$run_start" -le "$since" ] || run_start=$since
+  # --run-start only when it says something: a locally edited (so not
+  # refreshed) collector that predates it still takes the plain call.
+  run_start_arg=()
+  [ "$run_start" = "$since" ] || run_start_arg=( --run-start "$run_start" )
+  if usage_json=$(ARTEFACTS_DIR="$ARTEFACTS" "$collector" --since "$since" ${run_start_arg[@]+"${run_start_arg[@]}"} --agent "$agent" --json 2>"$collect_err"); then
     measured_tokens=$(printf '%s' "$usage_json" | jq -r '.tokens_total // "null"' 2>/dev/null || echo null)
     measured_cost=$(printf '%s' "$usage_json"   | jq -r 'if .cost_usd == null then "null" else (.cost_usd|tostring) end' 2>/dev/null || echo null)
     if [ "$measured_tokens" != "null" ] && [ -n "$measured_tokens" ]; then
@@ -384,8 +405,19 @@ printf '%s\n' "$json_line" >> "$feature/metrics.jsonl"
 # Fleet-wide cost log
 printf '%s\n' "$json_line" >> "$COST_LOG"
 
-# The mark belongs to this run; a later run must take its own.
-rm -f "$start_file" "$start_file.usage"
+# The mark moves on to the end of this row: a second row by the same agent
+# measures from here (#85), and a new run's --mark-start replaces it. A row with
+# no start of its own leaves no mark behind.
+rm -f "$start_file.usage"
+if [ -n "$since" ]; then
+  printf '%s continued %s\n' "$now" "${run_start:-$since}" > "$start_file"
+  if read_usage "$usage_snapshot"; then
+    printf 'used_5h=%s\nresets_5h=%s\nused_7d=%s\nresets_7d=%s\ncaptured_at=%s\n' \
+      "$U_5H" "$U_R5" "$U_7D" "$U_R7" "$now" > "$start_file.usage"
+  fi
+else
+  rm -f "$start_file"
+fi
 
 echo "$json_line"
 echo "record-metrics: appended to $feature/metrics.jsonl and $COST_LOG" >&2

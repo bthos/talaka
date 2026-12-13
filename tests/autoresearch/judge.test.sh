@@ -272,7 +272,7 @@ test_json_reports_votes() {
   local proj art out; proj=$(make_tmp_project); art="$proj/.tlk"; mkdir -p "$art"
   printf -- '- **Judge command:** `%s`\n' "$(_seq_judge "$proj" "1 1 0")" > "$art/PROJECT.md"
   out=$(_judge_in "$art" --json)
-  assert_eq '{"verdict":0,"votes":[1,1,0],"samples":3,"cached":false}' "$out" "fresh verdict with votes"
+  assert_eq '{"verdict":0,"votes":[1,1,0],"samples":3,"cached":false,"criteria":[{"verdict":0,"votes":[1,1,0],"cached":false}],"failed":1}' "$out" "fresh verdict with votes"
   out=$(_judge_in "$art" --json)
   assert_contains "$out" '"cached":true' "second run reports the cache"
 }
@@ -320,6 +320,93 @@ test_default_judge_runs_claude_with_no_tools() {
   local v; v=$(PATH="$bin:$PATH" ARTEFACTS_DIR="$art" bash "$JUDGE" --requirement "r" --output "o" --samples 1 --no-cache 2>/dev/null)
   assert_eq "1" "$v"
   assert_eq "-p|--tools||" "$(cat "$proj/args")" "argv: -p, --tools, an empty string"
+}
+
+test_judge_runs_outside_the_callers_claude_session() {
+  # Issue #66: run from Bagnik, the shell has CLAUDECODE=1, and claude refuses
+  # to start nested — exit 1, no output — so every sample failed.
+  local proj; proj=$(make_tmp_project)
+  local art="$proj/.tlk" bin="$proj/bin"
+  mkdir -p "$art" "$bin"
+  printf '#!/usr/bin/env bash\ncat >/dev/null; [ -n "${CLAUDECODE:-}" ] && exit 1; printf 1\n' > "$bin/claude"; chmod +x "$bin/claude"
+  local v; v=$(CLAUDECODE=1 PATH="$bin:$PATH" ARTEFACTS_DIR="$art" bash "$JUDGE" --self-test 2>&1)
+  assert_contains "$v" "self-test OK" "the judge is not refused as a nested session"
+}
+
+test_a_silent_failure_says_what_to_run() {
+  local art; art=$(_art_with_judge 'bash -c "cat >/dev/null; exit 1"')
+  local out rc=0
+  out=$(ARTEFACTS_DIR="$art" bash "$JUDGE" --requirement "x" --output "y" 2>&1) || rc=$?
+  assert_eq "3" "$rc" "still a broken judge"
+  assert_contains "$out" "printed nothing on stdout or stderr" "names the silent failure"
+  assert_contains "$out" "Judge command" "points at the override"
+}
+
+# _crit_judge DIR ANSWERS — a judge that logs the criterion block of each prompt
+# to DIR/asked and answers ANSWERS in turn (the last one repeats).
+_crit_judge() {
+  local dir="$1"
+  _seq_judge "$dir" "$2" >/dev/null
+  cat > "$dir/crit-judge.sh" <<SH
+#!/usr/bin/env bash
+sed -n '/^The criterion to judge:/,/^Output:/p' | sed '1d;\$d' >> "$dir/asked"
+echo ---- >> "$dir/asked"
+exec bash "$dir/seq-judge.sh" </dev/null
+SH
+  chmod +x "$dir/crit-judge.sh"
+  printf '%s' "$dir/crit-judge.sh"
+}
+
+_SPEC='# Feature: export
+
+## Goal
+Users export their data.
+- not a criterion: a goal bullet
+
+## Acceptance criteria
+- [ ] AC1
+- [ ] Export writes a CSV file
+  - with a header row
+- [x] Export finishes in under 5 s
+1. Export is logged to audit.log
+
+## Out of scope
+- PDF export'
+
+test_each_acceptance_criterion_is_its_own_question() {
+  local proj art v; proj=$(make_tmp_project); art="$proj/.tlk"; mkdir -p "$art"
+  printf -- '- **Judge command:** `%s`\n' "$(_crit_judge "$proj" "1")" > "$art/PROJECT.md"
+  v=$(ARTEFACTS_DIR="$art" bash "$JUDGE" --requirement "$_SPEC" --output "done" --samples 1 --no-cache 2>/dev/null)
+  assert_eq "1" "$v" "every criterion met"
+  assert_eq "3" "$(cat "$proj/calls")" "one question per criterion of the Acceptance section"
+  assert_file_contains "$proj/asked" "Export writes a CSV file" "checkbox dropped, text kept"
+  assert_file_contains "$proj/asked" "  - with a header row" "a nested item stays with its parent"
+  assert_file_contains "$proj/asked" "Export is logged to audit.log" "numbered items count too"
+  assert_file_not_contains "$proj/asked" "PDF export" "out of scope is not a criterion"
+  assert_file_not_contains "$proj/asked" "goal bullet" "nor a bullet outside the section"
+  assert_file_not_contains "$proj/asked" "AC1" "a bare template placeholder is skipped"
+}
+
+test_first_unmet_criterion_decides_and_is_named() {
+  local proj art v err; proj=$(make_tmp_project); art="$proj/.tlk"; mkdir -p "$art"
+  printf -- '- **Judge command:** `%s`\n' "$(_crit_judge "$proj" "1 0 1")" > "$art/PROJECT.md"
+  v=$(ARTEFACTS_DIR="$art" bash "$JUDGE" --requirement "$_SPEC" --output "done" --samples 1 --json 2>"$proj/err")
+  assert_contains "$v" '"verdict":0' "one unmet criterion fails the whole"
+  assert_contains "$v" '"failed":2' "names which"
+  assert_eq "2" "$(cat "$proj/calls")" "the third criterion is not asked"
+  assert_file_contains "$proj/err" "criterion 2 of 3 not met: Export finishes in under 5 s"
+  # Criterion 1 is cached on its own: a second run asks only from criterion 2 on.
+  printf '0' > "$proj/calls"
+  ARTEFACTS_DIR="$art" bash "$JUDGE" --requirement "$_SPEC" --output "done" --samples 1 >/dev/null 2>&1
+  assert_eq "0" "$(cat "$proj/calls")" "both verdicts served from the per-criterion cache"
+}
+
+test_a_requirement_without_a_list_is_one_criterion() {
+  local proj art; proj=$(make_tmp_project); art="$proj/.tlk"; mkdir -p "$art"
+  printf -- '- **Judge command:** `%s`\n' "$(_crit_judge "$proj" "1")" > "$art/PROJECT.md"
+  ARTEFACTS_DIR="$art" bash "$JUDGE" --requirement "The page greets the user by name." --output "Hi Ann" --samples 1 --no-cache >/dev/null 2>&1
+  assert_eq "1" "$(cat "$proj/calls")" "one question"
+  assert_file_contains "$proj/asked" "The page greets the user by name."
 }
 
 run_tests "$@"

@@ -85,6 +85,31 @@ fi
 
 printf -v TODAY '%(%Y-%m-%d)T' -1   # builtin — no date fork
 
+# One run at a time. log.sh starts full runs in the background (#76), so one
+# can still be going when the Stop hook, tick.sh or a --single-shot write
+# starts another, and two runs rewriting the same L3 files lose entries. The
+# lock is a directory (mkdir is atomic everywhere, Git Bash included). Wait up
+# to a minute for it; a lock older than ten minutes is a run that died. Then a
+# full run gives up (the run holding it does the same work), a --single-shot
+# one goes ahead: its entry must reach L3 now.
+LOCK="$MEM_DIR/.promote.lock"
+_locked=false
+if ! $DRY_RUN; then
+  for (( _try = 0; _try < 300; _try++ )); do
+    if mkdir "$LOCK" 2>/dev/null; then _locked=true; break; fi
+    if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +10 2>/dev/null)" ]; then
+      rmdir "$LOCK" 2>/dev/null || true; continue
+    fi
+    sleep 0.2
+  done
+  if $_locked; then
+    trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+  elif [ -z "$SINGLE_SHOT_FILE" ]; then
+    echo "promote.sh: another run still holds $LOCK — skipped; it does the same work."
+    exit 0
+  fi
+fi
+
 if command -v sha1sum >/dev/null 2>&1; then SHA1_CMD=sha1sum; else SHA1_CMD=shasum; fi
 
 # ---------------------------------------------------------------------------
