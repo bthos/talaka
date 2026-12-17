@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run from the target project root after adding the submodule.
 # Usage: talaka/shared/lifecycle/tools/init.sh [--force | --overwrite-all | --skip | --skip-all | --non-interactive]
-#                                             [--artefacts-dir=NAME] [--with-autoresearch] [--with-hook]
+#                                             [--artefacts-dir=NAME] [--with-autoresearch] [--no-metrics] [--with-hook]
 #                                             [--no-statusline] [--no-output-style] [--no-env] [--no-cli] [--no-path]
 #                                             [--sync=personal|project|off] [--sync-remote=URL] [--sync-branch=NAME]
 #
@@ -191,6 +191,10 @@ show_help() {
                             already initialised, always refreshes without prompting.
     --no-autoresearch       Skip autoresearch setup even if already initialised.
 
+    --no-metrics            Turn off measured cost, estimates and receipts
+                            (.tlk/autoresearch/tools/, installed by default when jq
+                            is present). Remembered; --with-metrics turns it back on.
+
     --with-hook             Install the Claude Code Stop hook that runs memory
                             promote + rollover (opt-in). --no-hook: don't ask.
 
@@ -330,6 +334,7 @@ NON_INTERACTIVE=false
 STRICT=""        # 1 → exit 4 while a next action is left (CI with no agent)
 TUNE=false
 AUTORESEARCH=""  # "yes" | "no" | "" (auto-detect)
+METRICS=""       # "yes" | "no" | "" (as last chosen — on unless METRICS=off in the cfg)
 MEMORY_HOOK=""   # "yes" | "no" | "" (ask)
 # Default-on add-ons; --no-* skips installing them (it does not remove an
 # existing one — kit.sh components or the tool's --remove does that).
@@ -356,6 +361,8 @@ for arg in "$@"; do
     --no-tune)                       TUNE=false ;;
     --with-autoresearch)             AUTORESEARCH="yes" ;;
     --no-autoresearch)               AUTORESEARCH="no" ;;
+    --with-metrics)                  METRICS="yes" ;;
+    --no-metrics)                    METRICS="no" ;;
     --with-hook)                     MEMORY_HOOK="yes" ;;
     --no-hook)                       MEMORY_HOOK="no" ;;
     --no-statusline)                 WITH_STATUSLINE=false ;;
@@ -808,6 +815,30 @@ elif $_ar_setup && [ ! -x "$_ar_run" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# Metrics: measured cost per worker, estimates, receipts (#123). On by default:
+# agent prompts call record-metrics.sh and estimate.sh on every feature, so
+# without the tools nothing is measured. AutoResearch above installs them too.
+# --no-metrics turns them off and is remembered (METRICS=off in the cfg).
+# ---------------------------------------------------------------------------
+_mt_tool="$SCRIPT_DIR/autoresearch/install-tools.sh"
+if [ -z "$METRICS" ]; then
+  [ "$(kit_cfg_get METRICS 2>/dev/null || true)" = off ] && METRICS="no" || METRICS="auto"
+fi
+if [ ! -f "$_mt_tool" ]; then
+  :
+elif [ -f "$_ar_program" ]; then
+  [ "$METRICS" != no ] || warn "--no-metrics ignored: AutoResearch is set up and needs the metrics tools."
+elif [ "$METRICS" = no ]; then
+  if ( cd "$PROJECT_ROOT" && ARTEFACTS_DIR="$ARTEFACTS_NAME" bash "$_mt_tool" --remove ) >/dev/null; then
+    info "Metrics off (--with-metrics turns them back on)"
+  fi
+elif feature_ready metrics "Metrics" "$([ "$METRICS" = yes ] && echo requested)"; then
+  header "Metrics (measured cost, estimates)"
+  ( cd "$PROJECT_ROOT" && ARTEFACTS_DIR="$ARTEFACTS_NAME" bash "$_mt_tool" ) \
+    || warn "install-tools.sh exited non-zero. Re-run: $SUBMODULE_DIR/autoresearch/install-tools.sh"
+fi
+
+# ---------------------------------------------------------------------------
 # Memory maintenance hook (opt-in): a Claude Code Stop hook that runs
 # memory/tools/tick.sh (promote + rollover) so the memory tree stays fresh
 # without a cron job. We never add the hook silently — it's a choice.
@@ -948,6 +979,8 @@ if grep -qs '"TALAKA_[A-Z_]*"[[:space:]]*:' "$KIT_SETTINGS_FILE"; then _comp "Ki
 else _comp "Kit settings (env):" "$(_off "$(_off_why kitenv '--no-env' "$(_optout $WITH_ENV)")")"; fi
 if grep -qs 'memory/tools/tick.sh' "$KIT_SETTINGS_FILE" "$KIT_SETTINGS_SHARED"; then _comp "Memory Stop hook:" "$(_on 'promote + rollover after each session')"
 else _comp "Memory Stop hook:" "$(_off "$(_off_why memhook 'enable: --with-hook' "$([ "$MEMORY_HOOK" = no ] && echo opted-out)")")"; fi
+if [ -f "$ARTEFACTS/autoresearch/tools/estimate.sh" ]; then _comp "Metrics & estimates:" "$(_on "$ARTEFACTS_NAME/autoresearch/tools/")"
+else _comp "Metrics & estimates:" "$(_off "$(_off_why metrics '--with-metrics' "$([ "$METRICS" = no ] && echo opted-out)")")"; fi
 if [ -f "$ARTEFACTS/autoresearch/program.md" ]; then _comp "AutoResearch:" "$(_on "$ARTEFACTS_NAME/autoresearch/")"
 else _comp "AutoResearch:" "$(_off "$(_off_why autoresearch 'enable: --with-autoresearch' "$([ "$AUTORESEARCH" = no ] && echo opted-out)")")"; fi
 if [ -d "$ARTEFACTS/.git" ] && _sync_url=$(git -C "$ARTEFACTS" config --get remote.origin.url 2>/dev/null); then

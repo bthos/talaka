@@ -136,6 +136,7 @@ check_all() {
       concise)       label="concise output style" ;;
       kitenv)        label="kit settings (env)" ;;
       memhook)       label="memory Stop hook" ;;
+      metrics)       label="metrics & estimates" ;;
       autoresearch)  label="AutoResearch" ;;
       artefacts-dir) label="custom artefacts location" ;;
     esac

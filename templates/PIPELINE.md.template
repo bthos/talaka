@@ -169,7 +169,7 @@ The coordinator does not do the workers' jobs. It routes, relays context, and st
 
 Once `/architecture-planning` returns `done`, and before routing to the test gate, estimate the feature from what similar features in this project actually cost:
 
-**Only when AutoResearch is set up.** Estimates, model trials and metrics come from `.tlk/autoresearch/tools/`, which exists only after `bash talaka/shared/lifecycle/tools/init.sh --with-autoresearch` (it is opt-in). When `.tlk/autoresearch/tools/estimate.sh` is not there, skip every step in this section, in *Model trials* and in *Metrics are measured, never estimated*, and the `--need` look-ahead under *Pace*. Say once per session that estimates and measured cost are off until AutoResearch is set up, with that command. Never report it as a kit error.
+**Only when metrics are on.** Estimates, model trials and metrics come from `.tlk/autoresearch/tools/`. `init.sh` installs it by default whenever `jq` is present; AutoResearch (Veles) is not needed. It is missing only when `jq` is missing or the user turned metrics off (`--no-metrics`). When `.tlk/autoresearch/tools/estimate.sh` is not there, skip every step in this section, in *Model trials* and in *Metrics are measured, never estimated*, and the `--need` look-ahead under *Pace*. Say once per session that estimates and measured cost are off, and how to turn them on: `bash talaka/shared/lifecycle/tools/init.sh --with-metrics` (after `doctor.sh --install jq` if jq is missing). Never report it as a kit error.
 
 ```bash
 bash .tlk/autoresearch/tools/estimate.sh <feature-path> --write --report
@@ -575,7 +575,7 @@ Same rules as the pipeline, no exceptions: the coordinator invokes, workers log 
 
 ## Metrics are measured, never estimated
 
-When autoresearch is initialised (`.tlk/autoresearch/tools/record-metrics.sh` exists; otherwise skip this section — see *Estimates*), every worker records a row before returning:
+When metrics are on (`.tlk/autoresearch/tools/record-metrics.sh` exists; otherwise skip this section — see *Estimates*), every worker records a row before returning:
 
 ```bash
 bash .tlk/autoresearch/tools/record-metrics.sh \
