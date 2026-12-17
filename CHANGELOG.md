@@ -10,6 +10,14 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — one commit trailer for the whole pipeline (#83)
+
+- **`Commit trailer`** in `.tlk/PROJECT.md` (default `Co-Authored-By: Talaka <noreply@talaka.dev>`)
+  ends every commit message and PR body the pipeline writes, in place of the per-model line
+  the harness adds. Zlydni runs on Haiku, so its commits used to credit Haiku for work done
+  by the coordinator, Cmok and the others. `harness` keeps the old behaviour; `none` writes
+  no trailer. A `PROJECT.md` without the field gets the default.
+
 ### Changed — metrics and estimates are on by default (#123)
 
 - **`init.sh` installs `.tlk/autoresearch/tools/`** (`record-metrics.sh`, `estimate.sh`,
