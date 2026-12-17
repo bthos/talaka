@@ -67,7 +67,10 @@ tlk watch                # a live view, for a second terminal
 tlk dashboard            # one page: what waits for you, cost, memory, history
 tlk memory "flaky login" # search what the agents have learned
 tlk why auth             # how a decision came to be and what it replaced
+tlk config               # every setting: its value here and where it comes from
 ```
+
+`tlk config set <name> <value>` changes a setting wherever it is read (`settings.local.json`, `PROJECT.md` or `program.md`), so you don't have to remember which file holds it. Use `tlk config show <name>` to see what a setting does, and `tlk config unset <name>` to go back to the default.
 
 Reports for a look back: `tlk replay` (did the coordinator follow its routing table?), `tlk diet` (skills, agents and memory the project never uses), `tlk price` (models with no price yet).
 

@@ -50,7 +50,8 @@
 #
 # SETTINGS  — most specific first
 #   flags · an existing .tlk/.git (its remote and branch are the truth) ·
-#   TALAKA_SYNC / TALAKA_SYNC_REMOTE in the environment · git config
+#   TALAKA_SYNC / TALAKA_SYNC_REMOTE in the environment, else in
+#   .claude/settings.local.json → env (tlk config set) · git config
 #   talaka.sync.{mode,remote,branch,auto} (the project's .git/config, then
 #   --global). TALAKA_SYNC=off disables the automatic set-up.
 #
@@ -63,6 +64,13 @@ set -euo pipefail
 # script again with that directory as the one it syncs.
 USER_LAYER_DIR="${TALAKA_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/talaka}"
 USER_BRANCH=me
+# The TALAKA_SYNC* settings from .claude/settings.local.json → env when this
+# shell does not export them (#120), so a terminal run and a hook agree. Before
+# the --me re-run below, which inherits them.
+# shellcheck source=../../lifecycle/tools/artefacts-dir.sh
+source "$(dirname "$0")/../../lifecycle/tools/artefacts-dir.sh"
+kit_env_from_settings "$(cd "$(dirname "$0")/../../../.." && pwd)" \
+  TALAKA_SYNC TALAKA_SYNC_REMOTE TALAKA_SYNC_USER_LAYER TALAKA_SYNC_PUSH_INTERVAL
 if [ "${1:-}" = --me ]; then
   shift
   TALAKA_SYNC_SCOPE=user ARTEFACTS_DIR="$USER_LAYER_DIR" exec bash "$0" "$@"

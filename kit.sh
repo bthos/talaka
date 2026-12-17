@@ -210,6 +210,8 @@ register_actions() {
        "::teardown-prompt"
   add sync     1 setup "Sync between devices"             "Keep $ARTEFACTS_NAME/ in your own git repo and sync it between machines. First run: a short wizard. Also: status, enable, disable, resolve." \
        "$KIT/shared/sync/tools/sync.sh"
+  add config   1 setup "Settings"                         "Every setting, its value here and where it comes from. tlk config set <name> <value> writes it where it is read; show <name>, get, unset; --all, --changed." \
+       "$KIT/shared/config/tools/config.sh"
   add components 1 setup "Optional components ▸"          "Turn add-ons on or off: statusline, AutoResearch, memory hook, the tlk command, sync, concise output." \
        "::components-menu"
 
@@ -591,7 +593,7 @@ EOF
 
 STAGES
   0  not installed   → 'init' and 'doctor' are offered
-  1  needs config    → init, next, doctor, probe, edit-pm, validate, teardown, components
+  1  needs config    → init, next, doctor, probe, edit-pm, validate, teardown, sync, config, components
   2  ready           → all actions
 
   'components' opens a sub-menu of optional add-ons (statusline, AutoResearch,

@@ -10,6 +10,31 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — `tlk config`: one way into every setting (#120)
+
+- **`tlk config`** lists every setting you can change, its value here and where that
+  value comes from: the default, `.claude/settings.local.json` (or the team's
+  `settings.json`), `PROJECT.md`, `program.md`, or an export in your shell. It
+  warns when an export hides the file's value. `--all` also lists command-line
+  defaults and the values fixed in the kit; `--changed` lists only what differs
+  from the default.
+- **`tlk config set <name> <value>`** writes the value where it is read: one key in
+  `settings.local.json` → `env`, the setting's one line in `PROJECT.md` (nothing
+  else moves, and a note after the value stays), or the `λ` line in `program.md`.
+  It first checks the value against the registry's unit: whole numbers, decimals,
+  `owner/repo`, or one of the listed modes. **`unset`** goes back to the default;
+  **`get`** and **`show`** read a single setting. Install-time exports, flags and
+  values fixed in the kit say how to change them instead. Token prices stay with
+  `tlk price`.
+- **`TALAKA_WATCH_INTERVAL` and `TALAKA_SYNC`, `_REMOTE`, `_USER_LAYER`,
+  `_PUSH_INTERVAL` are read from `settings.local.json` → `env`** when you run
+  `tlk watch` or `tlk sync` from a terminal, so you get the value agents get. An
+  export in your shell still overrides it for that shell.
+- `shared/config/parameters.tsv`: the unit of each mode setting now lists its
+  values (`0|1`, `on|off`, `off|desktop|bell`, `personal|project|off`).
+- Dashboard **Settings**: each setting you can change has a Copy button with its
+  `tlk config set …` command.
+
 ### Changed — one commit trailer for the whole pipeline (#83)
 
 - **`Commit trailer`** in `.tlk/PROJECT.md` (default `Co-Authored-By: Talaka <commit@talaka.cc>`)
