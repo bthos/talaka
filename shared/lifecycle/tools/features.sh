@@ -11,6 +11,7 @@
 #   concise       jq      installer edits settings JSON
 #   kitenv        jq      installer edits settings JSON
 #   memhook       jq      installer edits settings JSON
+#   metrics       jq      record-metrics.sh, collect-usage.sh and estimate.sh parse JSON with jq
 #   autoresearch  jq claude   metrics analysis needs jq; the mutation step needs the claude CLI
 #   artefacts-dir jq      a custom location is remembered in settings JSON
 #   synchooks     jq      the sync hooks are written into settings JSON (sync
@@ -22,7 +23,7 @@
 
 kit_feature_needs() {
   case "$1" in
-    statusline|concise|kitenv|memhook|artefacts-dir|synchooks) echo "jq" ;;
+    statusline|concise|kitenv|memhook|metrics|artefacts-dir|synchooks) echo "jq" ;;
     autoresearch) echo "jq claude" ;;
     *) echo "" ;;
   esac
@@ -41,4 +42,4 @@ kit_feature_missing() {
 }
 
 # Every feature key, for listings.
-KIT_FEATURES="statusline concise kitenv memhook autoresearch artefacts-dir synchooks cli"
+KIT_FEATURES="statusline concise kitenv memhook metrics autoresearch artefacts-dir synchooks cli"

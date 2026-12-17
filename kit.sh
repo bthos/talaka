@@ -333,6 +333,8 @@ register_components() {
 
   cadd statusline   "Statusline"           "$KIT/statusline/tools/install-statusline.sh"  "$KIT/statusline/tools/install-statusline.sh::--remove" \
        "Pipeline-aware status bar in .claude/settings.local.json (statusLine)."
+  cadd metrics      "Metrics & estimates"  "$KIT/autoresearch/install-tools.sh"  "$KIT/autoresearch/install-tools.sh::--remove" \
+       "Measured cost per worker, estimates from past features, receipts (.tlk/autoresearch/tools/). On by default."
   cadd autoresearch "AutoResearch (Veles)" "$KIT/autoresearch/run.sh::--init"  "::none" \
        "Eval-set + program.md + ratchet self-tuning (builds eval-set from archived features)."
   cadd memhook      "Memory Stop hook"     "$KIT/memory/tools/memory-hook.sh"         "$KIT/memory/tools/memory-hook.sh::--remove" \
@@ -353,6 +355,7 @@ component_installed() {
   local sf=("$PROJECT_ROOT/.claude/settings.local.json" "$PROJECT_ROOT/.claude/settings.json")
   case "$1" in
     statusline)   grep -qs 'tools/statusline\.' "${sf[@]}" ;;
+    metrics)      [ -f "$ARTEFACTS/autoresearch/tools/estimate.sh" ] ;;
     autoresearch) [ -f "$ARTEFACTS/autoresearch/program.md" ] ;;
     memhook)      grep -qs 'memory/tools/tick.sh' "${sf[@]}" ;;
     concise)      grep -qs '"outputStyle"[[:space:]]*:[[:space:]]*"Concise"' "${sf[@]}" ;;

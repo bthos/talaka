@@ -16,8 +16,10 @@ Every flag of the kit's scripts. Run any of them with `--help` for the same text
 | `--strict` | Exit 4 when a next action is left (the install still happens). For CI, where no agent reads the prompt. `update.sh` forwards it. |
 | `--skip`, `--skip-all` | Skip every existing kit-managed path without prompting (automatic when stdin is not a TTY). |
 | `--force`, `--overwrite-all` | Overwrite every existing kit-managed path without prompting, including `PROJECT.md` (reset from the template). |
-| `--with-autoresearch` | Set up AutoResearch (eval set, `program.md`, `record-metrics.sh`); an initialised one is always refreshed. |
+| `--with-autoresearch` | Set up AutoResearch (eval set, `program.md`, the Veles ratchet); an initialised one is always refreshed. |
 | `--no-autoresearch` | Skip AutoResearch even if it is initialised. |
+| `--no-metrics` | Turn off measured cost, estimates and receipts: removes the unedited tools in `.tlk/autoresearch/tools/` and remembers the choice (`METRICS=off` in `.tlk/.talaka.cfg`). Ignored while AutoResearch is set up. |
+| `--with-metrics` | Turn them back on. Without either flag they are installed whenever `jq` is present. |
 | `--with-hook` | Install the Claude Code Stop hook that runs memory promote + rollover (opt-in). |
 | `--no-hook` | Don't install it, and don't ask. |
 | `--no-statusline` | Don't install the pipeline-aware statusline. |

@@ -169,7 +169,7 @@ The coordinator does not do the workers' jobs. It routes, relays context, and st
 
 Once `/architecture-planning` returns `done`, and before routing to the test gate, estimate the feature from what similar features in this project actually cost:
 
-**Only when AutoResearch is set up.** Estimates, model trials and metrics come from `.tlk/autoresearch/tools/`, which exists only after `bash talaka/shared/lifecycle/tools/init.sh --with-autoresearch` (it is opt-in). When `.tlk/autoresearch/tools/estimate.sh` is not there, skip every step in this section, in *Model trials* and in *Metrics are measured, never estimated*, and the `--need` look-ahead under *Pace*. Say once per session that estimates and measured cost are off until AutoResearch is set up, with that command. Never report it as a kit error.
+**Only when metrics are on.** Estimates, model trials and metrics come from `.tlk/autoresearch/tools/`. `init.sh` installs it by default whenever `jq` is present; AutoResearch (Veles) is not needed. It is missing only when `jq` is missing or the user turned metrics off (`--no-metrics`). When `.tlk/autoresearch/tools/estimate.sh` is not there, skip every step in this section, in *Model trials* and in *Metrics are measured, never estimated*, and the `--need` look-ahead under *Pace*. Say once per session that estimates and measured cost are off, and how to turn them on: `bash talaka/shared/lifecycle/tools/init.sh --with-metrics` (after `doctor.sh --install jq` if jq is missing). Never report it as a kit error.
 
 ```bash
 bash .tlk/autoresearch/tools/estimate.sh <feature-path> --write --report
@@ -494,6 +494,7 @@ The coordinator reads this log before every routing decision. It is the only pla
 7. **Parallel work** — Only Mokash runs in parallel; pass it the same context. A lenses challenge the user asked for runs its seats in parallel too (see `/assumptions-challenging` → *Lenses mode*). In `speed-up` pace, independent read-only steps may run in parallel too; in `slow-down`, nothing does (see *Pace*)
 8. **Close feature after commit** — After Zlydni commit, move feature folder to `.tlk/archive/features/`
 9. **Version bumping** — Cmok: bump patch before each build. Zlydni: bump minor before commit. Update all version files listed in Project-Specific Configuration.
+10. **Commit trailer** — Every commit message and PR body the pipeline writes (Zlydni, Mokash, the coordinator) ends with the line in Project-Specific Configuration → **Commit trailer**, in place of any per-model attribution line the harness adds. One pipeline is many workers on different models, so a per-model line credits whichever worker happened to commit. No such field: use `Co-Authored-By: Talaka <commit@talaka.cc>`. `harness`: keep the harness's own attribution instead. `none`: no trailer.
 
 ### Test scope — who runs what
 
@@ -575,7 +576,7 @@ Same rules as the pipeline, no exceptions: the coordinator invokes, workers log 
 
 ## Metrics are measured, never estimated
 
-When autoresearch is initialised (`.tlk/autoresearch/tools/record-metrics.sh` exists; otherwise skip this section — see *Estimates*), every worker records a row before returning:
+When metrics are on (`.tlk/autoresearch/tools/record-metrics.sh` exists; otherwise skip this section — see *Estimates*), every worker records a row before returning:
 
 ```bash
 bash .tlk/autoresearch/tools/record-metrics.sh \

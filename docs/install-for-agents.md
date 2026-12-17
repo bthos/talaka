@@ -31,6 +31,7 @@ These steps are written to be followed by an agent (Claude Code or any tool with
    | Concise output style | on | jq | Sets `outputStyle: Concise`, which trims the coordinator's narration. A style the user already set is kept. | `--no-output-style` to skip |
    | Kit settings (env) | on | jq | Adds the `TALAKA_*` knobs, with their defaults, to `.claude/settings.local.json`, where agents' tool calls see them | `--no-env` to skip |
    | Memory Stop hook | off | jq | Runs memory promote + rollover whenever a Claude Code session ends, so memory upkeep needs no cron job | `--with-hook` |
+   | Metrics & estimates | on | jq | Measures what each worker costs, estimates a new feature from similar past ones, writes a receipt per feature (`.tlk/autoresearch/tools/`). Needs no model calls. | `--no-metrics` to skip |
    | Project profile | off | — | Probes the stack, frameworks and conventions into `PROJECT_PROFILE.md` so agents tune themselves. Recommended for existing codebases. | `--tune` |
    | AutoResearch | off | jq, claude | Self-tuning loop (eval set + Veles ratchet). Advanced: it needs archived features to learn from, and it spends model calls. | `--with-autoresearch` |
 
@@ -49,7 +50,7 @@ These steps are written to be followed by an agent (Claude Code or any tool with
    talaka/shared/lifecycle/tools/doctor.sh --install [jq] [python3] [gh] [--allow-download]
    talaka/shared/lifecycle/tools/init.sh --non-interactive \
      [--artefacts-dir=<dir>] [--tune] [--with-hook] [--with-autoresearch] \
-     [--no-statusline] [--no-output-style] [--no-env]
+     [--no-metrics] [--no-statusline] [--no-output-style] [--no-env]
    ```
    - **Exit codes:** `doctor.sh --install` exits 0 when everything asked for is now present. It exits 4 when it couldn't install something, and then prints the exact command for the user to run. Pass that on rather than improvising: don't `sudo` with a password, don't pipe install scripts into a shell, don't download from elsewhere. If it says a new directory isn't on `PATH`, tell the user the line to add to their shell profile. If winget installed the tool, the user needs a new terminal before it is found. You can still go ahead without jq: the install works, just without the parts listed above. Don't use `--artefacts-dir` then.
    - **`init.sh` flags:** leave out every flag whose answer is the default. It must end with `✓ Done.`. Its **Optional components** list shows what is now on and off, so check it against what the user asked for. It ends with an **`[AGENT ACTION REQUIRED]`** prompt between two `8<` lines: do every numbered item in it with your own tools.

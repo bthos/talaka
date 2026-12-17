@@ -10,6 +10,28 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — one commit trailer for the whole pipeline (#83)
+
+- **`Commit trailer`** in `.tlk/PROJECT.md` (default `Co-Authored-By: Talaka <commit@talaka.cc>`)
+  ends every commit message and PR body the pipeline writes, in place of the per-model line
+  the harness adds. Zlydni runs on Haiku, so its commits used to credit Haiku for work done
+  by the coordinator, Cmok and the others. `harness` keeps the old behaviour; `none` writes
+  no trailer. A `PROJECT.md` without the field gets the default.
+
+### Changed — metrics and estimates are on by default (#123)
+
+- **`init.sh` installs `.tlk/autoresearch/tools/`** (`record-metrics.sh`, `estimate.sh`,
+  `collect-usage.sh`, prices, …) on every install and update whenever `jq` is present —
+  AutoResearch (Veles) is no longer needed for it. Agent prompts call these tools on every
+  feature; before, a project without `--with-autoresearch` measured nothing and got no
+  estimates or receipts.
+- **`--no-metrics`** turns them off: it deletes the copies the kit shipped unchanged, keeps
+  any you edited, and records `METRICS=off` in `.tlk/.talaka.cfg` so later updates leave
+  them out. `--with-metrics` turns them back on. Ignored while AutoResearch is set up,
+  which needs them. Also in `kit.sh components` as *Metrics & estimates*.
+- **`autoresearch/install-tools.sh`** (`--remove`, `--status`) is the one installer;
+  `run.sh --init` calls it.
+
 ### Added — `tlk ratchet`: the prompt ratchet driven by your coding agent
 
 - **`autoresearch/step.sh`** (`tlk ratchet start --rounds=N | step | status [--done] | stop`)
