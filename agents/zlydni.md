@@ -47,7 +47,7 @@ Optional body with more context.
 
 Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
 
-**Trailer.** End the message with the line from `.tlk/PROJECT.md` → **Commit trailer**, after a blank line, and add no per-model `Co-Authored-By` line of your own or the harness's: you commit a whole pipeline's work, not your own. No such field: `Co-Authored-By: Talaka <noreply@talaka.dev>`. `harness`: use the harness's attribution as usual. `none`: no trailer. Same for a PR body you write.
+**Trailer.** End the message with the line from `.tlk/PROJECT.md` → **Commit trailer**, after a blank line, and add no per-model `Co-Authored-By` line of your own or the harness's: you commit a whole pipeline's work, not your own. No such field: `Co-Authored-By: Talaka <commit@talaka.cc>`. `harness`: use the harness's attribution as usual. `none`: no trailer. Same for a PR body you write.
 
 **Passing the message to git — use a file, never an inline heredoc.** On Windows the shell command line caps at ~8KB and `git commit -m "$(cat <<EOF…)"` aborts the session with `The command line is too long`. Always:
 

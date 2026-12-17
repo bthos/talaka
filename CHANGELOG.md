@@ -12,7 +12,7 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ### Changed — one commit trailer for the whole pipeline (#83)
 
-- **`Commit trailer`** in `.tlk/PROJECT.md` (default `Co-Authored-By: Talaka <noreply@talaka.dev>`)
+- **`Commit trailer`** in `.tlk/PROJECT.md` (default `Co-Authored-By: Talaka <commit@talaka.cc>`)
   ends every commit message and PR body the pipeline writes, in place of the per-model line
   the harness adds. Zlydni runs on Haiku, so its commits used to credit Haiku for work done
   by the coordinator, Cmok and the others. `harness` keeps the old behaviour; `none` writes

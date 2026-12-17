@@ -494,7 +494,7 @@ The coordinator reads this log before every routing decision. It is the only pla
 7. **Parallel work** — Only Mokash runs in parallel; pass it the same context. A lenses challenge the user asked for runs its seats in parallel too (see `/assumptions-challenging` → *Lenses mode*). In `speed-up` pace, independent read-only steps may run in parallel too; in `slow-down`, nothing does (see *Pace*)
 8. **Close feature after commit** — After Zlydni commit, move feature folder to `.tlk/archive/features/`
 9. **Version bumping** — Cmok: bump patch before each build. Zlydni: bump minor before commit. Update all version files listed in Project-Specific Configuration.
-10. **Commit trailer** — Every commit message and PR body the pipeline writes (Zlydni, Mokash, the coordinator) ends with the line in Project-Specific Configuration → **Commit trailer**, in place of any per-model attribution line the harness adds. One pipeline is many workers on different models, so a per-model line credits whichever worker happened to commit. No such field: use `Co-Authored-By: Talaka <noreply@talaka.dev>`. `harness`: keep the harness's own attribution instead. `none`: no trailer.
+10. **Commit trailer** — Every commit message and PR body the pipeline writes (Zlydni, Mokash, the coordinator) ends with the line in Project-Specific Configuration → **Commit trailer**, in place of any per-model attribution line the harness adds. One pipeline is many workers on different models, so a per-model line credits whichever worker happened to commit. No such field: use `Co-Authored-By: Talaka <commit@talaka.cc>`. `harness`: keep the harness's own attribution instead. `none`: no trailer.
 
 ### Test scope — who runs what
 
