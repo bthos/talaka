@@ -10,6 +10,17 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — Today: keyboard triage and a plan to paste (#104)
+
+- In the dashboard's *Needs you*, `j`/`k` move between items, `x` adds the focused item
+  to the **Plan**, `Enter` opens it, and `c` copies the plan. The plan is a numbered
+  list in the order you picked: what each item is, why it is there, and the command
+  to start with. You paste it into your session as is. `Shift+J`/`K` reorder it.
+- `z` snoozes an item for a day; `d` dismisses it until it changes. STOPs and fix
+  loops cannot be snoozed or dismissed.
+- All of this is stored in this browser's `localStorage`, per project. Nothing is
+  written to `.tlk/`.
+
 ### Added — `tlk config`: one way into every setting (#120)
 
 - **`tlk config`** lists every setting you can change, its value here and where that
