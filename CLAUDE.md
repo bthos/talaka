@@ -46,6 +46,26 @@ A tool that starts writing a new `.tlk/<dir>/` either gets added to both (and
 rendered somewhere), or goes on `NOT_SHOWN` in `tests/dashboard/coverage.test.sh`
 with a reason. That test fails until one of the two is done.
 
+## Adding a setting
+
+Put a new setting where its reader looks. Don't invent a new place for it:
+
+- Read by **agents** → a `- **Label:** \`value\`` line in
+  `templates/PROJECT.md.template` (under *Project-Specific Configuration*).
+- Read by **scripts or hooks** → a `TALAKA_*` variable, set in
+  `.claude/settings.local.json` → `env` (Claude Code passes it to every tool
+  call). A script that also runs from a terminal calls
+  `kit_env_from_settings` (`shared/lifecycle/tools/artefacts-dir.sh`), so
+  the terminal gets the same value. Only install-time variables stay
+  export-only.
+- **Structured data** (a table) → its own file under `.tlk/`, with its own
+  command (like `prices.json` and `tlk price`).
+
+Every setting also gets a row in `shared/config/parameters.tsv`.
+`tests/lint/parameters.test.sh` fails without one. `tlk config` and the
+dashboard read that row, so the unit column has to be exact: for a mode, list
+its values as `a|b|c`, which is what `tlk config set` checks against.
+
 ## Tests
 
 - `bash tests/run.sh` runs everything; `bash tests/run.sh <pattern>` filters.

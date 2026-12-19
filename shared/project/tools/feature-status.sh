@@ -181,6 +181,11 @@ watch_frame() {
 
 if [ "${1:-}" = "--watch" ]; then
   shift
+  # TALAKA_WATCH_INTERVAL from .claude/settings.local.json → env when this
+  # shell does not export it (#120): tlk config set keeps it there.
+  # shellcheck source=../../lifecycle/tools/artefacts-dir.sh
+  source "$(dirname "$0")/../../lifecycle/tools/artefacts-dir.sh"
+  kit_env_from_settings "$(cd "$(dirname "$0")/../../../.." && pwd)" TALAKA_WATCH_INTERVAL
   interval="${TALAKA_WATCH_INTERVAL:-3}" once=false
   while [ $# -gt 0 ]; do
     case "$1" in

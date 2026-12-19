@@ -48,9 +48,21 @@ Before returning, produce an **AC-to-test mapping table** in the tech plan:
 
 | Acceptance Criterion | Test file | Test name/describe block | Status |
 |----------------------|-----------|--------------------------|--------|
-| [criterion from spec] | [path] | [describe/it block] | written / pending |
+| AC1 — [criterion from spec] | [path from the project root] | [describe > it, as written in the file] | written / pending / manual (UAT) |
 
-Every acceptance criterion from `spec.md` must appear in this table with a corresponding test. If a criterion has no test, mark it `pending` and add it to the Known gaps section — Bagnik will block on untested criteria. This mapping prevents the most common source of composite regression: building code that satisfies spec requirements but has no test coverage for them.
+Every acceptance criterion from `spec.md` must appear in this table, each row beginning with its id (`AC1`, `AC-E11-04`), as it appears in the spec. Write the test name exactly as it appears in the file: `trace.sh` greps for each part of `describe > it`.
+
+- `written` — the test exists. Name the file and the test.
+- `pending` — no test yet. Add the criterion to Known gaps too.
+- `manual (UAT)` — only a person can check it: a visual judgement, copy tone, something no harness can observe. Say what to check in the test-name column; the user checks it at UAT. Use it for what cannot be tested, not for what is hard to test.
+
+This mapping prevents the most common source of composite regression: code that meets the spec but has no tests covering it. Before you return, check the map mechanically:
+
+```bash
+bash talaka/shared/project/tools/trace.sh <feature-path>
+```
+
+It reads the criteria from `spec.md` and the map from `tech-plan.md`, and checks each `written` row's file and test name against the test files. It exits 1 while any criterion is uncovered: missing from the map, still `pending`, or pointing at a test that is not there. Bagnik runs the same check at the test gate and fails on it, so fix the map or the tests first. Put its last line in your return.
 
 **E2E.** An AC only a real browser can prove (a build or load step, a manifest, a service worker, CSP, a flow across pages) needs an E2E spec. When the project has no E2E harness, do not hand-roll one: mark the AC `pending`, name it under Known gaps, and recommend `/e2e-testing setup` in your return.
 
@@ -95,7 +107,7 @@ It logs the suite as *red as designed* and exits 0; a green suite exits 1, becau
 ```
 ## YYYY-MM-DD HH:MM architecture-planning → Coordinator [arch + tests] done
 Result: architecture and tests written. Coverage: [summary]. Gaps: [list].
-Artifacts: Arch: [path]. Tests: [paths]. AC-to-test map: [tech-plan path].
+Artifacts: Arch: [path]. Tests: [paths]. AC-to-test map: [tech-plan path] (trace.sh: [its last line]).
 Expected red: [red-first runs only — each red test and the missing behaviour it waits on; omit the line otherwise]
 Recommend: @bagnik (test gate)
 Why: [one line]

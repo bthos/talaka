@@ -100,6 +100,34 @@ Exit codes: `0` ok · `1` a required (or, with `--strict`, recommended) tool is 
 | `hook start\|stop\|end` | What the hooks run (quiet, never fail). |
 | `auto [INIT FLAGS]` | What `init.sh` runs: connect or refresh, no questions unless `--first-install` on a TTY. |
 
+### `trace.sh` (`tlk trace`)
+
+`shared/project/tools/trace.sh <feature> [--tsv]` checks a feature's acceptance criteria against its tests. `<feature>` is the feature's folder, its slug, or the end of its slug.
+
+- It reads the criteria from the *Acceptance Criteria* list in `spec.md`. A criterion opens with its id (`AC3: …`, `AC-E11-04: …`). Criteria without an id are numbered by position, with a warning.
+- It reads the AC-to-test map from `tech-plan.md`: the table under an *AC-to-test* or *traceability* heading. Each row names its criterion by id. The status is `written`, `pending` or `manual (UAT)`.
+- For each `written` row, it checks that the file exists and that every part of the test name (`describe > it`) appears in it.
+
+A criterion counts as covered when at least one of its rows checks out. It counts as manual when its rows say `manual (UAT)`. Otherwise it is uncovered: missing from the map, still `pending`, or pointing at a test that does not exist. Map rows that name no criterion in the spec get a warning.
+
+Exit codes: `0` when every criterion is covered or manual; `1` when any is uncovered or there is no map; `2` for bad arguments or a spec with no criteria. architecture-planning runs this before it returns. Bagnik's test gate fails on a non-zero exit.
+
+### `config.sh` (`tlk config`)
+
+`shared/config/tools/config.sh` reads and writes every setting through the registry, `shared/config/parameters.tsv`. Each value is written where it is read, so the files stay as they are; this command is the one way in.
+
+| Command | Effect |
+|------|--------|
+| `[list] [--all] [--changed]` | Every setting you can change: its value here and where that value comes from (the default, a file, or an export in this shell). `--all` also lists command-line defaults and values fixed in the kit. `--changed` lists only settings that differ from the default. |
+| `get <name>` | The value in effect, on a line by itself. |
+| `show <name>` | The value and its source, the default, the unit, where it is set, what reads it, what it does, and how to change it. |
+| `set <name> <value>` | Checks the value against the registry's unit, then writes it: one key in `.claude/settings.local.json` → `env` (needs `jq`), the setting's one line in `PROJECT.md`, or the `λ` line in `program.md`. Nothing else in the file changes, including a note after the value. Exits 3 for a setting that cannot be written from here (an install-time export, a command-line flag, a value fixed in the kit) and says how to change it. |
+| `unset <name>` | Back to the default: removes the env key, or puts the template's line back in `PROJECT.md`. |
+
+`<name>` can be the registry's name (`TALAKA_WATCH_INTERVAL`, `"Judge samples"`, `λ`) or a looser spelling: any case, `-` or `_` instead of spaces, no `TALAKA_` prefix, a unique prefix (`watch-interval`, `judge-samples`, `lambda`). Token prices are a table, so they keep their own command: `tlk price`.
+
+If an environment setting is set in more than one place, an `export` in your shell wins for whatever runs in that shell. Otherwise `settings.local.json` wins over `settings.json`, which is the team's file. Agents and hooks get the value from the files. `tlk config` shows which value applies, and warns when an export hides the file's value.
+
 `enable` options: `--mode=personal|project`, `--remote=URL`, `--create-remote[=NAME]` (create a private repo with `gh`; default `talaka-state`), `--branch=NAME`, `--global` (remember mode/remote in `git config --global`), `--no-auto` (no hooks), `--allow-secrets` (push even if something looks like a token), `--yes`, `-y`.
 
 ### `kit.sh` (`tlk`)
@@ -113,7 +141,7 @@ Exit codes: `0` ok · `1` a required (or, with `--strict`, recommended) tool is 
 
 ## Environment variables
 
-Kit settings that are read from the environment carry a `TALAKA_` prefix. Agents run kit scripts in **separate shell calls**, so an `export` in one call is gone by the next: set them in the `"env"` block of `.claude/settings.local.json` (or, team-wide, `.claude/settings.json`), which Claude Code passes to every command it runs. `init.sh` writes the first group there with its defaults, so you edit the value in place:
+Kit settings that are read from the environment carry a `TALAKA_` prefix. Agents run kit scripts in **separate shell calls**, so an `export` in one call is gone by the next. Set them in the `"env"` block of `.claude/settings.local.json` (or, team-wide, `.claude/settings.json`); Claude Code passes that block to every command it runs. `tlk config set <name> <value>` writes it for you. `tlk watch` and `tlk sync` read the same block when you run them from a terminal, so you get the same value an agent gets unless your shell exports another one. `init.sh` writes the first group there with its defaults, so you can edit the value in place:
 
 ```json
 {
@@ -148,12 +176,13 @@ Names carry no unit suffix: **every duration is in seconds**, and each value's u
 | `TALAKA_BIN_DIR` | `~/.local/bin` (`~/bin` on Windows) | `doctor.sh`, `install-cli.sh` | Where `doctor.sh --install --allow-download` puts the downloaded jq binary, and where `init.sh` installs `tlk`. By default it uses the first of `~/.local/bin` and `~/bin` that is already on `PATH`. |
 | `TALAKA_CLI_NAME` | `tlk` | `shared/lifecycle/tools/install-cli.sh` | Name the launcher is installed under. |
 | `TALAKA_KIT` | unset | the `tlk` launcher | Kit directory to use instead of looking for one from the current folder upwards. |
-| `TALAKA_SYNC` | unset | `shared/sync/tools/sync.sh` | `personal`, `project` or `off`: overrides `git config talaka.sync.mode`. `off` also stops `init.sh` from setting sync up. |
-| `TALAKA_SYNC_REMOTE` | unset | `shared/sync/tools/sync.sh` | The repo for personal-mode sync; overrides `git config talaka.sync.remote`. |
+| `TALAKA_SYNC` | unset | `shared/sync/tools/sync.sh` | `personal`, `project` or `off`: overrides `git config talaka.sync.mode`. `off` also stops `init.sh` from setting sync up. An export, or `settings.local.json` → `env`. |
+| `TALAKA_SYNC_REMOTE` | unset | `shared/sync/tools/sync.sh` | The repo for personal-mode sync; overrides `git config talaka.sync.remote`. An export, or `settings.local.json` → `env`. |
+| `TALAKA_SYNC_USER_LAYER` | `on` | `shared/sync/tools/sync.sh` | `off` keeps your settings for every project (`~/.config/talaka`) out of sync. |
 | `TALAKA_SYNC_PUSH_INTERVAL` | `600` s | `shared/sync/tools/sync.sh` | Least time between pushes from the Stop hook; in between, turns only commit locally. The session-end hook always pushes. |
 | `TALAKA_JQ_BASE_URL` | jq's GitHub releases | `shared/lifecycle/tools/doctor.sh` | A mirror for that download. The SHA-256 pinned in the kit is checked whatever the source. |
 
-Every one of these, plus `PROJECT.md`'s fields and the kit's fixed thresholds, is listed in `shared/config/parameters.tsv` and shown with its current value in the dashboard's **Settings** view. `PACE_SNAPSHOT_REFRESH` (`30` s, `statusline/tools/pace.sh`) sets how often the statusline rewrites `.tlk/usage.env` when nothing changed.
+Every one of these, plus `PROJECT.md`'s fields and the kit's fixed thresholds, is listed in `shared/config/parameters.tsv`. `tlk config` and the dashboard's **Settings** view show each one with its current value. `PACE_SNAPSHOT_REFRESH` (`30` s, `statusline/tools/pace.sh`) sets how often the statusline rewrites `.tlk/usage.env` when nothing changed.
 
 `COST_PER_TOKEN`, `COST_PER_MIN` and `BELUN_WIKI_DIR` are the pre-prefix names and are still honoured. Two related knobs are **not** environment variables: the ratchet's cost weight λ lives in `.tlk/autoresearch/program.md` (`λ = 0.3`), and `ARTEFACTS_DIR` (default `.tlk`) relocates the whole artefacts tree for every kit script.
 
@@ -208,7 +237,7 @@ Each skill bundles its own script. Shared scripts live under `talaka/shared/<cat
 
 | Script | What it does |
 |--------|-------------|
-| `kit.sh` | **Recommended human entry point** (`tlk` from any folder of the project). The menu offers only what fits the install stage: not installed, needs config, ready. Actions come in four groups — *Setup* (`init`, `next`, `doctor`, `probe`, `edit-pm`, `validate`, `update`, `teardown`, `sync`, `components`), *Daily work* (`status`, `watch`, `sidetask`, `dashboard`, `memory`, `why`), *Reports* (`replay`, `diet`, `prices`, `issues`) and *Maintenance* (`bump`, `bump-min`, `distill`, `mem-prom`, `mem-roll`, `ratchet`, `patches`, `claude-check`). `tlk help` (or `h` in the menu) gives one line on each; arguments after the action go to its tool. |
+| `kit.sh` | **Recommended human entry point** (`tlk` from any folder of the project). The menu offers only what fits the install stage: not installed, needs config, ready. Actions come in four groups — *Setup* (`init`, `next`, `doctor`, `probe`, `edit-pm`, `validate`, `update`, `teardown`, `sync`, `config`, `components`), *Daily work* (`status`, `watch`, `sidetask`, `dashboard`, `memory`, `why`), *Reports* (`replay`, `trace`, `diet`, `price`, `issues`) and *Maintenance* (`bump`, `bump-min`, `distill`, `mem-prom`, `mem-roll`, `ratchet`, `patches`, `claude-check`). `tlk help` (or `h` in the menu) gives one line on each; arguments after the action go to its tool. |
 | `shared/lifecycle/tools/init.sh` | Sets up `.tlk/`; copies agents to `.claude/agents/` and skills to `.claude/skills/`; manages include blocks in `CLAUDE.md` and `AGENTS.md`; writes `.tlk/.gitignore` and `.claude/.gitignore`; maintains **`.tlk/.talaka.files`**. |
 | `shared/lifecycle/tools/doctor.sh` | Checks the tools the kit needs: bash ≥ 4, git, sha256sum/shasum (required), jq (recommended), and python3, gh, claude (optional). `--install [TOOL…]` installs missing ones through the system package manager without ever prompting for a password. `--allow-download` adds a fallback that downloads jq's official binary, checked against a pinned SHA-256, into a user bin dir. Exit 4 means the user has to run the printed command. Also `kit.sh doctor`. |
 | `shared/lifecycle/tools/update.sh` | `git submodule update --remote` for the kit, then re-runs `shared/lifecycle/tools/init.sh` with the same arguments you pass (optional `--no-pull` to skip the fetch). Warns once if `.cursor/` or `.github/` copies from a pre-Claude-only install are still present (it does not remove them — see [Leftovers from old installs](setup.md#leftovers-from-old-installs)). Warns if `templates/PIPELINE.md.template` drifted since last init. |

@@ -120,6 +120,24 @@ h3{font-size:15px;font-weight:650;margin:0}
 .ib .t{font-weight:600;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .ib .t a{color:inherit;text-decoration:none;cursor:pointer}.ib .t a:hover{text-decoration:underline}
 .ib p{margin:3px 0 8px;color:var(--ink-2);font-size:13px}
+/* Today triage (#104) */
+.inbox.tri .ib{grid-template-columns:28px minmax(0,1fr) auto;outline:0;border-left:3px solid transparent}
+.ib.sel{background:var(--panel-2);border-left-color:var(--accent)}
+.ib.inplan .ic{box-shadow:0 0 0 2px var(--accent)}
+.ib.gone{opacity:.55}
+.ib .acts{display:flex;flex-direction:column;gap:4px;align-items:stretch}
+.ib .acts button{font-size:12px;padding:3px 9px;border:1px solid var(--line);border-radius:6px;color:var(--ink-2);white-space:nowrap}
+.ib .acts button:hover{color:var(--ink);background:var(--panel-2)}
+.ib .acts button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.trikeys{padding:7px 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--ink-2);display:flex;gap:4px 12px;flex-wrap:wrap}
+.plan{padding:12px 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
+.plan ol{margin:6px 0 10px;padding-left:22px}
+.plan li{margin:3px 0;font-size:13px}
+.plan li .pm{display:inline-flex;gap:2px;margin-left:6px;vertical-align:middle}
+.plan li .pm button{font-size:11px;padding:0 5px;border:1px solid var(--line);border-radius:4px;color:var(--ink-2)}
+.plan pre{font-family:var(--mono);font-size:12px;white-space:pre-wrap;margin:0 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);max-height:220px;overflow:auto}
+.plan .row{display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:640px){.inbox.tri .ib{grid-template-columns:28px minmax(0,1fr)}.ib .acts{grid-column:2;flex-direction:row;flex-wrap:wrap}}
 .cmd{display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:7px;background:var(--bg);max-width:100%;min-width:0}
 .cmd code{font-family:var(--mono);font-size:12px;padding:5px 9px;overflow-x:auto;white-space:nowrap;flex:1;min-width:0}
 .cmd button{border-left:1px solid var(--line);padding:5px 10px;font-size:12px;color:var(--ink-2);white-space:nowrap}
@@ -898,7 +916,7 @@ function vToday(){const d7=daily(7),d30=daily(30),spend7=d7.reduce((s,d)=>s+d.to
   const stageCount=STAGES.map(s=>M.features.filter(f=>f.stage===s.id).length);const openG=M.goals.filter(g=>g.status!=="done");
   const L=M.limits;
   main.innerHTML=`<div class="wrap">
-  <div class="head"><div><h1>${WDAY[NOW.getDay()]}, ${NOW.getDate()} ${["January","February","March","April","May","June","July","August","September","October","November","December"][NOW.getMonth()]}</h1><p>${M.inbox.length?`${M.inbox.length} thing${M.inbox.length>1?"s":""} wait for you. `:"Nothing waits for you. "}${M.features.length} feature${M.features.length===1?"":"s"} and ${openG.length} goal${openG.length===1?"":"s"} in flight.</p></div></div>
+  <div class="head"><div><h1>${WDAY[NOW.getDay()]}, ${NOW.getDate()} ${["January","February","March","April","May","June","July","August","September","October","November","December"][NOW.getMonth()]}</h1><p><span id="waitLine">${waitLine()}</span>${M.features.length} feature${M.features.length===1?"":"s"} and ${openG.length} goal${openG.length===1?"":"s"} in flight.</p></div></div>
   <div class="kpis">
     <a class="panel kpi" href="#work" style="text-decoration:none;color:inherit"><span class="l">Active features</span><span class="v num">${M.features.length}</span>
       <div style="display:flex;gap:3px;height:6px">${stageCount.map((c,i)=>`<i style="flex:1;border-radius:3px;background:${c?"var(--accent)":"var(--panel-2)"};opacity:${c?Math.min(1,.45+.25*c):1}" data-tip="${STAGES[i].label}: ${c}"></i>`).join("")}</div>
@@ -910,14 +928,90 @@ function vToday(){const d7=daily(7),d30=daily(30),spend7=d7.reduce((s,d)=>s+d.to
         `<span class="s">Not measured. The statusline writes these numbers; without it there is nothing to show.</span>${cmdBox(`bash ${META.kit}/statusline/tools/install-statusline.sh`)}`}</div>
   </div>
   <div class="grid two" style="grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)">
-    <section class="panel"><div class="ph"><h2>Needs you</h2>${M.inbox.filter(i=>i.sev==="stop"||i.sev==="loop").length?`<span class="badge b-crit">${M.inbox.filter(i=>i.sev==="stop"||i.sev==="loop").length} urgent</span>`:""}<span class="r muted" style="font-size:12px">Most urgent first</span></div>
-      <div class="inbox">${M.inbox.map(i=>{const s=SEV[i.sev];return `<div class="ib"><span class="ic badge ${s.cls}" aria-label="${s.l}">${s.i}</span><div style="min-width:0">
-        <div class="t"><a ${oa(...i.open)}>${esc(i.title)}</a><span class="badge ${s.cls}">${s.l}</span>${i.t?`<span class="muted" style="font-weight:400;font-size:12px">${ago(i.t)}</span>`:""}</div>
-        <p>${esc(i.why)}</p>${cmdBox(i.cmd)}</div></div>`}).join("")||empty("All clear","No STOPs, loops, open deferred decisions, patches or conflicts.")}</div></section>
+    <section class="panel" id="needs">${needsYou()}</section>
     <section class="panel"><div class="ph"><h2>Recent activity</h2><span class="r muted" style="font-size:12px">All handoff logs in flight</span></div>
       <div class="feed">${feed.map(({e,it})=>`<div class="fe${e.kind==="progress"?" prog":""}" ${oa("item",it.dir)}><span class="tm num">${(NOW-e.t)<20*36e5?hm(e.t):dsh(e.t)}</span><div style="min-width:0">
         <div class="ln">${chip(e.who,{sm:true})}<span class="muted">·</span><span>${esc(it.title)}</span>${statusBadge(e)}</div><div class="rs">${esc(e.result)}</div></div></div>`).join("")||empty("No activity yet","Handoff entries appear here as workers log them. A feature starts with a spec.","/requirements-eliciting")}</div></section>
-  </div></div>`}
+  </div></div>`;bindTriage()}
+
+/* ---------- Today triage (#104)
+   Keyboard triage over "Needs you" and a plan to paste into the session.
+   Everything here lives in this browser's localStorage, keyed by project — the
+   dashboard stays read-only and nothing reaches .tlk/. STOPs and fix loops can
+   be planned but never snoozed or dismissed. */
+const TRI_SNOOZE=DAY;
+const triKey=()=>"triage:"+(META.root||META.project||META.art);
+const ikey=i=>i.sev+"|"+i.title;
+const pinned=i=>i.sev==="stop"||i.sev==="loop";
+let triSel=null,triAll=false;
+function triLoad(){let v={};try{v=JSON.parse(store.get(triKey(),"{}"))||{}}catch(e){}
+  return{plan:Array.isArray(v.plan)?v.plan:[],snooze:v.snooze&&typeof v.snooze==="object"?v.snooze:{},dismiss:v.dismiss&&typeof v.dismiss==="object"?v.dismiss:{}}}
+function triSave(t){store.set(triKey(),JSON.stringify(t))}
+// What shows: items not snoozed (until a time) or dismissed (until the item
+// changes — its title carries its counts, so a new deferred decision is a new
+// item). Keys of items that are gone are dropped.
+function triView(){const t=triLoad(),now=Date.now(),by=new Map(M.inbox.map(i=>[ikey(i),i]));let dirty=false;
+  for(const m of ["snooze","dismiss"])for(const k of Object.keys(t[m]))if(!by.has(k)||pinned(by.get(k))||(m==="snooze"&&t.snooze[k]<=now)){delete t[m][k];dirty=true}
+  const plan=t.plan.filter(k=>by.has(k));if(plan.length!==t.plan.length){t.plan=plan;dirty=true}
+  if(dirty)triSave(t);
+  const hidden=i=>!!(t.snooze[ikey(i)]||t.dismiss[ikey(i)]);
+  return{t,by,shown:M.inbox.filter(i=>!hidden(i)),hidden:M.inbox.filter(hidden),plan:plan.map(k=>by.get(k))}}
+function planText(items){const d=new Date(),p=n=>String(n).padStart(2,"0");
+  return [`Plan for ${META.project||"this project"}, ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} — picked in the Talaka dashboard. Take these in order, one at a time; ask me before moving on if one is unclear.`,"",
+    ...items.map((i,n)=>`${n+1}. [${SEV[i.sev].l}] ${i.title}\n   ${i.why}\n   Start with: ${i.cmd}`)].join("\n")}
+function needsYou(){const v=triView(),urgent=M.inbox.filter(pinned).length;
+  const row=(i,gone)=>{const s=SEV[i.sev],k=ikey(i),inPlan=v.t.plan.includes(k),snz=v.t.snooze[k];
+    return `<div class="ib${triSel===k?" sel":""}${inPlan?" inplan":""}${gone?" gone":""}" data-ik="${esc(k)}" tabindex="-1"><span class="ic badge ${s.cls}" aria-label="${s.l}">${s.i}</span><div style="min-width:0">
+      <div class="t"><a ${oa(...i.open)}>${esc(i.title)}</a><span class="badge ${s.cls}">${s.l}</span>${i.t?`<span class="muted" style="font-weight:400;font-size:12px">${ago(i.t)}</span>`:""}${gone?`<span class="chip">${snz?"snoozed until "+hm(new Date(snz))+" "+dsh(new Date(snz)):"dismissed"}</span>`:""}</div>
+      <p>${esc(i.why)}</p>${cmdBox(i.cmd)}</div>
+      <div class="acts">${gone?`<button data-tri="restore" data-tip="Show it again">Restore</button>`:`<button data-tri="plan" class="${inPlan?"on":""}" data-tip="x — add to the plan or take it out">${inPlan?"✓ In plan":"+ Plan"}</button>${pinned(i)?"":`<button data-tri="snooze" data-tip="z — hide it for a day, in this browser only">Snooze</button><button data-tri="dismiss" data-tip="d — hide it until it changes, in this browser only">Dismiss</button>`}`}</div></div>`};
+  return `<div class="ph"><h2>Needs you</h2>${urgent?`<span class="badge b-crit">${urgent} urgent</span>`:""}<span class="r muted" style="font-size:12px">Most urgent first</span></div>
+    ${M.inbox.length?`<div class="trikeys"><span><kbd>j</kbd> <kbd>k</kbd> move</span><span><kbd>x</kbd> plan</span><span><kbd>z</kbd> snooze a day</span><span><kbd>d</kbd> dismiss</span><span><kbd>Enter</kbd> open</span><span><kbd>c</kbd> copy plan</span><span class="muted">Kept in this browser only.</span></div>`:""}
+    ${v.plan.length?`<div class="plan"><b>Plan</b> <span class="muted" style="font-size:12.5px">— ${v.plan.length} item${v.plan.length>1?"s":""}, in this order. Paste it into your session.</span>
+      <ol>${v.plan.map((i,n)=>`<li data-pk="${esc(ikey(i))}">${esc(i.title)}<span class="pm"><button data-pm="up" aria-label="Move up" ${n?"":"disabled"}>↑</button><button data-pm="down" aria-label="Move down" ${n<v.plan.length-1?"":"disabled"}>↓</button><button data-pm="out" aria-label="Take out">✕</button></span></li>`).join("")}</ol>
+      <pre id="planText">${esc(planText(v.plan))}</pre><div class="row"><button class="btn" id="planCopy">Copy plan</button><button class="tbtn" id="planClear">Clear</button></div></div>`:""}
+    <div class="inbox tri">${v.shown.map(i=>row(i,false)).join("")||(M.inbox.length?empty("All triaged","Everything left is snoozed or dismissed in this browser."):empty("All clear","No STOPs, loops, open deferred decisions, patches or conflicts."))}
+      ${v.hidden.length?`<div class="trikeys" style="border-bottom:0"><button class="chip link" id="triAll">${triAll?"Hide":"Show"} ${v.hidden.length} snoozed or dismissed</button></div>${triAll?v.hidden.map(i=>row(i,true)).join(""):""}`:""}</div>`}
+function waitLine(){const n=triView().shown.length,h=M.inbox.length-n;
+  return n?`${n} thing${n>1?"s":""} wait${n>1?"":"s"} for you${h?` (${h} more snoozed or dismissed)`:""}. `:h?`Nothing waits for you; ${h} snoozed or dismissed. `:"Nothing waits for you. "}
+function triRedraw(){const el=$("#needs");if(!el)return;el.innerHTML=needsYou();bindTriage();const w=$("#waitLine");if(w)w.textContent=waitLine();
+  const s=triSel&&el.querySelector(`.ib[data-ik="${CSS.escape(triSel)}"]`);if(s)s.scrollIntoView({block:"nearest"})}
+function triAct(what,k){const t=triLoad(),i=M.inbox.find(x=>ikey(x)===k);if(!i)return;
+  if(what==="plan"){const n=t.plan.indexOf(k);n<0?t.plan.push(k):t.plan.splice(n,1)}
+  else if(what==="snooze"&&!pinned(i)){t.snooze[k]=Date.now()+TRI_SNOOZE;t.plan=t.plan.filter(x=>x!==k);triNext(k)}
+  else if(what==="dismiss"&&!pinned(i)){t.dismiss[k]=1;t.plan=t.plan.filter(x=>x!==k);triNext(k)}
+  else if(what==="restore"){delete t.snooze[k];delete t.dismiss[k]}
+  else if(what==="up"||what==="down"){const n=t.plan.indexOf(k),m=what==="up"?n-1:n+1;if(n<0||m<0||m>=t.plan.length)return;[t.plan[n],t.plan[m]]=[t.plan[m],t.plan[n]]}
+  triSave(t);triRedraw()}
+// The row the focus moves to when the focused one is hidden.
+function triNext(k){const ks=triView().shown.map(ikey),n=ks.indexOf(k);triSel=ks[n+1]||ks[n-1]||null}
+function triCopy(){const v=triView();if(!v.plan.length){toast("The plan is empty: x adds the focused item.");return}
+  const txt=planText(v.plan);const ok=()=>toast(`Plan copied: ${v.plan.length} item${v.plan.length>1?"s":""}.`);
+  try{navigator.clipboard.writeText(txt).then(ok,()=>{selectText($("#planText"));toast("Selected — press Ctrl+C to copy.")})}catch(e){selectText($("#planText"));toast("Selected — press Ctrl+C to copy.")}}
+function bindTriage(){const el=$("#needs");if(!el)return;
+  $$("[data-tri]",el).forEach(b=>b.onclick=e=>{e.stopPropagation();const k=b.closest("[data-ik]").dataset.ik;triSel=k;triAct(b.dataset.tri,k)});
+  $$("[data-pm]",el).forEach(b=>b.onclick=()=>{const k=b.closest("[data-pk]").dataset.pk;b.dataset.pm==="out"?triAct("plan",k):triAct(b.dataset.pm,k)});
+  $$(".ib[data-ik]",el).forEach(r=>r.addEventListener("click",e=>{if(e.target.closest("a,button"))return;triSel=r.dataset.ik;$$(".ib.sel",el).forEach(x=>x.classList.remove("sel"));r.classList.add("sel")}));
+  const c=$("#planCopy",el);if(c)c.onclick=triCopy;
+  const x=$("#planClear",el);if(x)x.onclick=()=>{const t=triLoad();t.plan=[];triSave(t);triRedraw()};
+  const a=$("#triAll",el);if(a)a.onclick=()=>{triAll=!triAll;triRedraw()}}
+document.addEventListener("keydown",e=>{
+  if(!M||S.view!=="today"||drawer||pal||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.target.closest&&e.target.closest("input,textarea,select,[contenteditable]"))return;
+  const rows=$$("#needs .ib[data-ik]").filter(r=>!r.classList.contains("gone")).map(r=>r.dataset.ik);if(!rows.length&&e.key!=="c")return;
+  let n=rows.indexOf(triSel);
+  switch(e.key){
+    case "j":triSel=rows[Math.min(rows.length-1,n+1)];break;
+    case "k":triSel=rows[Math.max(0,n<0?0:n-1)];break;
+    case "x":if(n<0)return;triAct("plan",triSel);e.preventDefault();return;
+    case "z":if(n<0)return;triAct("snooze",triSel);e.preventDefault();return;
+    case "d":if(n<0)return;triAct("dismiss",triSel);e.preventDefault();return;
+    case "J":if(n<0)return;triAct("down",triSel);return;
+    case "K":if(n<0)return;triAct("up",triSel);return;
+    case "c":triCopy();e.preventDefault();return;
+    case "Enter":{if(n<0)return;const a=$(`#needs .ib[data-ik="${CSS.escape(triSel)}"] .t a`);if(a){e.preventDefault();a.click()}return}
+    default:return}
+  e.preventDefault();triRedraw()});
 function meter(l,w){if(!w)return `<div class="meter"><span class="muted">${l}</span><span class="muted" style="font-size:12px">no data</span><span></span></div>`;
   return `<div class="meter"><span class="muted">${l}</span><div class="mbar" data-tip="${w.used}% used${w.elapsed!=null?` · ${w.elapsed}% of the window elapsed · resets in ${fmtLeft(w.left)}`:""}"><i style="width:${Math.min(100,w.used)}%"></i>${w.elapsed!=null?`<u style="left:${w.elapsed}%"></u>`:""}</div><span class="num">${w.used}%</span></div>`}
 const fmtLeft=s=>s==null?"?":s>=86400?Math.floor(s/86400)+"d "+Math.floor(s%86400/3600)+"h":s>=3600?Math.floor(s/3600)+"h "+Math.floor(s%3600/60)+"m":Math.floor(s/60)+"m";
@@ -1211,6 +1305,12 @@ function resolveParam(r,P){const [name,kind,def,unit,area,setIn,readBy,effect,ma
   // "required" has no default to differ from: filling it in is not a change.
   const changed=def!=="required"&&source!=="default"&&source!=="fixed"&&source!=="placeholder"&&!source.startsWith("no")&&!source.startsWith("not")&&String(value)!==String(def);
   return{name,kind,def,unit,area,setIn,readBy,effect,value,source,changed}}
+// The `tlk config set …` line for a row it can write (config.sh → writable): a
+// PROJECT.md line, a settings.local.json env key, a file value with a match.
+const shq=v=>/^[A-Za-z0-9_.,:=\/+-]+$/.test(v)?v:"'"+String(v).replace(/'/g,"'\\''")+"'";
+function setCmd(p){const w=p.kind==="project"||(p.kind==="env"&&p.setIn.startsWith(".claude/settings.local.json"))||(p.kind==="file"&&/λ/.test(p.name));if(!w)return"";
+  const own=p.source!=="default"&&!/^(no|not|placeholder)/.test(p.source);
+  return `tlk config set ${p.name.startsWith("λ")?"λ":shq(p.name)} ${own?shq(String(p.value)):p.unit.includes("|")?"<"+p.unit+">":"<value>"}`}
 async function vSettings(){main.className="main";
   const P=await loadParams();if(S.view!=="settings")return;
   if(!P||!Array.isArray(P.rows)){main.innerHTML=`<div class="wrap"><div class="head"><div><h1>Settings</h1></div></div><section class="panel">${empty("No parameter list in this snapshot","The snapshot writes params.js from the kit's parameter registry. Run it again with the current kit.",`bash ${META.kit}/dashboard/tools/snapshot.sh`)}</section></div>`;return}
@@ -1222,7 +1322,7 @@ async function vSettings(){main.className="main";
     $("#setBody").innerHTML=areas.length?areas.map(a=>`<section class="panel" style="margin-bottom:14px"><div class="ph"><h2>${esc(a)}</h2><span class="r muted" style="font-size:12px">${shown.filter(p=>p.area===a).length}</span></div><div class="tw"><table class="tbl" style="table-layout:fixed;min-width:860px"><colgroup><col style="width:38%"><col style="width:18%"><col style="width:12%"><col style="width:16%"><col style="width:16%"></colgroup><thead><tr><th>Parameter</th><th>Value</th><th>Default</th><th>Where to change</th><th>Read by</th></tr></thead><tbody>
       ${shown.filter(p=>p.area===a).map(p=>`<tr><td style="white-space:normal"><span class="mono" style="font-weight:600;overflow-wrap:anywhere">${esc(p.name)}</span> <span class="chip" data-tip="${esc(SET_KIND[p.kind]?SET_KIND[p.kind][1]:p.kind)}">${esc(SET_KIND[p.kind]?SET_KIND[p.kind][0]:p.kind)}</span><div class="muted" style="font-size:12.5px;margin-top:3px;white-space:normal">${esc(p.effect)}</div></td>
         <td style="white-space:normal;overflow-wrap:anywhere"><span class="mono num" style="font-weight:600">${esc(p.value)}</span>${p.unit&&p.unit!=="—"?` <span class="muted" style="font-size:12px">${esc(p.unit)}</span>`:""}${p.changed?` <span class="badge b-warn" data-tip="Differs from the kit's default">changed</span>`:""}<div style="margin-top:3px">${src(p)}</div></td>
-        <td class="mono" style="font-size:12.5px;white-space:normal;overflow-wrap:anywhere">${esc(p.def)}</td><td style="font-size:12.5px;white-space:normal">${esc(p.setIn)}</td><td class="mono" style="font-size:12px;white-space:normal;overflow-wrap:anywhere">${esc(p.readBy)}</td></tr>`).join("")}</tbody></table></div></section>`).join(""):`<section class="panel">${empty("Nothing matches","Clear the search or pick another filter.")}</section>`;
+        <td class="mono" style="font-size:12.5px;white-space:normal;overflow-wrap:anywhere">${esc(p.def)}</td><td style="font-size:12.5px;white-space:normal">${esc(p.setIn)}${setCmd(p)?`<div style="margin-top:4px"><button class="tbtn" data-copy="${esc(setCmd(p))}" data-tip="${esc(setCmd(p))}<br>Writes it where it is read. tlk config show ${esc(p.name.startsWith("λ")?"λ":shq(p.name))} says more.">Copy tlk config</button></div>`:""}</td><td class="mono" style="font-size:12px;white-space:normal;overflow-wrap:anywhere">${esc(p.readBy)}</td></tr>`).join("")}</tbody></table></div></section>`).join(""):`<section class="panel">${empty("Nothing matches","Clear the search or pick another filter.")}</section>`;
     $$("[data-k]",main).forEach(b=>b.classList.toggle("on",b.dataset.k===setKind))};
   const n=all.length,ch=all.filter(p=>p.changed).length,fixed=all.filter(p=>p.kind==="constant").length;
   main.innerHTML=`<div class="wrap"><div class="head"><div><h1>Settings</h1><p>Every parameter and built-in assumption the kit works with: its value here, the default, and where to change it. ${SRC&&SRC.kind==="live"?"Environment values are as of the last snapshot; PROJECT.md values are live.":""}</p></div><span class="spacer"></span>

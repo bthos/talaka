@@ -319,4 +319,18 @@ test_viewer_shows_estimates_and_models() {
   assert_file_contains "$v" 'only 1 in 10 similar past features cost more' "percentiles are explained in words"
 }
 
+test_viewer_today_triage_stays_in_the_browser() {
+  # #104: j/k triage and a paste-ready plan. Snooze, dismiss and the plan live in
+  # localStorage under the project's key — never a file in .tlk/ — and a STOP or
+  # a fix loop is never hidden.
+  local v="$KIT_ROOT/dashboard/viewer.html"
+  assert_file_contains "$v" 'const triKey=()=>"triage:"+(META.root||META.project||META.art)' "per-project key"
+  assert_file_contains "$v" 'store.set(triKey(),JSON.stringify(t))' "saved in the browser's store"
+  assert_file_contains "$v" 'const pinned=i=>i.sev==="stop"||i.sev==="loop"' "STOPs and loops are pinned"
+  assert_file_contains "$v" 'what==="snooze"&&!pinned(i)' "a pinned item cannot be snoozed"
+  assert_file_contains "$v" 'what==="dismiss"&&!pinned(i)' "or dismissed"
+  assert_file_contains "$v" 'function planText(items)' "the plan is text to paste"
+  assert_file_not_contains "$v" 'triage.json' "no triage file in the project"
+}
+
 run_tests "$@"
