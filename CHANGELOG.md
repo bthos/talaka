@@ -10,6 +10,21 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — requirement → test traceability, checked at the test gate (#96)
+
+- **`tlk trace <feature>`** (`shared/project/tools/trace.sh`) checks the feature's
+  acceptance criteria in `spec.md` against architecture-planning's AC-to-test map in
+  `tech-plan.md`. For each `written` row, it checks that the test file exists and
+  that every part of the test name is in it. A criterion is *covered*, *manual*
+  (`manual (UAT)`: only a person can check it), or *UNCOVERED* (missing from the
+  map, still `pending`, or pointing at a test that does not exist). Map rows that
+  name no criterion get a warning. Exits 1 while any criterion is uncovered.
+- **Bagnik's test gate fails on it** and lists the manual criteria for UAT.
+  architecture-planning runs it before returning. The map's first column now
+  carries the criterion's id, and `manual (UAT)` is a third status.
+- **Specs number their criteria:** `- [ ] AC1: …`, never renumbered. A spec without
+  ids is numbered by position, with a warning.
+
 ### Added — Today: keyboard triage and a plan to paste (#104)
 
 - In the dashboard's *Needs you*, `j`/`k` move between items, `x` adds the focused item

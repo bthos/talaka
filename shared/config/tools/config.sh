@@ -433,7 +433,7 @@ cmd_unset() {
   fi
 }
 
-usage() { sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "$0"; }
+usage() { sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p;}' "$0"; }
 
 case "${1:-list}" in
   list)          [ $# -eq 0 ] || shift; cmd_list "$@" ;;

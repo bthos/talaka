@@ -100,6 +100,18 @@ Exit codes: `0` ok · `1` a required (or, with `--strict`, recommended) tool is 
 | `hook start\|stop\|end` | What the hooks run (quiet, never fail). |
 | `auto [INIT FLAGS]` | What `init.sh` runs: connect or refresh, no questions unless `--first-install` on a TTY. |
 
+### `trace.sh` (`tlk trace`)
+
+`shared/project/tools/trace.sh <feature> [--tsv]` checks a feature's acceptance criteria against its tests. `<feature>` is the feature's folder, its slug, or the end of its slug.
+
+- It reads the criteria from the *Acceptance Criteria* list in `spec.md`. A criterion opens with its id (`AC3: …`, `AC-E11-04: …`). Criteria without an id are numbered by position, with a warning.
+- It reads the AC-to-test map from `tech-plan.md`: the table under an *AC-to-test* or *traceability* heading. Each row names its criterion by id. The status is `written`, `pending` or `manual (UAT)`.
+- For each `written` row, it checks that the file exists and that every part of the test name (`describe > it`) appears in it.
+
+A criterion counts as covered when at least one of its rows checks out. It counts as manual when its rows say `manual (UAT)`. Otherwise it is uncovered: missing from the map, still `pending`, or pointing at a test that does not exist. Map rows that name no criterion in the spec get a warning.
+
+Exit codes: `0` when every criterion is covered or manual; `1` when any is uncovered or there is no map; `2` for bad arguments or a spec with no criteria. architecture-planning runs this before it returns. Bagnik's test gate fails on a non-zero exit.
+
 ### `config.sh` (`tlk config`)
 
 `shared/config/tools/config.sh` reads and writes every setting through the registry, `shared/config/parameters.tsv`. Each value is written where it is read, so the files stay as they are; this command is the one way in.
@@ -225,7 +237,7 @@ Each skill bundles its own script. Shared scripts live under `talaka/shared/<cat
 
 | Script | What it does |
 |--------|-------------|
-| `kit.sh` | **Recommended human entry point** (`tlk` from any folder of the project). The menu offers only what fits the install stage: not installed, needs config, ready. Actions come in four groups — *Setup* (`init`, `next`, `doctor`, `probe`, `edit-pm`, `validate`, `update`, `teardown`, `sync`, `config`, `components`), *Daily work* (`status`, `watch`, `sidetask`, `dashboard`, `memory`, `why`), *Reports* (`replay`, `diet`, `price`, `issues`) and *Maintenance* (`bump`, `bump-min`, `distill`, `mem-prom`, `mem-roll`, `ratchet`, `patches`, `claude-check`). `tlk help` (or `h` in the menu) gives one line on each; arguments after the action go to its tool. |
+| `kit.sh` | **Recommended human entry point** (`tlk` from any folder of the project). The menu offers only what fits the install stage: not installed, needs config, ready. Actions come in four groups — *Setup* (`init`, `next`, `doctor`, `probe`, `edit-pm`, `validate`, `update`, `teardown`, `sync`, `config`, `components`), *Daily work* (`status`, `watch`, `sidetask`, `dashboard`, `memory`, `why`), *Reports* (`replay`, `trace`, `diet`, `price`, `issues`) and *Maintenance* (`bump`, `bump-min`, `distill`, `mem-prom`, `mem-roll`, `ratchet`, `patches`, `claude-check`). `tlk help` (or `h` in the menu) gives one line on each; arguments after the action go to its tool. |
 | `shared/lifecycle/tools/init.sh` | Sets up `.tlk/`; copies agents to `.claude/agents/` and skills to `.claude/skills/`; manages include blocks in `CLAUDE.md` and `AGENTS.md`; writes `.tlk/.gitignore` and `.claude/.gitignore`; maintains **`.tlk/.talaka.files`**. |
 | `shared/lifecycle/tools/doctor.sh` | Checks the tools the kit needs: bash ≥ 4, git, sha256sum/shasum (required), jq (recommended), and python3, gh, claude (optional). `--install [TOOL…]` installs missing ones through the system package manager without ever prompting for a password. `--allow-download` adds a fallback that downloads jq's official binary, checked against a pinned SHA-256, into a user bin dir. Exit 4 means the user has to run the printed command. Also `kit.sh doctor`. |
 | `shared/lifecycle/tools/update.sh` | `git submodule update --remote` for the kit, then re-runs `shared/lifecycle/tools/init.sh` with the same arguments you pass (optional `--no-pull` to skip the fetch). Warns once if `.cursor/` or `.github/` copies from a pre-Claude-only install are still present (it does not remove them — see [Leftovers from old installs](setup.md#leftovers-from-old-installs)). Warns if `templates/PIPELINE.md.template` drifted since last init. |

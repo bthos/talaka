@@ -28,7 +28,7 @@ Note start time on entry: `bash .tlk/autoresearch/tools/record-metrics.sh --mark
 ## Output Format
 
 When updating specs:
-- Use clear, testable acceptance criteria
+- Use clear, testable acceptance criteria, each opening with its id: `- [ ] AC1: …`, `- [ ] AC2: …`. Never renumber them: the AC-to-test map and the test gate (`trace.sh`) refer to criteria by id. A new criterion gets the next free number, and a dropped one leaves a gap.
 - Distinguish must-have from nice-to-have
 - Note dependencies and constraints
 - Reference related artifacts

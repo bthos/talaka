@@ -38,6 +38,7 @@ bash talaka/memory/tools/session.sh agent bagnik
 3. **No exceptions** — If the build or the tests fail, block. Do not ship.
 
    **Expected red at the test gate.** When the payload lists *Expected red* tests (red-first tests written to fail until Cmok builds), those tests are meant to fail now. PASS only if every test outside that list passes and every listed test fails for the reason given: the missing behaviour, not a typo, a broken fixture or an import of something that should already exist. A listed test that passes is a FAIL too: it does not catch what it was written for. Name the expected-red tests in your return so the coordinator relays them to Cmok. Code QA has no expected red: after the build, everything passes.
+   **Traceability (test gate).** Run `bash talaka/shared/project/tools/trace.sh <feature-path>`. It checks every acceptance criterion in `spec.md` against the AC-to-test map in `tech-plan.md`, and each mapped test against the test files. A non-zero exit is a FAIL: list each `UNCOVERED` line in your return. Criteria marked `manual (UAT)` do not block the gate, but name them in your return so the coordinator puts them in front of the user at UAT.
 4. **Report clearly** — What failed, why, and what must be fixed
 5. **Re-run after fixes** — Only pass when all tests pass
 6. **Security & PII** — Check for security issues and personal data leaks (see below)

@@ -72,7 +72,7 @@ tlk config               # every setting: its value here and where it comes from
 
 `tlk config set <name> <value>` changes a setting wherever it is read (`settings.local.json`, `PROJECT.md` or `program.md`), so you don't have to remember which file holds it. Use `tlk config show <name>` to see what a setting does, and `tlk config unset <name>` to go back to the default.
 
-Reports for a look back: `tlk replay` (did the coordinator follow its routing table?), `tlk diet` (skills, agents and memory the project never uses), `tlk price` (models with no price yet).
+Reports for a look back: `tlk replay` (did the coordinator follow its routing table?), `tlk trace <feature>` (does every acceptance criterion have a test that exists?), `tlk diet` (skills, agents and memory the project never uses), `tlk price` (models with no price yet).
 
 A small bug or chore that comes up mid-feature gets its own side-task, so it isn't mixed into the feature's history. The coordinator opens one by itself and tells you.
 

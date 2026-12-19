@@ -232,6 +232,8 @@ register_actions() {
   # ---- reports ----
   add replay   2 reports "Routing check"                  "Did the coordinator follow its routing table? One line per archived feature; tlk replay <slug> for one in detail." \
        "$KIT/shared/project/tools/replay.sh::--all"
+  add trace    2 reports "Requirement → test check"       "Does every acceptance criterion of a feature have a test that exists? tlk trace <feature>; the same check Bagnik's test gate runs." \
+       "$KIT/shared/project/tools/trace.sh"
   add diet     2 reports "Unused parts"                   "Skills, agents and memory entries unused in the last 10 features (--features N). Removes nothing." \
        "$KIT/shared/project/tools/diet.sh"
   add price    2 reports "Unpriced models"                "Models with no price yet, each with the command that sets one for all your projects. Every model and its price: tlk price --all." \
