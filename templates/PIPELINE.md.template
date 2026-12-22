@@ -656,6 +656,12 @@ Use the **Write** tool to produce the temp file (it does not go through the shel
 
 This applies to every agent (Zlydni commits, Mokash PR/issue bodies, Cmok large patches) and every IDE.
 
+## Git — never discard uncommitted work
+
+Between Bagnik's pass and the commit, the working tree is the only copy of the feature. No agent, the coordinator and ad-hoc commit agents included, runs `git reset --hard`, `git checkout .` / `-- <path>`, `git restore <path>`, `git clean` or `git stash drop` on a tree with uncommitted work, unless the user asked for exactly that.
+
+If `index.lock` exists, `git add` fails, or the index holds files nobody expected: do not commit, do not delete the lock, do not reset to "start clean". Return `blocked` with the error and the output of `git status`. Commits go through `@zlydni`, whose Bash calls a hook checks for these commands (`talaka/shared/project/tools/git-guard.sh`).
+
 ## Memory layers
 
 The kit uses a five-layer memory tree (see `talaka/templates/memory/SCHEMA.md`). All agents read **`.tlk/MEMORY.md`** (L4) before starting and write to today's L2 file when their checklist triggers fire.

@@ -106,6 +106,9 @@ _LIB_SELFDIR="$_KIT_ABS"
 _kit_abs_dir "$_LIB_SELFDIR/../../.."; SCRIPT_DIR="$_KIT_ABS"
 _kit_abs_dir "$SCRIPT_DIR/..";         PROJECT_ROOT="$_KIT_ABS"
 SUBMODULE_DIR="${SCRIPT_DIR##*/}"
+# Some Windows builds of bash report $PWD as D:\Repo\app\talaka: no "/" to cut at,
+# and the whole absolute path would pass for the kit's folder name (issue #137).
+SUBMODULE_DIR="${SUBMODULE_DIR##*\\}"
 
 # ---------------------------------------------------------------------------
 # Artefacts directory — where all per-developer kit state lives (default .tlk).

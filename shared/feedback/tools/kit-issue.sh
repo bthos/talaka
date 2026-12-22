@@ -79,6 +79,15 @@ _oneline() {  # sets REPLY
   REPLY="${REPLY//$'\n'/ }"
 }
 
+# _drive_forms PATH → REPLY_FORMS = the other spellings of a D:\x or D:/x path.
+# For a Windows bash without cygpath, whose own $PWD has a drive letter.
+_drive_forms() {
+  REPLY_FORMS=()
+  [[ "$1" =~ ^([A-Za-z]):[\\/](.*)$ ]] || return 0
+  local drive="${BASH_REMATCH[1]}" rest="${BASH_REMATCH[2]//\\//}"
+  REPLY_FORMS=( "$drive:/$rest" "$drive:\\${rest//\//\\}" "/${drive,,}/$rest" )
+}
+
 # Every form a path can take in a Windows transcript: /d/Repo/x, D:/Repo/x, D:\Repo\x.
 _REDACT_READY=false
 _redact_init() {
@@ -93,6 +102,8 @@ _redact_init() {
     [ -n "${m[0]:-}" ] && _R_ROOT+=( "${m[0]}" "${m[0]//\//\\}" )
     [ -n "${m[1]:-}" ] && _R_HOME+=( "${m[1]}" "${m[1]//\//\\}" )
   fi
+  _drive_forms "$PROJECT_ROOT"; _R_ROOT+=( ${REPLY_FORMS[@]+"${REPLY_FORMS[@]}"} )
+  _drive_forms "${HOME:-}";     _R_HOME+=( ${REPLY_FORMS[@]+"${REPLY_FORMS[@]}"} )
 }
 
 _redact() {  # sets REPLY

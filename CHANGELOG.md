@@ -10,6 +10,20 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — commits never discard work; field reports never leak a path
+
+- **Zlydni can no longer throw away uncommitted work (#130).** After an `index.lock`
+  error, a commit agent ran `git reset --hard` and destroyed files that had just passed
+  QA. Zlydni's prompt now says to stop and return `blocked` on a lock, a failed
+  `git add` or unexpected staged files, and `PIPELINE.md` sets the same rule for every
+  agent. A hook in Zlydni's frontmatter (`shared/project/tools/git-guard.sh`) blocks
+  `reset --hard`, `checkout`/`restore` of paths, `clean`, `stash drop` and deleting
+  `index.lock`. Claude Code runs agent hooks only in a trusted workspace.
+- **Filed kit issues no longer show the project's absolute path (#137).** On a Windows
+  bash whose `$PWD` has backslashes, `SUBMODULE_DIR` was the whole path instead of the
+  kit's folder name, in every tool. Without `cygpath`, `kit-issue.sh` now also redacts
+  all three spellings of a drive path (`D:\x`, `D:/x`, `/d/x`).
+
 ### Fixed — dashboard detail drawer: one view, flags that open their tab
 
 - **The drawer's tab bar no longer disappears.** On an item whose timeline, files or
