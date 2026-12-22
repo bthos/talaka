@@ -94,7 +94,7 @@ test_set_keeps_crlf_line_endings() {
   cp "$f" "$f.bak"
   while IFS= read -r l || [ -n "$l" ]; do printf '%s\r\n' "$l"; done < "$f.bak" > "$f"
   _cfg "$p" set prose-audit on >/dev/null || fail "set failed"
-  assert_eq "$(wc -l < "$f.bak")" "$(grep -c $'\r$' "$f")" "every line still ends in CRLF"
+  assert_eq "$(( $(wc -l < "$f.bak") ))" "$(grep -c $'\r$' "$f")" "every line still ends in CRLF"
   assert_eq "on" "$(_cfg "$p" get "Prose audit")" "the value is read through the CR"
 }
 
