@@ -90,6 +90,9 @@ h3{font-size:15px;font-weight:650;margin:0}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--ink-2);white-space:nowrap;background:var(--panel)}
 .chip.link{cursor:pointer}.chip.link:hover{border-color:var(--accent);color:var(--ink)}
+/* A flag that opens the detail tab it summarises (STOP → the stop entry, N DD → Deferred, …). */
+[data-open].badge,[data-open].chip{cursor:pointer}[data-open].badge:hover,[data-open].chip:hover{box-shadow:0 0 0 1.5px var(--accent)}
+.ent.hit{background:color-mix(in srgb,var(--accent) 9%,transparent);border-radius:0 6px 6px 0}
 .badge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:650;padding:1px 7px;border-radius:5px;white-space:nowrap;letter-spacing:.01em}
 .b-crit{background:color-mix(in srgb,var(--crit) 14%,transparent);color:var(--crit-ink)}
 .b-warn{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn-ink)}
@@ -277,6 +280,9 @@ svg.hl .lk.on{stroke:var(--accent);stroke-width:2}
 .dh .kind{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .dh h2{text-transform:none;letter-spacing:-.01em;font-size:18px;color:var(--ink);padding-right:36px}
 .db{overflow:auto;padding:16px 18px 40px;display:flex;flex-direction:column;gap:16px;min-height:0}
+/* The drawer body scrolls; its children must not shrink to fit it. A child with overflow set (the tab bar)
+   otherwise has a min-height of 0 and collapses as soon as the tab's content is taller than the drawer. */
+.db>*{flex-shrink:0}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 -18px;padding:0 18px;overflow-x:auto}
 .tabs button{padding:8px 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
 .tabs button.on{color:var(--ink);border-color:var(--accent);font-weight:600}
@@ -618,7 +624,7 @@ function build(){NOW=new Date();
     if(it.kind==="side"){const b=it.files.get("brief.md");const bt=b?txt(b.path):null;const fld=k=>{const m=bt&&bt.match(new RegExp("^- \\*\\*"+k+":\\*\\*\\s*(.*)$","m"));const v=m?m[1].trim():"";return v==="—"?"":v};
       it.stId=fld("Id");it.stKind=fld("Kind");it.related=fld("Related feature");it.promoted=fld("Promoted to");if(fld("Title"))it.title=fld("Title");
       it.status=(fld("Status")||(it.inArchive?"closed":"open")).toLowerCase();
-      const o=it.files.get("outcome.md");const ot=o?txt(o.path):null;it.gaps=ot?(ot.match(/^- \[ \] .+$/gm)||[]).filter(g=>!/_TODO_/.test(g)).length:0}
+      const o=it.files.get("outcome.md");const ot=o?txt(o.path):null;it.gapList=ot?(ot.match(/^- \[ \] .+$/gm)||[]).filter(g=>!/_TODO_/.test(g)).map(g=>g.slice(6).trim()):[];it.gaps=it.gapList.length}
     // stage
     let stage=null;for(const e of it.entries){let s=CTX_STAGE[(e.ctx||"").toLowerCase()];if(!s&&e.who.startsWith("skill:"))s=SKILL_STAGE[e.who.slice(6)];if(s)stage=s}
     if(!stage){const has=n=>it.files.has(n)||[...it.files.keys()].some(k=>k.startsWith(n+"/"));stage=has("tech-plan.md")?"arch":has("mockups")?"mockups":has("ux-design.md")?"ux":"spec"}
@@ -716,13 +722,13 @@ function build(){NOW=new Date();
 function buildInbox(){const K=META.kit||"talaka",out=[];const art=META.art;
   for(const it of [...M.features,...M.goals,...M.other,...M.sides]){
     if(it.inArchive||(it.goal&&it.status==="done")||(it.kind==="side"&&["closed","promoted"].includes(it.status)))continue;const l=it.entries.filter(e=>e.kind==="return").pop();
-    if(it.stop){const z=it.stopEntry;out.push({sev:"stop",title:`${it.title} is waiting for you`,why:z.kind==="note"?`The coordinator stopped: ${z.note.replace(/^STOP\s*[—–:-]?\s*/i,"")}`:`${aname(z.who)} returned with “${z.rec}”.${z.f.why?" "+z.f.why:""}`,cmd:`cat ${art}/${it.dir}/handoff-log.md`,open:["item",it.dir],t:z.t})}
-    if(it.kind==="feature"&&it.loops>=2)out.push({sev:"loop",title:`Fix loop is not converging: ${it.title}`,why:`Bagnik has failed code QA ${it.loops} times. The protocol suggests a Yaga side loop instead of another build.`,cmd:`@yaga investigate ${art}/${it.dir}`,open:["item",it.dir],t:it.lastT});
-    if(it.blocked&&!it.stop)out.push({sev:"warn",title:`${it.title} is blocked`,why:`${aname(l.who)}: ${l.blk&&!/^none/i.test(l.blk)?l.blk:l.result}`,cmd:`cat ${art}/${it.dir}/handoff-log.md`,open:["item",it.dir],t:l.t});
+    if(it.stop){const z=it.stopEntry;out.push({sev:"stop",title:`${it.title} is waiting for you`,why:z.kind==="note"?`The coordinator stopped: ${z.note.replace(/^STOP\s*[—–:-]?\s*/i,"")}`:`${aname(z.who)} returned with “${z.rec}”.${z.f.why?" "+z.f.why:""}`,cmd:`cat ${art}/${it.dir}/handoff-log.md`,open:["item",it.dir,"timeline:stop"],t:z.t})}
+    if(it.kind==="feature"&&it.loops>=2)out.push({sev:"loop",title:`Fix loop is not converging: ${it.title}`,why:`Bagnik has failed code QA ${it.loops} times. The protocol suggests a Yaga side loop instead of another build.`,cmd:`@yaga investigate ${art}/${it.dir}`,open:["item",it.dir,"timeline:fail"],t:it.lastT});
+    if(it.blocked&&!it.stop)out.push({sev:"warn",title:`${it.title} is blocked`,why:`${aname(l.who)}: ${l.blk&&!/^none/i.test(l.blk)?l.blk:l.result}`,cmd:`cat ${art}/${it.dir}/handoff-log.md`,open:["item",it.dir,"timeline:blocked"],t:l.t});
     if(it.deferred)out.push({sev:"warn",title:`${it.deferred} deferred decision${it.deferred>1?"s":""} open in ${it.title}`,why:it.deferredList.filter(d=>d.status==="open").map(d=>`${d.id} ${d.title}${d.f.trigger?" (when: "+d.f.trigger+")":""}`).join(" · "),cmd:`cat ${art}/${it.dir}/deferred.md`,open:["item",it.dir,"deferred"],t:new Date(it.files.get("deferred.md").mtime*1000)});
     if(it.overrun)out.push({sev:"warn",title:`${it.title} is past its estimate`,why:`Spent ${kfmt(it.tokens)} tokens (${usd(it.cost)}); similar features typically took ${kfmt(it.est.tokens.p50)}, and only 1 in 10 took more than ${kfmt(it.est.tokens.p90)}. Usually a sign of a rabbit hole: consider @yaga or /assumptions-challenging before another round.`,cmd:`bash ${art}/autoresearch/tools/estimate.sh ${art}/${it.dir} --report`,open:["item",it.dir,"estimate"],t:it.lastT});
-    if(it.est&&it.est.gate&&it.est.gate.stop&&!it.est.actual&&!it.entries.some(e=>e.who==="cmok"))out.push({sev:"warn",title:`${it.title} needs your go-ahead (estimate gate)`,why:`${it.est.gate.why}. PROJECT.md → Estimate gate asks before the build.`,cmd:`bash ${art}/autoresearch/tools/estimate.sh ${art}/${it.dir} --report`,open:["item",it.dir,"estimate"],t:it.lastT});
-    if(it.goal&&it.status==="paused")out.push({sev:"info",title:`Goal paused: ${it.title}`,why:`${it.reason||"Paused."}${it.resume?" Resume point: "+it.resume:""}`,cmd:"/loop",open:["item",it.dir],t:it.lastT})}
+    if(gateOpen(it))out.push({sev:"warn",title:`${it.title} needs your go-ahead (estimate gate)`,why:`${it.est.gate.why}. PROJECT.md → Estimate gate asks before the build.`,cmd:`bash ${art}/autoresearch/tools/estimate.sh ${art}/${it.dir} --report`,open:["item",it.dir,"estimate"],t:it.lastT});
+    if(it.goal&&it.status==="paused")out.push({sev:"info",title:`Goal paused: ${it.title}`,why:`${it.reason||"Paused."}${it.resume?" Resume point: "+it.resume:""}`,cmd:"/loop",open:["item",it.dir,"goal"],t:it.lastT})}
   for(const p of M.patches)out.push({sev:"warn",title:`Proposed patch for ${p.agent}.md`,why:p.ids.length?`Hardens ${p.ids.join(", ")} into the agent prompt. Review before it lands.`:"A memory rule is proposed for the agent prompt. Review before it lands.",cmd:`bash ${K}/shared/learning/tools/apply-patches.sh`,open:["file",p.f.path],t:new Date(p.f.mtime*1000)});
   if(M.conflicts.length){const c=M.conflicts;out.push({sev:"warn",title:`${c.length} update conflict${c.length>1?"s":""} waiting in .conflicts/`,why:`A kit update and a local edit changed the same lines. Your copy was kept; the kit's version waits for review: ${c.slice(0,3).map(x=>x.rel.slice(11)).join(", ")}${c.length>3?"…":""}`,cmd:`diff ${c[0].rel.slice(11)} ${art}/${c[0].rel}`,open:["file",c[0].f.path],t:new Date(Math.max(...c.map(x=>x.f.mtime))*1000)})}
   if(M.pricingAge!=null&&M.pricingAge>30)out.push({sev:"info",title:`Price table is ${M.pricingAge} days old`,why:"Measured costs are priced from pricing.json. Dollar figures drift when Anthropic changes prices.",cmd:`bash ${art}/autoresearch/tools/fetch-pricing.sh`,open:["view","cost"],t:null});
@@ -884,12 +890,19 @@ function route(){closeDrawer();closePal();let v=(location.hash||"#today").slice(
 addEventListener("hashchange",route);
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(M&&["today","cost","work","research"].includes(S.view))route()},180)});
 
-function flagBadges(it){let b="";if(it.stop)b+=`<span class="badge b-crit" data-tip="Recommend: STOP — user input needed">■ STOP</span>`;
-  else if(it.blocked)b+=`<span class="badge b-crit" data-tip="Last return reported a blocker">⛔ blocked</span>`;
-  if(it.loops>1)b+=`<span class="badge b-crit" data-tip="Bagnik failed code QA ${it.loops} times">↻ ${it.loops}</span>`;else if(it.loops)b+=`<span class="badge b-warn" data-tip="1 Bagnik FAIL so far">↻ 1</span>`;
-  if(it.deferred)b+=`<span class="badge b-warn" data-tip="${it.deferred} open deferred decision(s)">⚠ ${it.deferred} DD</span>`;
-  if(it.overrun)b+=`<span class="badge b-warn" data-tip="Spent ${kfmt(it.tokens)} tokens: past the bad case (${kfmt(it.est.tokens.p90)}) of similar features — only 1 in 10 of them cost more">⚠ over estimate</span>`;
-  if(it.est)b+=`<span class="chip" data-tip="${esc(estTip(it))}">${esc(it.est.size||"?")}</span>`;return b}
+/* Flags on an item. Each one opens the detail tab that explains it (#item deep link with a tab):
+   STOP / blocked / ↻ FAIL → the timeline, scrolled to those entries; DD → Deferred; gaps → Gaps;
+   estimate size, over estimate, estimate gate → Estimate. Inside the drawer the click only switches tab. */
+function flagBadges(it){const o=t=>oa("item",it.dir,t);let b="";
+  if(it.stop)b+=`<span class="badge b-crit" ${o("timeline:stop")} data-tip="Recommend: STOP — user input needed. Opens the entry.">■ STOP</span>`;
+  else if(it.blocked)b+=`<span class="badge b-crit" ${o("timeline:blocked")} data-tip="Last return reported a blocker. Opens the entry.">⛔ blocked</span>`;
+  if(it.loops>1)b+=`<span class="badge b-crit" ${o("timeline:fail")} data-tip="Bagnik failed code QA ${it.loops} times. Opens the FAIL entries.">↻ ${it.loops} FAIL</span>`;else if(it.loops)b+=`<span class="badge b-warn" ${o("timeline:fail")} data-tip="1 Bagnik FAIL so far. Opens the entry.">↻ 1 FAIL</span>`;
+  if(it.deferred)b+=`<span class="badge b-warn" ${o("deferred")} data-tip="${it.deferred} open deferred decision(s)">⚠ ${it.deferred} DD</span>`;
+  if(it.gaps)b+=`<span class="badge b-warn" ${o("gaps")} data-tip="Open known gaps in outcome.md">${it.gaps} gap${it.gaps>1?"s":""}</span>`;
+  if(it.overrun)b+=`<span class="badge b-warn" ${o("estimate")} data-tip="Spent ${kfmt(it.tokens)} tokens: past the bad case (${kfmt(it.est.tokens.p90)}) of similar features — only 1 in 10 of them cost more">⚠ over estimate</span>`;
+  if(gateOpen(it))b+=`<span class="badge b-warn" ${o("estimate")} data-tip="${esc(it.est.gate.why)}. The coordinator asks you before the build.">⛔ estimate gate</span>`;
+  if(it.est)b+=`<span class="chip" ${o("estimate")} data-tip="${esc(estTip(it))}">${esc(it.est.size||"?")}</span>`;return b}
+const gateOpen=it=>!!(it.est&&it.est.gate&&it.est.gate.stop&&!it.est.actual&&!it.inArchive&&!it.entries.some(e=>e.who==="cmok"));
 /* Percentiles in words. The JSON keeps p25/p50/p75/p90; people read these. */
 const HINT={typ:"Typical: the middle of the similar past features (50th percentile). Half cost less, half more.",
   usual:"Usual range: where the middle half of the similar past features landed (25th–75th percentile).",
@@ -1022,21 +1035,31 @@ function vWork(){
   main.innerHTML=`<div class="wrap"><div class="head"><div><h1>Work</h1><p>${M.features.length} features in flight, ${M.archived.length} archived, ${M.goals.length} goals${M.other.length?`, ${M.other.length} audits, maps and investigations`:""}.</p></div><span class="spacer"></span>
     <div class="seg" role="tablist"><button class="${workMode==="board"?"on":""}" data-m="board">Board</button><button class="${workMode==="timeline"?"on":""}" data-m="timeline">Timeline</button></div></div>
     <div id="wbody"></div>
-    <div class="head" style="margin-top:26px"><h2>Goals</h2></div>
-    ${M.goals.length?`<div class="goals">${M.goals.map(goalCard).join("")}</div>`:`<section class="panel">${empty("No goals yet","A bare /loop asks for an objective and works it in iterations under "+esc(META.art)+"/goals/.","/loop")}</section>`}
+    ${goals()}
     ${sideTasks()}
-    ${M.other.length?`<div class="head" style="margin-top:26px"><h2>Audits, maps and investigations</h2></div><section class="panel tw"><table class="tbl"><thead><tr><th>Name</th><th>Kind</th><th>Last entry</th><th class="r">Spend</th></tr></thead><tbody>${M.other.map(o=>`<tr class="c" ${oa("item",o.dir)}><td>${esc(o.title)}${o.inArchive?' <span class="chip">archived</span>':""}</td><td>${o.kind}</td><td>${o.last?esc(o.last.result):"—"}</td><td class="r num">${usd(o.cost)}</td></tr>`).join("")}</tbody></table></section>`:""}</div>`;
+    ${others()}</div>`;
   $$("[data-m]",main).forEach(b=>b.onclick=()=>{workMode=b.dataset.m;store.set("work",workMode);vWork()});
   workMode==="board"?board():gantt();
   $$("[data-more]",main).forEach(b=>b.onclick=()=>{const k=b.dataset.more;store.set(k,store.get(k,"0")==="1"?"0":"1");vWork()});}
+/* Lists below the board: live work always shows, finished work sits behind one toggle per list.
+   Finished means archived (the folder moved under archive/), except for goals: the loop never moves a
+   goal, it ends one with Status: done in summary.md, so a done goal counts as finished where it is. */
+function finishedToggle(title,key,live,old,word,note){const show=store.get(key,"0")==="1";
+  return [`<div class="head" style="margin-top:26px"><h2>${title}</h2><span class="muted" style="font-size:12.5px">${live.length} open · ${old.length} ${word}${note?" "+note:""}</span><span class="spacer"></span>${old.length?`<button class="chip link" data-more="${key}">${show?"Hide "+word:"Show "+old.length+" "+word}</button>`:""}</div>`,live.concat(show?old:[])]}
+function goals(){const all=M.goals;if(!all.length)return `<div class="head" style="margin-top:26px"><h2>Goals</h2></div><section class="panel">${empty("No goals yet","A bare /loop asks for an objective and works it in iterations under "+esc(META.art)+"/goals/.","/loop")}</section>`;
+  const done=g=>g.inArchive||g.status==="done";const [head,rows]=finishedToggle("Goals","goals-done",all.filter(g=>!done(g)),all.filter(done),"done");
+  return head+(rows.length?`<div class="goals">${rows.map(goalCard).join("")}</div>`:`<section class="panel"><p class="muted" style="margin:0;font-size:12.5px">No open goals.</p></section>`)}
 // Side-tasks: small work outside any feature (shared/side-tasks/tools/side-task.sh).
-// Live ones always show; closed and promoted ones sit behind a toggle.
+// closed and promoted are statuses; both move the folder to archive/side-tasks/, so both are "archived" here.
 const ST_BADGE={open:"b-info","in-progress":"b-good",verified:"b-good",committed:"b-good",blocked:"b-warn",closed:"b-info",promoted:"b-info"};
 function sideTasks(){const all=M.sides;if(!all.length)return "";
-  const done=s=>s.inArchive||["closed","promoted"].includes(s.status);const live=all.filter(s=>!done(s)),old=all.filter(done);
-  const showOld=store.get("st-closed","0")==="1";const rows=live.concat(showOld?old:[]);
-  return `<div class="head" style="margin-top:26px"><h2>Side-tasks</h2><span class="muted" style="font-size:12.5px">${live.length} open · ${old.length} closed</span><span class="spacer"></span>${old.length?`<button class="chip link" data-more="st-closed">${showOld?"Hide closed":"Show "+old.length+" closed"}</button>`:""}</div>
-    <section class="panel tw">${rows.length?`<table class="tbl"><thead><tr><th>Id</th><th>Title</th><th>Kind</th><th>Status</th><th>Last entry</th><th class="r">Spend</th></tr></thead><tbody>${rows.map(s=>`<tr class="c" ${oa("item",s.dir)}><td class="mono">${esc(s.stId||"—")}</td><td>${esc(s.title)}${s.gaps?` <span class="chip" title="Open known gaps in outcome.md">${s.gaps} gap${s.gaps>1?"s":""}</span>`:""}</td><td>${esc(s.stKind||"—")}</td><td><span class="badge ${ST_BADGE[s.status]||"b-info"}">${esc(s.status)}</span></td><td>${s.last?esc(s.last.result||""):"—"}</td><td class="r num">${usd(s.cost)}</td></tr>`).join("")}</tbody></table>`:`<p class="muted" style="margin:0;font-size:12.5px">No open side-tasks.</p>`}</section>`}
+  const done=s=>s.inArchive||["closed","promoted"].includes(s.status);
+  const [head,rows]=finishedToggle("Side-tasks","st-archived",all.filter(s=>!done(s)),all.filter(done),"archived","(closed or promoted)");
+  return head+`<section class="panel tw">${rows.length?`<table class="tbl"><thead><tr><th>Id</th><th>Title</th><th>Kind</th><th>Status</th><th>Last entry</th><th class="r">Spend</th></tr></thead><tbody>${rows.map(s=>`<tr class="c" ${oa("item",s.dir)}><td class="mono">${esc(s.stId||"—")}</td><td>${esc(s.title)} ${flagBadges(s)}</td><td>${esc(s.stKind||"—")}</td><td><span class="badge ${ST_BADGE[s.status]||"b-info"}">${esc(s.status)}</span></td><td>${s.last?esc(s.last.result||""):"—"}</td><td class="r num">${usd(s.cost)}</td></tr>`).join("")}</tbody></table>`:`<p class="muted" style="margin:0;font-size:12.5px">No open side-tasks.</p>`}</section>`}
+// Audits, maps and investigations: Yaga moves a closed investigation to archive/debug/.
+function others(){const all=M.other;if(!all.length)return "";
+  const [head,rows]=finishedToggle("Audits, maps and investigations","other-archived",all.filter(o=>!o.inArchive),all.filter(o=>o.inArchive),"archived");
+  return head+`<section class="panel tw">${rows.length?`<table class="tbl"><thead><tr><th>Name</th><th>Kind</th><th>Last entry</th><th class="r">Spend</th></tr></thead><tbody>${rows.map(o=>`<tr class="c" ${oa("item",o.dir)}><td>${esc(o.title)}${o.inArchive?' <span class="chip">archived</span>':""} ${flagBadges(o)}</td><td>${o.kind}</td><td>${o.last?esc(o.last.result):"—"}</td><td class="r num">${usd(o.cost)}</td></tr>`).join("")}</tbody></table>`:`<p class="muted" style="margin:0;font-size:12.5px">Nothing open.</p>`}</section>`}
 // The Archived column shows the latest few; the rest stay one click away so a
 // long history does not stretch the board.
 const ARCH_SHOWN=6;
@@ -1049,7 +1072,7 @@ function fcard(f){const l=f.last;const age=f.start?Math.max(0,Math.round((NOW-f.
   <span class="rw">${l?chip(l.who,{sm:true})+`<span class="muted">${ago(l.t)}</span>`:`<span class="muted">no handoff entries yet</span>`}</span>
   <span class="rw">${flagBadges(f)}<span class="sp num" data-tip="Measured spend · ${kfmt(f.tokens)} tokens">${usd(f.cost)}</span>${age!=null?`<span class="muted num">${age}d</span>`:""}</span></button>`}
 function goalCard(g){const st={open:["b-good","● running"],paused:["b-warn","⏸ paused"],done:["b-info","✓ done"]}[g.status]||["b-info",g.status];const tech=g.entries.filter(e=>e.kind==="return").map(e=>e.who);
-  return `<button class="panel goal" ${oa("item",g.dir)}><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge ${st[0]}">${st[1]}</span><span class="muted num" style="font-size:12px">${tech.length} iterations · ${usd(g.cost)}</span></span>
+  return `<button class="panel goal" ${oa("item",g.dir)}><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="badge ${st[0]}">${st[1]}</span><span class="muted num" style="font-size:12px">${tech.length} iterations · ${usd(g.cost)}</span>${flagBadges(g)}</span>
   <h3 style="text-wrap:balance">${esc(g.title)}</h3>
   <span class="chain">${tech.slice(-24).map(w=>chip(w,{sm:true,bare:true})).join("")}</span>
   ${g.status==="paused"?`<span class="resume"><b>Paused:</b> ${esc(g.reason||"—")}${g.resume?`<br><b>Resume:</b> ${esc(g.resume)}`:""}</span>`:g.last?`<span class="muted" style="font-size:12.5px">${esc(g.last.result)}</span>`:""}</button>`}
@@ -1428,6 +1451,8 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(pal)closePal();e
 function open(kind,id,tab){if(!M)return;
   if(kind==="view"){location.hash="#"+id;return}
   if(kind==="file"){fileSel=id;closeDrawer();if(S.view==="files")vFiles();else location.hash="#files";return}
+  // One detail view per item: a flag clicked inside the open drawer switches its tab instead of reopening it.
+  if(kind==="item"&&drawer&&drawer.item===id&&drawer.show){drawer.show(tab||"timeline");return}
   closeDrawer();const wrapEl=document.createElement("div");wrapEl.innerHTML=`<div class="scrim"></div><aside class="drawer" role="dialog" aria-modal="true"><div class="dh" style="position:relative"></div><div class="db"></div></aside>`;
   document.body.append(wrapEl);drawer=wrapEl;$(".scrim",wrapEl).onclick=closeDrawer;
   const H=$(".dh",wrapEl),B=$(".db",wrapEl);const head=(k,t,extra="")=>{H.innerHTML=`<button class="x" aria-label="Close">×</button><span class="kind">${k}</span><h2>${t}</h2>${extra}`;$(".x",H).onclick=closeDrawer;$(".x",H).focus()};
@@ -1456,16 +1481,16 @@ function open(kind,id,tab){if(!M)return;
   if(kind==="target"){const rs=M.rounds.filter(r=>r.target===id);head("AutoResearch target",`<span class="mono" style="font-size:15px">${esc(id)}</span>`);
     B.innerHTML=smallMult(id)+`<div class="tw"><table class="tbl"><thead><tr><th>Round</th><th>When</th><th class="r">Base</th><th class="r">Prop.</th><th class="r">Δ</th><th>Verdict</th></tr></thead><tbody>${rs.slice().reverse().map(r=>`<tr><td class="mono">${esc(r.round)}</td><td class="num">${dsh(r.ts)}</td><td class="r num">${r.base!=null?r.base.toFixed(3):"—"}</td><td class="r num">${r.prop!=null?r.prop.toFixed(3):"—"}</td><td class="r num">${r.delta!=null?r.delta.toFixed(3):"—"}</td><td>${r.accepted?'<span class="badge b-good">✓</span>':`<span class="badge b-crit" data-tip="${esc(r.reason)}">✗</span>`} <span class="note">${esc(r.reason)}</span></td></tr>`).join("")}</tbody></table></div>`;return}}
 function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.length:STAGES.findIndex(s=>s.id===it.stage);
-  const kindLabel={feature:"Feature",archived:"Archived feature",goal:"Goal · "+(it.status||""),audit:"Audit",map:"Codebase map",debug:"Investigation",side:"Side-task"+(it.stId?" "+it.stId:"")+" · "+(it.status||"")}[it.kind];
+  const kindLabel={feature:"Feature",archived:"Archived feature",goal:"Goal · "+(it.status||""),audit:"Audit",map:"Codebase map",debug:"Investigation",side:"Side-task"+(it.stId?" "+it.stId:"")+" · "+(it.status||"")}[it.kind]+(it.inArchive&&it.kind!=="archived"?" · archived":"");
   head(kindLabel,esc(it.title),`<span class="mono muted">${esc(META.art)}/${esc(it.dir)}/ ${editorLink(META.art+"/"+it.dir)}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${flagBadges(it)}</div>`+
     (it.kind==="feature"||it.kind==="archived"?`<div class="stepper">${STAGES.map((s,i)=>`<div class="st ${i<idx?"done":i===idx?"cur":""}"><i></i>${s.label}</div>`).join("")}</div>`:""));
   const by={};it.rows.filter(r=>r.source==="measured"&&r.cost!=null).forEach(r=>by[r.agent]=(by[r.agent]||0)+r.cost);const bmax=Math.max(...Object.values(by),0.01);
   const docs=[...it.files.keys()].filter(n=>!/^(handoff-log\.md|metrics\.jsonl|deferred\.md)$/.test(n)).sort();
   const facts=M.facts.filter(f=>{const fs=fsrc(f);return fs&&(fs.includes("/"+it.slug)||fs===it.slug)});
-  const tabs=[["timeline","Timeline"],...(it.goal?[["goal","Goal"]]:[]),["docs",`Files · ${docs.length}`],["cost","Cost"],...(it.est?[["estimate",`Estimate · ${esc(it.est.size||"?")}`]]:[]),...(it.deferredList.length?[["deferred",`Deferred · ${it.deferred}/${it.deferredList.length}`]]:[]),...(uatRounds(it).length?[["uat",`UAT · ${uatRounds(it).length}`]]:[]),["memory",`Memory · ${facts.length}`]];
+  const tabs=[["timeline","Timeline"],...(it.goal?[["goal","Goal"]]:[]),...(it.kind==="side"?[["side","Side-task"]]:[]),...(it.gapList&&it.gapList.length?[["gaps",`Gaps · ${it.gapList.length}`]]:[]),["docs",`Files · ${docs.length}`],["cost","Cost"],...(it.est?[["estimate",`Estimate · ${esc(it.est.size||"?")}`]]:[]),...(it.deferredList.length?[["deferred",`Deferred · ${it.deferred}/${it.deferredList.length}`]]:[]),...(uatRounds(it).length?[["uat",`UAT · ${uatRounds(it).length}`]]:[]),["memory",`Memory · ${facts.length}`]];
   const T={
-    timeline:()=>{if(!e.length)return '<p class="muted">No handoff entries yet.</p>';let last="";return e.slice().reverse().map(z=>{const d=dsh(z.t);const dh=d!==last?`<div class="day">${d}${z.approx?' <span class="approx" data-tip="The log records only the time; the date is inferred from the file\'s modification time.">≈</span>':""}</div>`:"";last=d;
-      return dh+`<div class="ent${z.kind==="progress"?" prog":""}" style="--c:${AG[akey(z.who)].c}"><div class="eh"><span${tAttr(z)}>${hm(z.t)}</span>${chip(z.who,{sm:true})}${z.kind==="return"?'<span class="muted">→ Coordinator</span>':""}${z.ctx?`<span class="chip">${esc(z.ctx)}</span>`:""}${statusBadge(z)}</div>
+    timeline:()=>{if(!e.length)return '<p class="muted">No handoff entries yet.</p>';let last="";return e.slice().reverse().map(z=>{const d=dsh(z.t),ei=e.indexOf(z);const dh=d!==last?`<div class="day">${d}${z.approx?' <span class="approx" data-tip="The log records only the time; the date is inferred from the file\'s modification time.">≈</span>':""}</div>`:"";last=d;
+      return dh+`<div class="ent${z.kind==="progress"?" prog":""}" data-ei="${ei}" style="--c:${AG[akey(z.who)].c}"><div class="eh"><span${tAttr(z)}>${hm(z.t)}</span>${chip(z.who,{sm:true})}${z.kind==="return"?'<span class="muted">→ Coordinator</span>':""}${z.ctx?`<span class="chip">${esc(z.ctx)}</span>`:""}${statusBadge(z)}</div>
         <dl class="eb">${z.result?`<dt>Result</dt><dd>${esc(z.result)}</dd>`:""}${z.f.artifacts&&z.f.artifacts!=="—"?`<dt>Artifacts</dt><dd class="mono">${esc(z.f.artifacts)}</dd>`:""}${z.f.next?`<dt>Next</dt><dd>${esc(z.f.next)}</dd>`:""}${z.kind==="return"?`${z.rec?`<dt>Recommend</dt><dd><b>${esc(z.rec)}</b></dd>`:""}${z.f.why?`<dt>Why</dt><dd>${esc(z.f.why)}</dd>`:""}${z.blk&&!/^none\b/i.test(z.blk)?`<dt>Blockers</dt><dd style="color:var(--crit-ink)">${esc(z.blk)}</dd>`:""}`:""}</dl></div>`}).join("")},
     docs:()=>`<div style="display:flex;flex-wrap:wrap;gap:6px">${docs.map(n=>`<button class="chip link" data-doc="${esc(n)}">${esc(n)}</button>`).join("")||'<span class="muted">Only the log and metrics so far.</span>'}</div><div id="docv"></div>`,
     goal:()=>`<dl class="kv"><dt>Objective</dt><dd>${esc(it.title)}</dd><dt>Status</dt><dd>${esc(it.status)}</dd>${it.reason?`<dt>Stopped because</dt><dd>${esc(it.reason)}</dd>`:""}${it.resume?`<dt>Resume point</dt><dd>${esc(it.resume)}</dd>`:""}<dt>Iterations</dt><dd class="chain">${e.filter(z=>z.kind==="return").map(z=>chip(z.who,{sm:true,bare:true})).join("")||"—"}</dd></dl>${it.status==="paused"?cmdBox("/loop"):""}`,
@@ -1490,16 +1515,25 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
       <p class="note">An estimate by analogy: what the most similar archived features in this project measurably cost. Refresh it with:</p>${cmdBox(`bash ${META.art}/autoresearch/tools/estimate.sh ${META.art}/${it.dir} --write --report`)}`},
     deferred:()=>it.deferredList.map(d=>`<div class="ent" style="--c:${d.status==="open"?"var(--warn)":"var(--line-2)"}"><div class="eh"><span class="mono">${esc(d.id)}</span><b>${esc(d.title)}</b><span class="badge ${d.status==="open"?"b-warn":"b-info"}">${esc(d.status)}</span></div><dl class="eb">${Object.entries(d.f).filter(([k])=>k!=="status").map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>`).join(""),
     uat:()=>`<div id="uatv"><p class="note">Loading…</p></div>`,
+    side:()=>{const link=v=>{const t=M.items.find(i=>i!==it&&v&&(v===i.dir||v.replace(/\/+$/,"").endsWith("/"+i.slug)||v===i.slug||v===i.stId));return t?`<a class="chip link" ${oa("item",t.dir)}>${esc(t.title)}</a> <span class="mono muted">${esc(v)}</span>`:esc(v)};
+      return `<dl class="kv"><dt>Id</dt><dd class="mono">${esc(it.stId||"—")}</dd><dt>Kind</dt><dd>${esc(it.stKind||"—")}</dd><dt>Status</dt><dd><span class="badge ${ST_BADGE[it.status]||"b-info"}">${esc(it.status)}</span>${it.inArchive?' <span class="muted">archived</span>':""}</dd>${it.related?`<dt>Related feature</dt><dd>${link(it.related)}</dd>`:""}${it.promoted?`<dt>Promoted to</dt><dd>${link(it.promoted)}</dd>`:""}<dt>Known gaps</dt><dd>${it.gaps?`<a class="chip link" ${oa("item",it.dir,"gaps")}>${it.gaps} open</a>`:"none open"}</dd></dl>
+      ${it.status!=="closed"&&it.status!=="promoted"&&!it.inArchive?cmdBox(`bash ${META.kit||"talaka"}/shared/side-tasks/tools/side-task.sh status`):""}`},
+    gaps:()=>`<p class="note">Open known gaps in <span class="mono">outcome.md</span>. A gap outlives its task: they stay listed after the side-task is closed, until ticked (<code>- [x]</code>).</p><ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">${(it.gapList||[]).map(g=>`<li>${inline(g)}</li>`).join("")}</ul>`,
     memory:()=>facts.length?facts.map(f=>`<div class="ent" style="--c:${GCOL[GROUP(f.type)]};cursor:pointer" ${oa("fact",f.id)}><div class="eh"><span class="tm">${esc(f.decided)}</span><span class="chip">${esc(f.type)}</span>${f.supersededBy?'<span class="badge b-info">superseded</span>':""}</div><div style="font-size:13px">${esc(f.text)}</div></div>`).join(""):'<p class="muted">No curated facts name this folder as their source yet.</p>'};
-  const cur=tab&&T[tab]?tab:"timeline";const lastT=e.length?e[e.length-1].t:it.lastT;
+  const pick=t=>{const [k,f]=String(t||"").split(":");return T[k]?[k,f]:["timeline",null]};const [cur,curF]=pick(tab);
+  // Which timeline entries a flag points at: the stop, the last blocked return, the Bagnik FAILs.
+  const focusIdx=f=>f==="stop"?[e.indexOf(it.stopEntry)]:f==="blocked"?[e.lastIndexOf(e.filter(z=>z.kind==="return").pop())]:f==="fail"?e.map((z,i)=>z.kind==="return"&&z.who==="bagnik"&&z.status==="fail"?i:-1):[];const lastT=e.length?e[e.length-1].t:it.lastT;
   B.innerHTML=`<div class="stats"><div><b>${usd(it.cost)}</b><span>spend</span></div><div><b>${e.filter(z=>z.kind==="return").length}</b><span>returns</span></div><div><b>${it.start?dsh(it.start):"—"}</b><span>started</span></div><div><b>${ago(lastT)}</b><span>last entry</span></div></div>
     <div class="tabs">${tabs.map(([k,l])=>`<button data-t="${k}" class="${k===cur?"on":""}">${l}</button>`).join("")}</div><div id="tb" style="display:flex;flex-direction:column;gap:12px"></div>`;
-  const show=k=>{$$(".tabs button",B).forEach(b=>b.classList.toggle("on",b.dataset.t===k));$("#tb",B).innerHTML=T[k]();
+  const show=(k,f)=>{if(f===undefined)[k,f]=pick(k);$$(".tabs button",B).forEach(b=>b.classList.toggle("on",b.dataset.t===k));$("#tb",B).innerHTML=T[k]();
+    if(k==="timeline"&&f){const hit=focusIdx(f).filter(i=>i>=0).map(i=>$(`[data-ei="${i}"]`,B)).filter(Boolean);hit.forEach(x=>x.classList.add("hit"));if(hit[0])hit[0].scrollIntoView({block:"center"})}
+    else $(".tabs",B).scrollIntoView({block:"nearest"});
     if(k==="docs"){const showDoc=async n=>{const f=it.files.get(n);const v=$("#docv",B);$$("[data-doc]",B).forEach(b=>b.classList.toggle("newdata",b.dataset.doc===n));if(!f.text){v.innerHTML='<p class="note">Binary file; open it from disk.</p>';return}
         v.innerHTML='<p class="note">Loading…</p>';await ensure([f]);const t=txt(f.path);if(!$("#docv",B))return;v.innerHTML=t==null?'<p class="note">Could not read this file.</p>':(/\.md$/.test(n)?md(t):`<pre class="raw">${esc(t)}</pre>`)};
       $$("[data-doc]",B).forEach(b=>b.onclick=()=>showDoc(b.dataset.doc));const first=docs.find(n=>/spec\.md$/.test(n))||docs.find(n=>/\.md$/.test(n));if(first)showDoc(first)}
     if(k==="uat")uatView(it,B)};
-  $$(".tabs button",B).forEach(b=>b.onclick=()=>show(b.dataset.t));show(cur)}
+  $$(".tabs button",B).forEach(b=>b.onclick=()=>show(b.dataset.t,null));show(cur,curF);
+  if(drawer){drawer.item=it.dir;drawer.show=t=>show(t)}}
 
 /* UAT rounds (uat.sh) and what changed since the last verdict (#105): the user reviews
    the delta before the next one. "Show all" keeps the whole document one click away. */

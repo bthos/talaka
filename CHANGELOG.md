@@ -10,6 +10,28 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — dashboard detail drawer: one view, flags that open their tab
+
+- **The drawer's tab bar no longer disappears.** On an item whose timeline, files or
+  deferred list was taller than the drawer, the tab bar shrank to zero height, so the
+  same detail view looked like a different, tab-less one depending on where it was
+  opened. Children of the drawer body no longer shrink.
+- **Flags open the tab that explains them**, on the board cards, the Work lists, the
+  Today inbox and in the drawer itself: `■ STOP` and `⛔ blocked` open the timeline
+  scrolled to that entry, `↻ N FAIL` marks every Bagnik FAIL, `⚠ N DD` opens
+  *Deferred*, `N gaps` opens *Gaps*, and the size chip, `⚠ over estimate` and the new
+  `⛔ estimate gate` flag open *Estimate*. Inside an open drawer a flag only switches
+  the tab.
+- **Side-task gaps are visible in the detail view:** a *Gaps* tab lists the open known
+  gaps from `outcome.md`, and a *Side-task* tab shows id, kind, status, the related
+  feature and the feature it was promoted to, each linked.
+- **Finished work hides the same way in every Work list.** Side-tasks say *archived*
+  (closed and promoted both move to `archive/side-tasks/`), audits, maps and
+  investigations get a *Show N archived* toggle, and goals a *Show N done* toggle
+  (the loop never moves a goal; `Status: done` ends it in place). Goal cards and
+  these lists carry the same flags as feature cards; an archived audit or
+  investigation says so in the drawer header.
+
 ### Added — requirement → test traceability, checked at the test gate (#96)
 
 - **`tlk trace <feature>`** (`shared/project/tools/trace.sh`) checks the feature's
