@@ -27,6 +27,7 @@ Exit status is non-zero if any file fails. Requires **bash ≥ 4** (macOS ships
 | `tests/skills/` | Skill-bundled scripts — `knowledge-curating` (`new-wiki.sh`), `cli-designing` (`new-cli.sh`): tree bootstrap, idempotency, output contract. |
 | `tests/deferred/` | `shared/deferred/tools/defer.sh` — DD-NNN numbering across heading forms. |
 | `tests/side-tasks/` | `shared/side-tasks/tools/side-task.sh` — ST ids, close preconditions, archive, promotion, known gaps. |
+| `tests/config/` | `shared/config/tools/config.sh` (`tlk config`): value and source of each setting, `set`/`unset` writing one line or key where it is read, type checks, and terminal runs reading `settings.local.json` → `env`. |
 | `tests/lint/` | Structural guards: frontmatter, no-plugin-dependency, block markers, `bash -n` syntax; `parameters.test.sh` keeps `shared/config/parameters.tsv` in step with the code. |
 
 `memory/tools/test-search-parity.sh` (py-vs-bash search parity) is also picked

@@ -210,6 +210,8 @@ register_actions() {
        "::teardown-prompt"
   add sync     1 setup "Sync between devices"             "Keep $ARTEFACTS_NAME/ in your own git repo and sync it between machines. First run: a short wizard. Also: status, enable, disable, resolve." \
        "$KIT/shared/sync/tools/sync.sh"
+  add config   1 setup "Settings"                         "Every setting, its value here and where it comes from. tlk config set <name> <value> writes it where it is read; show <name>, get, unset; --all, --changed." \
+       "$KIT/shared/config/tools/config.sh"
   add components 1 setup "Optional components ▸"          "Turn add-ons on or off: statusline, AutoResearch, memory hook, the tlk command, sync, concise output." \
        "::components-menu"
 
@@ -230,6 +232,8 @@ register_actions() {
   # ---- reports ----
   add replay   2 reports "Routing check"                  "Did the coordinator follow its routing table? One line per archived feature; tlk replay <slug> for one in detail." \
        "$KIT/shared/project/tools/replay.sh::--all"
+  add trace    2 reports "Requirement → test check"       "Does every acceptance criterion of a feature have a test that exists? tlk trace <feature>; the same check Bagnik's test gate runs." \
+       "$KIT/shared/project/tools/trace.sh"
   add diet     2 reports "Unused parts"                   "Skills, agents and memory entries unused in the last 10 features (--features N). Removes nothing." \
        "$KIT/shared/project/tools/diet.sh"
   add price    2 reports "Unpriced models"                "Models with no price yet, each with the command that sets one for all your projects. Every model and its price: tlk price --all." \
@@ -591,7 +595,7 @@ EOF
 
 STAGES
   0  not installed   → 'init' and 'doctor' are offered
-  1  needs config    → init, next, doctor, probe, edit-pm, validate, teardown, components
+  1  needs config    → init, next, doctor, probe, edit-pm, validate, teardown, sync, config, components
   2  ready           → all actions
 
   'components' opens a sub-menu of optional add-ons (statusline, AutoResearch,

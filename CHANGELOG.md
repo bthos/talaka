@@ -10,6 +10,86 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — dashboard detail drawer: one view, flags that open their tab
+
+- **The drawer's tab bar no longer disappears.** On an item whose timeline, files or
+  deferred list was taller than the drawer, the tab bar shrank to zero height, so the
+  same detail view looked like a different, tab-less one depending on where it was
+  opened. Children of the drawer body no longer shrink.
+- **Flags open the tab that explains them**, on the board cards, the Work lists, the
+  Today inbox and in the drawer itself: `■ STOP` and `⛔ blocked` open the timeline
+  scrolled to that entry, `↻ N FAIL` marks every Bagnik FAIL, `⚠ N DD` opens
+  *Deferred*, `N gaps` opens *Gaps*, and the size chip, `⚠ over estimate` and the new
+  `⛔ estimate gate` flag open *Estimate*. Inside an open drawer a flag only switches
+  the tab.
+- **No summary row above the tabs.** Spend, returns, start and last entry repeated
+  what the tabs show; returns, start and last entry now open the *Timeline* tab, spend
+  stays in *Cost* (and *Estimate*). `↻ N FAIL` is amber at any count: a failed QA
+  round is not a blocker.
+- **Drawer tabs follow the left rail:** Timeline, then Goal / Side-task, Deferred,
+  Gaps, UAT (the work and what is still open about it), then Cost, Estimate, Memory,
+  and Files last.
+- **Side-task gaps are visible in the detail view:** a *Gaps* tab lists the open known
+  gaps from `outcome.md`, and a *Side-task* tab shows id, kind, status, the related
+  feature and the feature it was promoted to, each linked.
+- **Finished work hides the same way in every Work list.** Side-tasks say *archived*
+  (closed and promoted both move to `archive/side-tasks/`), audits, maps and
+  investigations get a *Show N archived* toggle, and goals a *Show N done* toggle
+  (the loop never moves a goal; `Status: done` ends it in place). Goal cards and
+  these lists carry the same flags as feature cards; an archived audit or
+  investigation says so in the drawer header.
+
+### Added — requirement → test traceability, checked at the test gate (#96)
+
+- **`tlk trace <feature>`** (`shared/project/tools/trace.sh`) checks the feature's
+  acceptance criteria in `spec.md` against architecture-planning's AC-to-test map in
+  `tech-plan.md`. For each `written` row, it checks that the test file exists and
+  that every part of the test name is in it. A criterion is *covered*, *manual*
+  (`manual (UAT)`: only a person can check it), or *UNCOVERED* (missing from the
+  map, still `pending`, or pointing at a test that does not exist). Map rows that
+  name no criterion get a warning. Exits 1 while any criterion is uncovered.
+- **Bagnik's test gate fails on it** and lists the manual criteria for UAT.
+  architecture-planning runs it before returning. The map's first column now
+  carries the criterion's id, and `manual (UAT)` is a third status.
+- **Specs number their criteria:** `- [ ] AC1: …`, never renumbered. A spec without
+  ids is numbered by position, with a warning.
+
+### Added — Today: keyboard triage and a plan to paste (#104)
+
+- In the dashboard's *Needs you*, `j`/`k` move between items, `x` adds the focused item
+  to the **Plan**, `Enter` opens it, and `c` copies the plan. The plan is a numbered
+  list in the order you picked: what each item is, why it is there, and the command
+  to start with. You paste it into your session as is. `Shift+J`/`K` reorder it.
+- `z` snoozes an item for a day; `d` dismisses it until it changes. STOPs and fix
+  loops cannot be snoozed or dismissed.
+- All of this is stored in this browser's `localStorage`, per project. Nothing is
+  written to `.tlk/`.
+
+### Added — `tlk config`: one way into every setting (#120)
+
+- **`tlk config`** lists every setting you can change, its value here and where that
+  value comes from: the default, `.claude/settings.local.json` (or the team's
+  `settings.json`), `PROJECT.md`, `program.md`, or an export in your shell. It
+  warns when an export hides the file's value. `--all` also lists command-line
+  defaults and the values fixed in the kit; `--changed` lists only what differs
+  from the default.
+- **`tlk config set <name> <value>`** writes the value where it is read: one key in
+  `settings.local.json` → `env`, the setting's one line in `PROJECT.md` (nothing
+  else moves, and a note after the value stays), or the `λ` line in `program.md`.
+  It first checks the value against the registry's unit: whole numbers, decimals,
+  `owner/repo`, or one of the listed modes. **`unset`** goes back to the default;
+  **`get`** and **`show`** read a single setting. Install-time exports, flags and
+  values fixed in the kit say how to change them instead. Token prices stay with
+  `tlk price`.
+- **`TALAKA_WATCH_INTERVAL` and `TALAKA_SYNC`, `_REMOTE`, `_USER_LAYER`,
+  `_PUSH_INTERVAL` are read from `settings.local.json` → `env`** when you run
+  `tlk watch` or `tlk sync` from a terminal, so you get the value agents get. An
+  export in your shell still overrides it for that shell.
+- `shared/config/parameters.tsv`: the unit of each mode setting now lists its
+  values (`0|1`, `on|off`, `off|desktop|bell`, `personal|project|off`).
+- Dashboard **Settings**: each setting you can change has a Copy button with its
+  `tlk config set …` command.
+
 ### Changed — one commit trailer for the whole pipeline (#83)
 
 - **`Commit trailer`** in `.tlk/PROJECT.md` (default `Co-Authored-By: Talaka <commit@talaka.cc>`)

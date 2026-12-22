@@ -13,8 +13,42 @@
 #   kit_saved_artefacts_dir ROOT   print the saved name, or nothing
 #   kit_resolve_artefacts_dir ROOT export ARTEFACTS_DIR from the saved name when
 #                                  it is unset (no-op when nothing is saved)
+#   kit_saved_env ROOT NAME        print NAME from the "env" block of
+#                                  .claude/settings.local.json, else of
+#                                  .claude/settings.json; status 1 when neither has it
+#   kit_env_from_settings ROOT NAME…
+#                                  export each NAME that is unset here from those
+#                                  files — so a script run from a terminal sees
+#                                  the value agents and hooks get (#120). An
+#                                  export in the shell still wins.
 #
 # grep, not jq: this runs on every tool start and jq is optional.
+
+kit_saved_env_in() {   # kit_saved_env_in FILE NAME — the same, for one file
+  local line
+  [ -f "$1" ] || return 1
+  line=$(grep -m1 -E "\"$2\"[[:space:]]*:[[:space:]]*(\"[^\"]*\"|-?[0-9.]+)" "$1" 2>/dev/null) || return 1
+  line=${line#*\"$2\"}; line=${line#*:}
+  line=${line#"${line%%[![:space:]]*}"}
+  if [ "${line#\"}" != "$line" ]; then line=${line#\"}; line=${line%%\"*}
+  else line=${line%%[!0-9.-]*}; fi
+  printf '%s' "$line"
+}
+
+kit_saved_env() {
+  kit_saved_env_in "$1/.claude/settings.local.json" "$2" || kit_saved_env_in "$1/.claude/settings.json" "$2"
+}
+
+kit_env_from_settings() {
+  local root="$1" name v; shift
+  for name in "$@"; do
+    [ -z "${!name+x}" ] || continue
+    v=$(kit_saved_env "$root" "$name") || continue
+    printf -v "$name" '%s' "$v"
+    export "${name?}"
+  done
+  return 0
+}
 
 kit_saved_artefacts_dir() {
   local f="$1/.claude/settings.local.json" line
