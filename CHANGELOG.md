@@ -26,6 +26,9 @@ tags yet — entries are dated and grouped by submodule HEAD).
   what the tabs show; returns, start and last entry now open the *Timeline* tab, spend
   stays in *Cost* (and *Estimate*). `↻ N FAIL` is amber at any count: a failed QA
   round is not a blocker.
+- **Drawer tabs follow the left rail:** Timeline, then Goal / Side-task, Deferred,
+  Gaps, UAT (the work and what is still open about it), then Cost, Estimate, Memory,
+  and Files last.
 - **Side-task gaps are visible in the detail view:** a *Gaps* tab lists the open known
   gaps from `outcome.md`, and a *Side-task* tab shows id, kind, status, the related
   feature and the feature it was promoted to, each linked.

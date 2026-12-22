@@ -1487,7 +1487,10 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
   const by={};it.rows.filter(r=>r.source==="measured"&&r.cost!=null).forEach(r=>by[r.agent]=(by[r.agent]||0)+r.cost);const bmax=Math.max(...Object.values(by),0.01);
   const docs=[...it.files.keys()].filter(n=>!/^(handoff-log\.md|metrics\.jsonl|deferred\.md)$/.test(n)).sort();
   const facts=M.facts.filter(f=>{const fs=fsrc(f);return fs&&(fs.includes("/"+it.slug)||fs===it.slug)});
-  const tabs=[["timeline","Timeline"],...(it.goal?[["goal","Goal"]]:[]),...(it.kind==="side"?[["side","Side-task"]]:[]),...(it.gapList&&it.gapList.length?[["gaps",`Gaps · ${it.gapList.length}`]]:[]),["docs",`Files · ${docs.length}`],["cost","Cost"],...(it.est?[["estimate",`Estimate · ${esc(it.est.size||"?")}`]]:[]),...(it.deferredList.length?[["deferred",`Deferred · ${it.deferred}/${it.deferredList.length}`]]:[]),...(uatRounds(it).length?[["uat",`UAT · ${uatRounds(it).length}`]]:[]),["memory",`Memory · ${facts.length}`]];
+  // Tabs follow the left rail (Work → Cost → Memory → … → Files): the work itself first (its log, then what is
+  // still open about it), then what it cost, what was learned, and the raw files last.
+  const tabs=[["timeline","Timeline"],...(it.goal?[["goal","Goal"]]:[]),...(it.kind==="side"?[["side","Side-task"]]:[]),...(it.deferredList.length?[["deferred",`Deferred · ${it.deferred}/${it.deferredList.length}`]]:[]),...(it.gapList&&it.gapList.length?[["gaps",`Gaps · ${it.gapList.length}`]]:[]),...(uatRounds(it).length?[["uat",`UAT · ${uatRounds(it).length}`]]:[]),
+    ["cost","Cost"],...(it.est?[["estimate",`Estimate · ${esc(it.est.size||"?")}`]]:[]),["memory",`Memory · ${facts.length}`],["docs",`Files · ${docs.length}`]];
   const T={
     timeline:()=>{const lastT=e.length?e[e.length-1].t:it.lastT;
       const st=`<div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><b>${e.filter(z=>z.kind==="return").length}</b><span>returns</span></div><div><b>${it.start?dsh(it.start):"—"}</b><span>started</span></div><div><b>${ago(lastT)}</b><span>last entry</span></div></div>`;
