@@ -41,6 +41,8 @@
 #                       high → curated straight to L3
 #   --entities "a,b"    comma-separated related entities (default: none)
 #   --source S          provenance note (default: "log.sh")
+#   --supersedes ID     the L3 entry (mem_<id>) this one replaces: promote.sh tags
+#                       the old one "[superseded by …]" once this one is in L3
 #   --promote           run promote.sh even if it ran recently
 #   --no-promote        append only; do not run promote.sh
 #   --dry-run           print the entry to stdout; write nothing
@@ -62,6 +64,7 @@ TYPE=""
 CONFIDENCE="medium"
 ENTITIES=""
 SOURCE="log.sh"
+SUPERSEDES=""
 NO_PROMOTE=false
 FORCE_PROMOTE=false
 DRY_RUN=false
@@ -73,10 +76,11 @@ while [ $# -gt 0 ]; do
     --confidence)  CONFIDENCE="$2"; shift 2 ;;
     --entities)    ENTITIES="$2"; shift 2 ;;
     --source)      SOURCE="$2"; shift 2 ;;
+    --supersedes)  SUPERSEDES="$2"; shift 2 ;;
     --no-promote)  NO_PROMOTE=true; shift ;;
     --promote)     FORCE_PROMOTE=true; shift ;;
     --dry-run)     DRY_RUN=true; shift ;;
-    -h|--help)     sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)     sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --)            shift; break ;;
     -*)            echo "Unknown option: $1" >&2; exit 2 ;;
     *)             TEXT="${TEXT:+$TEXT }$1"; shift ;;
@@ -100,6 +104,15 @@ case "$CONFIDENCE" in
   high|medium|low) ;;
   *) echo "Invalid --confidence '$CONFIDENCE'. Allowed: high medium low" >&2; exit 2 ;;
 esac
+if [ -n "$SUPERSEDES" ]; then
+  [[ $SUPERSEDES =~ ^mem_[0-9a-f]+$ ]] || { echo "Invalid --supersedes '$SUPERSEDES'. Expected an L3 id: mem_<hex>" >&2; exit 2; }
+  # promote.sh resolves ids inside one L3 file, the one this TYPE goes to.
+  case "$TYPE" in
+    decision) _l3=decisions.md ;; project) _l3=projects.md ;; tool|library) _l3=system.md ;; *) _l3=preferences.md ;;
+  esac
+  grep -qsE "^- id:[[:space:]]*${SUPERSEDES}[[:space:]]*\$" "$MEM_DIR/$_l3" \
+    || echo "log.sh: warning: no $SUPERSEDES in $MEM_DIR/$_l3 — nothing will be marked superseded. Check the id and --type." >&2
+fi
 # Trim with parameter expansion — no sed fork.
 TEXT="${TEXT#"${TEXT%%[![:space:]]*}"}"
 TEXT="${TEXT%"${TEXT##*[![:space:]]}"}"
@@ -130,6 +143,7 @@ render_entry() {
   fmt_entities "$ENTITIES"
   printf -- '  entities: %s\n' "$ENTITIES_FMT"
   printf -- '  confidence: %s\n' "$CONFIDENCE"
+  [ -z "$SUPERSEDES" ] || printf -- '  supersedes: %s\n' "$SUPERSEDES"
   printf -- '  source: %s\n' "$SOURCE"
   printf -- '  text: |\n'
   while IFS= read -r line; do printf '    %s\n' "$line"; done <<< "$FOLDED"

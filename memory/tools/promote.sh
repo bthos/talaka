@@ -148,7 +148,7 @@ list_entries() {
       if (in_entry) emit(FNR - 1)
       in_entry = 1; entry_file = FILENAME; start = FNR
       id = $0; sub(/^- id:[[:space:]]*/, "", id)
-      etype = ""; payload = ""; in_text = 0; conf = ""; ents = ""; src = ""; dec = ""
+      etype = ""; payload = ""; in_text = 0; conf = ""; ents = ""; src = ""; dec = ""; sup = ""
       next
     }
     in_entry == 1 && /^[[:space:]]+entities:/ {
@@ -162,6 +162,10 @@ list_entries() {
     }
     in_entry == 1 && /^[[:space:]]+decided:/ {
       dec = $0; sub(/^[[:space:]]+decided:[[:space:]]*/, "", dec)
+      next
+    }
+    in_entry == 1 && !in_text && /^[[:space:]]+supersedes:[[:space:]]*mem_[0-9a-f]+/ {
+      sup = $0; sub(/^[[:space:]]+supersedes:[[:space:]]*/, "", sup); sub(/[[:space:]].*$/, "", sup)
       next
     }
     in_entry == 1 && /^[[:space:]]+entity_type:/ {
@@ -188,8 +192,8 @@ list_entries() {
 
     function d(v) { return v == "" ? "-" : v }
     function emit(end_line) {
-      printf "%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", \
-        entry_file, start, end_line, d(payload), d(etype), d(id), d(conf), d(ents), d(src), d(dec)
+      printf "%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", \
+        entry_file, start, end_line, d(payload), d(etype), d(id), d(conf), d(ents), d(src), d(dec), d(sup)
     }
   ' "$@"
 }
@@ -231,11 +235,11 @@ declare -A L3_KEYS_LOADED   # target path -> 1 once its existing keys are cached
 declare -A L3_KEYS          # "target|normalised-key" and "target|id" -> 1
 
 load_l3_keys() {
-  local target="$1" f s e payload etype id conf ents src dec
+  local target="$1" f s e payload etype id conf ents src dec sup
   [ -n "${L3_KEYS_LOADED[$target]:-}" ] && return
   L3_KEYS_LOADED[$target]=1
   [ -f "$target" ] || return
-  while IFS=$'\t' read -r f s e payload etype id conf ents src dec; do
+  while IFS=$'\t' read -r f s e payload etype id conf ents src dec sup; do
     [ "$payload" = "-" ] && continue
     # The resolver appends its tag to the text; the fact is still the same (#134).
     while [[ $payload =~ [[:space:]]*\[superseded\ by\ [^]]*\] ]]; do
@@ -259,17 +263,17 @@ l3_has_key() {
   [ -n "${L3_KEYS["$target|$KEY_ID"]:-}" ]
 }
 
-# append_l3 TARGET ETYPE TEXT IDKEY CONFIDENCE CURATED_FROM ENTITIES SOURCE DECIDED
+# append_l3 TARGET ETYPE TEXT IDKEY CONFIDENCE CURATED_FROM ENTITIES SOURCE DECIDED SUPERSEDES
 # — append a curated L3 entry. TEXT is stored verbatim; IDKEY (the normalised key)
 # is what l3_has_key was just asked about: the stable id is its $KEY_ID, also left
-# in $L3_LAST_ID. ENTITIES, SOURCE and DECIDED
+# in $L3_LAST_ID. ENTITIES, SOURCE, DECIDED and SUPERSEDES
 # come from the L2 entry ("-" or empty when it had none): the curated fact keeps
 # what the agent logged. `source:` falls back to CURATED_FROM — the daily file
 # and lines it was curated from — which is also kept as `curated_from:`.
 L3_LAST_ID=""
 append_l3() {
   local target="$1" etype="$2" text="$3" idkey="$4" conf="$5" from="$6"
-  local ents="${7:-}" source="${8:-}" decided="${9:-}"
+  local ents="${7:-}" source="${8:-}" decided="${9:-}" sup="${10:-}"
   local shared_id folded line
   [ "$ents" = "-" ] && ents=""
   case "$source" in -|log.sh|"") source="$from" ;; esac
@@ -283,6 +287,7 @@ append_l3() {
     echo "  entity_type: $etype"
     echo "  entities: [$ents]"
     echo "  confidence: $conf"
+    case "$sup" in mem_*) echo "  supersedes: $sup" ;; esac
     echo "  source: $source"
     echo "  curated_from: $from"
     echo "  text: |"
@@ -386,7 +391,7 @@ fi
 # agent that knows a fact matters can land it immediately via log.sh.
 # ---------------------------------------------------------------------------
 if [ -n "$DAILY_TSV" ]; then
-  while IFS=$'\t' read -r f s e payload etype id conf ents src dec; do
+  while IFS=$'\t' read -r f s e payload etype id conf ents src dec sup; do
     [ "$payload" = "-" ] && continue
     [ "$etype" = "-" ] && etype=""
     [ "$conf" = "high" ] || continue
@@ -400,7 +405,7 @@ if [ -n "$DAILY_TSV" ]; then
     fi
     # Store the original payload verbatim; dedupe/id on the normalised key.
     append_l3 "$target" "$etype" "$payload" "$key" "high" "$f:$s-$e (single-shot, high-confidence)" \
-      "$ents" "$src" "$dec"
+      "$ents" "$src" "$dec" "$sup"
     SINGLE=$((SINGLE+1))
     if [ -n "$SINGLE_SHOT_FILE" ]; then echo "Curated to L3 ($L3_LAST_ID) → $target"; fi
   done <<< "$DAILY_TSV"
@@ -423,6 +428,7 @@ declare -A TEXT_SAMPLE_PAYLOAD   # first sighting, verbatim — the key is lower
 declare -A TEXT_ENTS             # union over sightings, ", "-joined
 declare -A TEXT_SRC              # first sighting that names a real source
 declare -A TEXT_DEC              # earliest decided:
+declare -A TEXT_SUP              # last sighting that supersedes something
 
 # merge_entities "a, b" "b, c" → REPLY="a, b, c" (order kept, no forks)
 merge_entities() {
@@ -438,7 +444,7 @@ merge_entities() {
 }
 
 if [ -n "$DAILY_TSV" ]; then
-  while IFS=$'\t' read -r f s e payload etype id conf ents src dec; do
+  while IFS=$'\t' read -r f s e payload etype id conf ents src dec sup; do
     [ "$payload" = "-" ] && continue
     [ "$etype" = "-" ] && etype=""
     norm_key "$payload"; key="$NKEY"
@@ -449,6 +455,7 @@ if [ -n "$DAILY_TSV" ]; then
     [ -n "${TEXT_SAMPLE_PAYLOAD["$key"]:-}" ] || TEXT_SAMPLE_PAYLOAD["$key"]="$payload"
     merge_entities "${TEXT_ENTS["$key"]:-}" "$ents"; TEXT_ENTS["$key"]="$REPLY"
     case "$src" in -|log.sh) ;; *) [ -n "${TEXT_SRC["$key"]:-}" ] || TEXT_SRC["$key"]="$src" ;; esac
+    case "$sup" in mem_*) TEXT_SUP["$key"]="$sup" ;; esac
     if [[ $dec =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && { [ -z "${TEXT_DEC["$key"]:-}" ] || [[ $dec < ${TEXT_DEC["$key"]} ]]; }; then
       TEXT_DEC["$key"]="$dec"
     fi
@@ -472,7 +479,7 @@ for key in "${!TEXT_COUNT[@]}"; do
 
   append_l3 "$target" "$etype" "${TEXT_SAMPLE_PAYLOAD["$key"]}" "$key" "medium" \
     "${TEXT_SAMPLE_FILE["$key"]} (×$count, 2-strike)" \
-    "${TEXT_ENTS["$key"]:-}" "${TEXT_SRC["$key"]:-}" "${TEXT_DEC["$key"]:-}"
+    "${TEXT_ENTS["$key"]:-}" "${TEXT_SRC["$key"]:-}" "${TEXT_DEC["$key"]:-}" "${TEXT_SUP["$key"]:-}"
   PROMOTED=$((PROMOTED+1))
 done
 
