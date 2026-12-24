@@ -72,4 +72,20 @@ test_bad_interval_is_refused() {
   assert_eq "2" "$rc"
 }
 
+test_worker_names_are_coloured_only_when_asked_or_on_a_terminal() {
+  local art out esc=$'\033'; art="$(make_tmp_project)/.tlk"
+  _log "$art" features/2026-11-03-login <<'LOG'
+## 2026-11-03 09:00 architecture-planning → Coordinator [arch + tests] done
+Result: plan
+## 2026-11-03 10:00 [Cmok] → Coordinator [build] done
+Result: built
+Recommend: @bagnik
+LOG
+  assert_not_contains "$(_fs "$art")$(_fs "$art" --watch)" "$esc" "plain when piped"
+  assert_contains "$(CLICOLOR_FORCE=1 _fs "$art")" "10:00 ${esc}[38;5;167m[Cmok]${esc}[0m → Coordinator"
+  out=$(CLICOLOR_FORCE=1 _fs "$art" --watch)
+  assert_contains "$out" "○ ${esc}[38;5;167mcmok${esc}[0m returned"
+  assert_contains "$out" "${esc}[38;5;32marchitecture-planning${esc}[0m → [" "a skill, in the skills' colour"
+}
+
 run_tests "$@"

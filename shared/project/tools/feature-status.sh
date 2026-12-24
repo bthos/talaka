@@ -20,6 +20,9 @@
 # and the latest log entries. Redrawn every N seconds (TALAKA_WATCH_INTERVAL,
 # default 3); q or Ctrl-C quits. Strictly read-only. When stdout is not a
 # terminal, or with --once, it prints one frame and exits.
+#
+# On a terminal, worker names have the colour the dashboard gives them. NO_COLOR
+# turns that off; CLICOLOR_FORCE=1 keeps it when the output is piped.
 # Run from project root.
 
 set -euo pipefail
@@ -31,6 +34,29 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KIT_DIR="$(cd "$SELF_DIR/../../.." && pwd)"
 # shellcheck source=../../lifecycle/tools/artefacts-dir.sh
 source "$KIT_DIR/shared/lifecycle/tools/artefacts-dir.sh"
+
+COLOR=false
+if [ -n "${CLICOLOR_FORCE:-}" ] && [ "$CLICOLOR_FORCE" != 0 ]; then COLOR=true
+elif [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then COLOR=true; fi
+
+# paint_who LINE WHO → REPLY: LINE with its first WHO in that worker's colour,
+# the 256-colour neighbour of its chip in dashboard/viewer.html (--s1 … --s7).
+paint_who() {
+  local w="${2#[}" c; w="${w%]}"; w="${w#@}"
+  REPLY="$1"
+  $COLOR && [ -n "$w" ] || return 0
+  case "${w,,}" in
+    coordinator|каардынатар|Каардынатар|user) return 0 ;;
+    zlydni|злыдні|Злыдні) c=202 ;;
+    bagnik|багнік|Багнік) c=35 ;;
+    veles|вялес|Вялес)    c=178 ;;
+    yaga|яга|Яга)         c=175 ;;
+    mokash|мокаш|Мокаш)   c=104 ;;
+    cmok|цмок|Цмок)       c=167 ;;
+    *)                    c=32 ;;    # a skill
+  esac
+  case "$1" in *"$2"*) REPLY="${1%%"$2"*}"$'\033'"[38;5;${c}m$2"$'\033[0m'"${1#*"$2"}" ;; esac
+}
 
 # One line per log whose last routing event is a STOP: when, who, why.
 waiting_in() {  # waiting_in LOG
@@ -103,12 +129,13 @@ watch_frame() {
   entries=$(bash "$SELF_DIR/replay.sh" --entries "$best" 2>/dev/null || true)
   local k when who ctx st rec res last_k="" last_when="" last_who="" last_ctx="" last_st="" last_rec="" last_res=""
   local stage="" n=0
-  local -a recent=()
+  local -a recent=() recent_who=()
   while IFS= read -r row; do
     [ -n "$row" ] || continue
     IFS=$'\037' read -r k when who ctx st rec res <<<"${row//$'\t'/$'\037'}"
     last_k=$k; last_when=$when; last_who=$who; last_ctx=$ctx; last_st=$st; last_rec=$rec; last_res=$res
     [ "$k" != note ] && [ -n "$ctx" ] && stage=$ctx
+    case "$k" in return|progress|note) recent_who+=( "$who" ) ;; esac
     case "$k" in
       return)   recent+=( "${when:-?}  $who → [$ctx] $st${res:+ — $res}" ) ;;
       progress) recent+=( "${when:-?}  $who [$ctx] progress${res:+ — $res}" ) ;;
@@ -123,13 +150,16 @@ watch_frame() {
   local waiting; waiting=$(waiting_in "$best")
   if [ -n "$waiting" ]; then
     local w_when w_who w_why; IFS=$'\t' read -r w_when w_who w_why <<<"$waiting"
-    printf '  ■ waits for you (since %s, %s): %s\n' "${w_when:-?}" "$w_who" "$w_why"
+    paint_who "$w_who" "$w_who"
+    printf '  ■ waits for you (since %s, %s): %s\n' "${w_when:-?}" "$REPLY" "$w_why"
   elif [ "$last_k" = progress ]; then
     local since="" e; e=$(epoch_of "$last_when")
     [ -z "$e" ] || since=" for $(ago $(( now - e )))"
-    printf '  ● %s is working%s [%s]%s\n' "$last_who" "$since" "$last_ctx" "${last_res:+ — $last_res}"
+    paint_who "$last_who" "$last_who"
+    printf '  ● %s is working%s [%s]%s\n' "$REPLY" "$since" "$last_ctx" "${last_res:+ — $last_res}"
   elif [ "$last_k" = return ]; then
-    printf '  ○ %s returned [%s] %s — the coordinator routes next%s\n' "$last_who" "$last_ctx" "$last_st" "${last_rec:+: $last_rec}"
+    paint_who "$last_who" "$last_who"
+    printf '  ○ %s returned [%s] %s — the coordinator routes next%s\n' "$REPLY" "$last_ctx" "$last_st" "${last_rec:+: $last_rec}"
   elif [ "$last_k" = note ]; then
     printf '  ○ coordinator: %s\n' "$last_res"
   else
@@ -167,7 +197,8 @@ watch_frame() {
     for (( i = total - 1; i >= start; i-- )); do
       local line="${recent[i]}"
       [ ${#line} -le 110 ] || line="${line:0:109}…"
-      printf '  %s\n' "$line"
+      paint_who "$line" "${recent_who[i]}"
+      printf '  %s\n' "$REPLY"
     done
   fi
 
@@ -227,7 +258,8 @@ if [ "${1:-}" = "--waiting" ]; then
     if $tsv; then printf '%s\t%s\n' "$rel" "$line"
     else
       IFS=$'\t' read -r when who why <<< "$line"
-      printf '■ %s waits for you (since %s, %s): %s\n' "${rel##*/}" "${when:-?}" "$who" "$why"
+      paint_who "$who" "$who"
+      printf '■ %s waits for you (since %s, %s): %s\n' "${rel##*/}" "${when:-?}" "$REPLY" "$why"
     fi
   done; done
   $tsv || [ "$n" -gt 0 ] || echo "Nothing waits for you."
@@ -265,7 +297,12 @@ last_activity() {
   [ -f "$log" ] || return
   local last_line
   last_line=$(grep '^## ' "$log" 2>/dev/null | tail -1 || true)
-  [ -n "$last_line" ] && echo "  last: $last_line"
+  [ -n "$last_line" ] || return 0
+  # "## <date> <time> Cmok → …": the name is the first word after the time.
+  local who="${last_line#\#\# }"
+  [[ $who =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}[\ T])?[0-9]{1,2}:[0-9]{2}[[:space:]]+(.*)$ ]] && who="${BASH_REMATCH[2]}"
+  paint_who "$last_line" "${who%%[[:space:]]*}"
+  echo "  last: $REPLY"
 }
 
 if [ ! -d "$FEATURES_DIR" ]; then

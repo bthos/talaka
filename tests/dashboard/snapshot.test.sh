@@ -333,4 +333,23 @@ test_viewer_today_triage_stays_in_the_browser() {
   assert_file_not_contains "$v" 'triage.json' "no triage file in the project"
 }
 
+test_spend_is_attributed_to_the_entry_it_was_known_at() {
+  # spendByEntry in viewer.html (#107): cumulative cost per handoff entry.
+  command -v node >/dev/null 2>&1 || { skip_test "node not installed"; return; }
+  local fn out
+  fn=$(sed -n '/^function spendByEntry(/,/^}/p' "$KIT_ROOT/dashboard/viewer.html")
+  [ -n "$fn" ] || { fail "spendByEntry not found in viewer.html"; return; }
+  out=$(node -e "$fn"'
+    const t=m=>new Date(2026,0,1,10,m),E=(m,who,kind)=>({t:t(m),who,kind});
+    const R=(m,agent,cost,o={})=>({ts:t(m),agent,cost,source:"measured",wall:6e5,...o});
+    const e=[E(0,"skill:a","return"),E(20,"cmok","progress"),E(30,"cmok","return"),E(40,"bagnik","return")];
+    spendByEntry(e,[R(2,"skill:a",1),R(41,"cmok",2,{wall:2e6}),R(42,"bagnik",4),
+      R(25,"yaga",8),R(1,"cmok",99,{source:"estimated"}),{...R(0,"cmok",16),ts:null}]);
+    process.stdout.write(e.map(x=>x.spent).join(" "));
+    spendByEntry([],[R(1,"cmok",1)]);')
+  # yaga left no entry: it counts from the last one before it. A row with no
+  # time counts at the end; an estimated one never.
+  assert_eq "1 9 11 31" "$out"
+}
+
 run_tests "$@"
