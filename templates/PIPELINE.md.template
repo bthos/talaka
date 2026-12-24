@@ -169,7 +169,7 @@ The coordinator does not do the workers' jobs. It routes, relays context, and st
 
 Once `/architecture-planning` returns `done`, and before routing to the test gate, estimate the feature from what similar features in this project actually cost:
 
-**Only when metrics are on.** Estimates, model trials and metrics come from `.tlk/autoresearch/tools/`. `init.sh` installs it by default whenever `jq` is present; AutoResearch (Veles) is not needed. It is missing only when `jq` is missing or the user turned metrics off (`--no-metrics`). When `.tlk/autoresearch/tools/estimate.sh` is not there, skip every step in this section, in *Model trials* and in *Metrics are measured, never estimated*, and the `--need` look-ahead under *Pace*. Say once per session that estimates and measured cost are off, and how to turn them on: `bash talaka/shared/lifecycle/tools/init.sh --with-metrics` (after `doctor.sh --install jq` if jq is missing). Never report it as a kit error.
+**Only when metrics are on.** Estimates, model trials, the model ladder and metrics come from `.tlk/autoresearch/tools/`. `init.sh` installs it by default whenever `jq` is present; AutoResearch (Veles) is not needed. It is missing only when `jq` is missing or the user turned metrics off (`--no-metrics`). When `.tlk/autoresearch/tools/estimate.sh` is not there, skip every step in this section, in *Model trials*, in *Model ladder* and in *Metrics are measured, never estimated*, and the `--need` look-ahead under *Pace*. Say once per session that estimates and measured cost are off, and how to turn them on: `bash talaka/shared/lifecycle/tools/init.sh --with-metrics` (after `doctor.sh --install jq` if jq is missing). Never report it as a kit error.
 
 ```bash
 bash .tlk/autoresearch/tools/estimate.sh <feature-path> --write --report
@@ -205,6 +205,18 @@ bash .tlk/autoresearch/tools/model-trial.sh <feature-path> --agent cmok
 ```
 
 The coin is flipped once per feature and worker and the answer sticks (`<feature>/trials.json`), so every run of that worker on that feature uses the same model. Follow it: overriding it to suit the task brings back exactly the bias the trial removes. Mention a trial arm in the invocation's log line. Rows are tagged automatically (`variant model:<model>` / `trial-control`), and `analyze-metrics.sh --report --by-model` compares the two arms on cost per unit of expected work. Bagnik and Zlydni are never trialled, so the quality gate stays as it is. A model that needs more fix rounds shows up as more cost. Without the setting, the script prints nothing and writes nothing.
+
+### Model ladder
+
+A worker that fails Bagnik comes back on a dearer model. It is on by default for Cmok: Sonnet first, Opus after a failure. `Model ladder` in `.tlk/PROJECT.md` changes the rungs, adds workers or turns it `off`. Before **every** invocation of Cmok, or of a worker listed there, fix loops included, ask:
+
+```bash
+bash .tlk/autoresearch/tools/model-ladder.sh <feature-path> --agent cmok
+# model=sonnet     ← invoke the worker with this model
+#                  ← nothing: invoke it as usual
+```
+
+The script counts the Bagnik `fail` returns in the handoff log that came back to this worker, so do not keep a count yourself. A dearer model starts without the cheaper one's reasoning: pass it Bagnik's failure and the log path, as in any fix loop. *Loop breaking* applies unchanged, whatever the rung. A worker that `Model trials` names as well is left to the trial. After Zlydni archives a feature, run `model-ladder.sh --suggest`; if it prints a line, show it to the user. Never change the setting yourself.
 
 ### Pace — usage-limit modes
 

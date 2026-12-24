@@ -125,6 +125,7 @@ consecutive_rejects=0
 accepted=0
 rejected=0
 aborted=0
+disputed=0
 
 for ((round=1; round <= ROUNDS; round++)); do
   idx=$(( RANDOM % ${#candidates[@]} ))
@@ -158,13 +159,15 @@ for ((round=1; round <= ROUNDS; round++)); do
   rc=$?
   set -e
   # Verdict line first, then the per-entry [0]/[1] lines.
-  echo "$out" | grep -v '^\s*\[' | grep -E '^\s*(ACCEPT|REJECT)' | sed 's/^/  /' || true
+  echo "$out" | grep -v '^\s*\[' | grep -E '^\s*(ACCEPT|REJECT|DISPUTE)' | sed 's/^/  /' || true
   echo "$out" | grep '^\s*\[' | sed 's/^/  /' || true
 
   if [[ "$out" =~ (^|$'\n')ACCEPT ]]; then
     accepted=$((accepted+1)); consecutive_rejects=0
   elif [[ "$out" =~ (^|$'\n')REJECT ]]; then
     rejected=$((rejected+1)); consecutive_rejects=$((consecutive_rejects+1))
+  elif [[ "$out" =~ (^|$'\n')DISPUTE ]]; then
+    disputed=$((disputed+1)); consecutive_rejects=$((consecutive_rejects+1))
   else
     # No verdict: ratchet.sh aborted (broken judge/generator, missing variant…)
     # and wrote no row to ratchet.jsonl or rejected.jsonl. Its reason is in the
@@ -185,4 +188,5 @@ for ((round=1; round <= ROUNDS; round++)); do
 done
 
 echo
-echo "Done. Accepted: $accepted. Rejected: $rejected. Aborted: $aborted. Logs: $RUNS_DIR/"
+echo "Done. Accepted: $accepted. Rejected: $rejected. Aborted: $aborted. Disputed: $disputed. Logs: $RUNS_DIR/"
+[ "$disputed" -eq 0 ] || echo "The two judges disagree on $disputed round(s). Settle them: tlk ratchet disputes"

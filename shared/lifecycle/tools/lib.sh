@@ -344,7 +344,12 @@ kit_base_write() {
   # previous snapshot, so it pays for the copy alone.
   [ -d "${dest%/*}" ] || mkdir -p "${dest%/*}" 2>/dev/null || true
   if [ -e "$dest" ] || [ -L "$dest" ]; then rm -rf "$dest" 2>/dev/null || true; fi
-  if [ -d "$src" ]; then cp -R "$src" "$dest"; else cp "$src" "$dest"; fi
+  if [ -d "$src" ]; then cp -R "$src" "$dest"; else cp "$src" "$dest"; fi || return 1
+  # The copy now stands on this version, so a kit version parked by an earlier
+  # conflict is settled, or older than the base. Last: it may be $src.
+  if [ -e "$KIT_CONFLICTS_DIR/$rel.newkit" ]; then
+    rm -rf "${KIT_CONFLICTS_DIR:?}/${rel:?}.newkit"
+  fi
 }
 
 # kit_copy_current SRC TARGET REL → 0 when both the installed copy and its merge
@@ -389,7 +394,7 @@ kit_three_way_merge() {
   n=$(kit_strip_cr "$new") || return 2
   # merge-file rewrites its first arg; -p prints to stdout instead. current=local,
   # ancestor=base, other=newkit → "local edits kept, kit changes applied".
-  git merge-file -p --diff3 "$l" "$b" "$n" > "$out" 2>/dev/null
+  git merge-file -p --diff3 -L "your copy" -L "kit, before" -L "kit, now" "$l" "$b" "$n" > "$out" 2>/dev/null
   rc=$?
   [ "$rc" -eq 0 ] && return 0
   [ "$rc" -ge 1 ] && [ "$rc" -lt 128 ] && return 1   # conflict count

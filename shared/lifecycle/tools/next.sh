@@ -132,12 +132,18 @@ if [ -d "$KIT_CONFLICTS_DIR" ]; then
     _cdisp="$ARTEFACTS_NAME/.conflicts/$_crel"
     if [ -d "$_c" ]; then
       add "A kit update and your local edits changed the same lines in $_tgt/; your copy was kept.
-   The kit's new version is in $_cdisp/. Merge it into $_tgt/ file by file: take the kit's
-   changes and keep your edits. Then delete $_cdisp/."
+   The kit's new version is in $_cdisp/. See both sides:
+     $SUBMODULE_DIR/shared/lifecycle/tools/update.sh --resolve --diff $_tgt
+   Merge it into $_tgt/ file by file: take the kit's changes and keep the intent of
+   your edits; where the two contradict, ask the user. Then record it as settled:
+     $SUBMODULE_DIR/shared/lifecycle/tools/update.sh --resolve --ours $_tgt"
     else
       add "A kit update and your local edits changed the same lines of $_tgt; your copy was kept.
-   The kit's new version is $_cdisp. Merge it into $_tgt: take the kit's changes and keep
-   your edits. Then delete $_cdisp."
+   The kit's new version is $_cdisp. See both sides:
+     $SUBMODULE_DIR/shared/lifecycle/tools/update.sh --resolve --diff $_tgt
+   Merge it into $_tgt: take the kit's changes and keep the intent of
+   your edits; where the two contradict, ask the user. Then record it as settled:
+     $SUBMODULE_DIR/shared/lifecycle/tools/update.sh --resolve --ours $_tgt"
     fi
   done < <(find "$KIT_CONFLICTS_DIR" -name '*.newkit' -prune 2>/dev/null | LC_ALL=C sort)
 fi

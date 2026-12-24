@@ -7,11 +7,13 @@
 # Options:
 #   --samples N   ask the judge N times (default 3, or .tlk/PROJECT.md → Judge samples)
 #   --no-cache    ignore and do not write the verdict cache
+#   --second      ask the second judge instead (.tlk/PROJECT.md → Second judge command)
 #   --json        print {"verdict":…,"votes":[…],"samples":N,"cached":…} instead of the digit
 #
 # Defaults to `claude -p` (Haiku-class model). Override via .tlk/PROJECT.md:
 #   - **Judge command:** `<your CLI>` (must accept stdin and emit one char on stdout)
 #   - **Judge samples:** `3`
+#   - **Second judge command:** `<another CLI>` — used only with --second (ratchet.sh)
 #
 # ONE QUESTION PER CRITERION. The requirement is split into its acceptance
 # criteria — the top-level list items of its *Acceptance…* section, or of the
@@ -69,6 +71,7 @@ self_test=false
 samples=""
 use_cache=true
 as_json=false
+second=false
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -83,6 +86,7 @@ while [ $# -gt 0 ]; do
     --samples)            samples="${2:-}"; shift 2 ;;
     --samples=*)          samples="${1#--samples=}"; shift ;;
     --no-cache)           use_cache=false; shift ;;
+    --second)             second=true; shift ;;
     --json)               as_json=true; shift ;;
     -h|--help)
       sed -n '2,49p' "$0" | sed 's/^# \{0,1\}//'
@@ -209,7 +213,14 @@ PROJECT_ROOT="$(pwd)"
 ARTEFACTS="${ARTEFACTS_DIR:-$PROJECT_ROOT/.tlk}"
 JUDGE_CMD=""
 PROJECT_MD="$ARTEFACTS/PROJECT.md"
-if pm_value "Judge command" "$PROJECT_MD"; then JUDGE_CMD=$REPLY; fi
+if $second; then
+  # Always a CLI of its own, also under the agent driver: a subagent of the
+  # session would be the same model family judging twice.
+  unset TLK_AGENT_DRIVER
+  pm_value "Second judge command" "$PROJECT_MD" \
+    || { echo "--second needs Second judge command in $PROJECT_MD" >&2; exit 2; }
+  JUDGE_CMD=$REPLY
+elif pm_value "Judge command" "$PROJECT_MD"; then JUDGE_CMD=$REPLY; fi
 
 # Samples: --samples, else PROJECT.md → Judge samples, else 3. Kept next to the
 # judge command rather than in settings.json "env": that env reaches only

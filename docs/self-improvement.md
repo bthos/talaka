@@ -96,6 +96,8 @@ observed → logged (L2) → curated (L3, 2-strike rule) → hardened (L0 patch)
 - **Mandatory write checklists** in every skill prompt close OpenClaw's "agent forgets to remember" gap — agents now have explicit triggers for when to append to L2.
 - **Hardening:** `memory/tools/promote.sh --propose-hardening` writes proposed agent patches to `.tlk/proposed-patches/<agent>.md`; `shared/learning/tools/apply-patches.sh` lands them with manifest hash refresh.
 
+**Lessons between your projects.** `tlk lessons` keeps the facts you pick in `~/.config/talaka/lessons.md`, and `tlk sync` takes them to your other devices. `tlk lessons candidates` lists what this project could give; only `share <id>` copies anything. In another project, `take <id>` (or `--stack`, `--all`) adds lessons to curated memory with `confidence: low`: agents find them by search and treat them as reference, not as rules. A lesson never replaces a fact the project learned itself. When the project sees the same thing on its own, `promote.sh` raises the entry to `medium` or `high`.
+
 **Common operations:**
 
 ```bash
@@ -237,6 +239,22 @@ Set this to any CLI that accepts the prompt on stdin and emits a single `0` or `
 
 N lives in `PROJECT.md` next to the judge command rather than in `settings.json` `"env"`: that env reaches only Claude's own tool calls, so a ratchet run from a terminal would score with a different N than the same run from an agent.
 
+**A second judge, from another model family.** One judge has one set of blind spots, and it is often the same model family that wrote the change. Name a second one, and Veles accepts a change only when both agree:
+
+```markdown
+- **Second judge command:** `gemini -p`   # any CLI: prompt on stdin, 0 or 1 on stdout
+```
+
+It is asked only about changes the first judge would accept, on the same candidates, so rejected rounds cost nothing extra. It needs its own CLI and key, and its provider bills you. Another Claude model works too (`claude -p --model opus --tools ""`), as a weaker check: the family is the same. Check it with `bash talaka/autoresearch/tools/judge.sh --self-test --second`. Under `tlk ratchet` it still runs as a CLI, never as a subagent.
+
+When the judges disagree, the baseline stays and the case goes to `.tlk/autoresearch/disputes/<round>.md`: both judges' numbers, each verdict and the change. You settle it:
+
+```bash
+tlk ratchet disputes                   # list
+tlk ratchet disputes show <round>
+tlk ratchet disputes accept <round>    # or reject <round>
+```
+
 #### Run the ratchet through your coding agent (`tlk ratchet`)
 
 `run.sh` calls a model CLI for every mutation, generation and verdict. **`tlk ratchet`** (`autoresearch/step.sh`) runs the same rounds through the agent in your session instead — Claude Code, omp or any other — so no model CLI or API key is needed:
@@ -283,6 +301,18 @@ The same measured rows also answer "what will this cost?". `estimate.sh` works b
 - **Receipt.** `estimate.sh --receipt <feature>` says what a feature cost as it happened: measured cost per worker, wall time, fix loops, UAT rounds, limit points, and the estimate beside the actual. It needs no history. Zlydni saves it as `receipt.md` before archiving and shows it in its return entry, for every archived feature, finished or not.
 
 Below `TALAKA_ESTIMATE_MIN_HISTORY` (5) measured features, it exits 3 rather than give a number.
+
+## A model ladder
+
+A trial tells you which model is cheaper on average. A ladder decides per feature: pay for a dearer model only when the work came back. It is on by default for Cmok, which starts on Sonnet as it always did and gets Opus after a Bagnik failure. Change it in `.tlk/PROJECT.md`:
+
+```markdown
+- **Model ladder:** `cmok=haiku>sonnet>opus@sonnet after=1`   # the default; `off` turns it off
+```
+
+Rungs go cheapest first, `@` names where a feature starts (default: the first rung), and `after` is how many Bagnik failures make a rung. The coordinator asks `model-ladder.sh` before each run of that worker. It counts the Bagnik `fail` returns in the handoff log that came back to the worker, so there is no counter to get out of step. The rung goes into every metrics row (`ladder:2/3`) and into `<feature>/ladder.json`.
+
+The default does not start on Haiku: a weak first attempt plus a fix round can cost more than one good attempt, and the stronger model starts without the weaker one's reasoning. It also stands aside when you gave `cmok.md` a model other than Sonnet. `bash .tlk/autoresearch/tools/model-ladder.sh --suggest` proposes a lower start when your last five archived features all passed on the starting rung, and a higher one when all of them had to climb. You make the change. Bagnik and Zlydni are never on a ladder, and a worker named in `Model trials` is left to the trial.
 
 ## Which model is cheaper for what
 

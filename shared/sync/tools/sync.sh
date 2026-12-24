@@ -42,7 +42,7 @@
 #                            project (status, run, resolve, continue)
 #
 # YOUR SETTINGS FOR EVERY PROJECT (#121)  — ~/.config/talaka (TALAKA_USER_DIR,
-#   else $XDG_CONFIG_HOME/talaka): prices.json today. In personal mode it is
+#   else $XDG_CONFIG_HOME/talaka): prices.json, lessons.md. In personal mode it is
 #   synced too, on branch `me` of the same repo: every sync of a project syncs
 #   it as well (project branches are named owner/repo, so `me` never clashes
 #   with one). It follows the first repo it was connected to; a project synced

@@ -591,6 +591,18 @@ function parseJsonl(t){const out=[];for(const l of t.split(/\r?\n/)){if(!l.trim(
 function parseEnv(t){const o={};t.split(/\r?\n/).forEach(l=>{const m=l.match(/^([a-z0-9_]+)=(.*)$/i);if(m)o[m[1]]=m[2].trim()});return o}
 
 /* ============================================================ model */
+// What an item had cost by each log entry: e.spent, cumulative (#107). A metrics row is written
+// just after its worker returns, so it counts from that return; a row with no such entry counts
+// from the last entry before it. The last entry therefore always carries the item's whole spend.
+function spendByEntry(entries,rows){if(!entries.length)return;const add=entries.map(()=>0),M5=3e5;
+  for(const r of rows){if(r.source!=="measured"||r.cost==null)continue;let k=entries.length-1;
+    if(r.ts){const hi=+r.ts+M5,lo=+r.ts-(r.wall==null?36e5:r.wall)-M5;k=-1;
+      for(let i=entries.length-1;i>=0;i--){const e=entries[i];if(+e.t>hi)continue;if(k<0&&+e.t<=+r.ts)k=i;
+        if(e.kind==="return"&&e.who===r.agent&&+e.t>=lo){k=i;break}}
+      if(k<0)k=0}
+    add[k]+=r.cost}
+  let sum=0;entries.forEach((e,i)=>e.spent=sum+=add[i]);
+}
 function build(){NOW=new Date();
   const files=[...FILES.values()];const A=[],W=[];files.forEach(f=>{const [ar,rel]=areaOf(f.path);if(ar==="A")A.push([rel,f]);else if(ar==="W")W.push([rel,f])});
   const artFile=rel=>FILES.get(META.art+"/"+rel);const artText=rel=>{const f=artFile(rel);return f?txt(f.path):null};
@@ -648,6 +660,7 @@ function build(){NOW=new Date();
     return{ts:new Date(r.ts),dir:d,agent:rowWho(r.agent),cost:typeof r.cost_usd==="number"?r.cost_usd:null,tokens:typeof r.tokens==="number"?r.tokens:null,wall:typeof r.wall_ms==="number"?r.wall_ms:null,acc:typeof r.accuracy==="number"?r.accuracy:null,source:src,variant:r.variant||null,models:Array.isArray(r.models)?r.models:null,limits:r.limits&&typeof r.limits==="object"?r.limits:null}}
   rows.forEach(r=>{if(isNaN(r.ts))r.ts=null});
   for(const it of items.values()){const rs=rows.filter(r=>r.dir===it.dir);it.rows=rs;it.cost=rs.filter(r=>r.source==="measured"&&r.cost!=null).reduce((s,r)=>s+r.cost,0);it.tokens=rs.filter(r=>r.source==="measured").reduce((s,r)=>s+(r.tokens||0),0);
+    spendByEntry(it.entries,rs);
     // Overrun: an open feature that has already spent more than the p90 of the similar ones its estimate rests on.
     it.overrun=!!(it.est&&!it.est.actual&&!it.inArchive&&it.est.tokens.p90!=null&&it.tokens>it.est.tokens.p90)}
 
@@ -729,7 +742,7 @@ function buildInbox(){const K=META.kit||"talaka",out=[];const art=META.art;
     if(gateOpen(it))out.push({sev:"warn",title:`${it.title} needs your go-ahead (estimate gate)`,why:`${it.est.gate.why}. PROJECT.md → Estimate gate asks before the build.`,cmd:`bash ${art}/autoresearch/tools/estimate.sh ${art}/${it.dir} --report`,open:["item",it.dir,"estimate"],t:it.lastT});
     if(it.goal&&it.status==="paused")out.push({sev:"info",title:`Goal paused: ${it.title}`,why:`${it.reason||"Paused."}${it.resume?" Resume point: "+it.resume:""}`,cmd:"/loop",open:["item",it.dir,"goal"],t:it.lastT})}
   for(const p of M.patches)out.push({sev:"warn",title:`Proposed patch for ${p.agent}.md`,why:p.ids.length?`Hardens ${p.ids.join(", ")} into the agent prompt. Review before it lands.`:"A memory rule is proposed for the agent prompt. Review before it lands.",cmd:`bash ${K}/shared/learning/tools/apply-patches.sh`,open:["file",p.f.path],t:new Date(p.f.mtime*1000)});
-  if(M.conflicts.length){const c=M.conflicts;out.push({sev:"warn",title:`${c.length} update conflict${c.length>1?"s":""} waiting in .conflicts/`,why:`A kit update and a local edit changed the same lines. Your copy was kept; the kit's version waits for review: ${c.slice(0,3).map(x=>x.rel.slice(11)).join(", ")}${c.length>3?"…":""}`,cmd:`diff ${c[0].rel.slice(11)} ${art}/${c[0].rel}`,open:["file",c[0].f.path],t:new Date(Math.max(...c.map(x=>x.f.mtime))*1000)})}
+  if(M.conflicts.length){const c=M.conflicts;out.push({sev:"warn",title:`${c.length} update conflict${c.length>1?"s":""} waiting in .conflicts/`,why:`A kit update and a local edit changed the same lines. Your copy was kept; the kit's version waits for review: ${c.slice(0,3).map(x=>x.rel.slice(11)).join(", ")}${c.length>3?"…":""}`,cmd:`${K}/shared/lifecycle/tools/update.sh --resolve`,open:["file",c[0].f.path],t:new Date(Math.max(...c.map(x=>x.f.mtime))*1000)})}
   if(M.pricingAge!=null&&M.pricingAge>30)out.push({sev:"info",title:`Price table is ${M.pricingAge} days old`,why:"Measured costs are priced from pricing.json. Dollar figures drift when Anthropic changes prices.",cmd:`bash ${art}/autoresearch/tools/fetch-pricing.sh`,open:["view","cost"],t:null});
   for(const i of M.issues.filter(i=>i.status==="pending"))out.push({sev:"info",title:`${i.id} has not been filed upstream`,why:i.title,cmd:`bash ${K}/shared/feedback/tools/kit-issue.sh submit ${i.id}`,open:["file",META.art+"/kit-issues.md"],t:null});
   const rank={stop:0,loop:1,warn:2,info:3};return out.sort((a,b)=>rank[a.sev]-rank[b.sev]||(b.t||0)-(a.t||0))}
@@ -809,6 +822,12 @@ const empty=(title,body,cmd,center)=>`<div class="empty${center?" center":""}"><
 function spark(vals,W=220,H=44){if(vals.length<2)return "";const mx=Math.max(...vals)*1.1||1,n=vals.length;const x=i=>2+i*(W-8)/(n-1),y=v=>H-3-(v/mx)*(H-8);
   const pts=vals.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`);
   return `<svg width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px;display:block"><path d="M${pts[0]} L${pts.join(" L")} L${x(n-1)},${H} L${x(0)},${H}Z" fill="var(--accent-soft)"/><path d="M${pts.join(" L")}" fill="none" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke"/><circle cx="${x(n-1)}" cy="${y(vals[n-1])}" r="3" fill="var(--accent)"/></svg>`}
+// Cumulative spend, one step per log entry (equal spacing: a night between two entries says nothing about cost).
+function spendLine(it){const e=it.entries,n=e.length;if(n<2||!(it.cost>0))return "";const W=520,H=64;
+  const x=i=>6+i*(W-12)/(n-1),y=v=>H-6-(v/it.cost)*(H-14);let d=`M${x(0).toFixed(1)},${y(e[0].spent).toFixed(1)}`;
+  for(let i=1;i<n;i++)d+=` H${x(i).toFixed(1)} V${y(e[i].spent).toFixed(1)}`;
+  return `<div style="margin:0 0 12px"><div class="muted" style="font-size:12px;margin-bottom:2px">Spend over the log · ${usd(it.cost)} measured</div><svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cumulative measured spend per log entry" style="display:block"><path d="${d} V${H-6} H${x(0)}Z" fill="var(--accent-soft)"/><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.6"/>${e.map((z,i)=>
+    `<circle cx="${x(i).toFixed(1)}" cy="${y(z.spent).toFixed(1)}" r="${n>60?2:3.5}" fill="${AG[akey(z.who)].c}" data-tip="${esc(`<b>${usd(z.spent)}</b> by ${hm(z.t)} ${dsh(z.t)}<br>${esc(aname(z.who))}${z.ctx?` [${esc(z.ctx)}]`:""} ${esc(z.kind==="return"?z.status:z.kind)}`)}"/>`).join("")}</svg></div>`}
 function niceMax(v){if(!(v>0))return 1;const p=Math.pow(10,Math.floor(Math.log10(v)));for(const m of [1,2,2.5,5,10])if(m*p>=v)return m*p;return 10*p}
 function daily(days){const today=new Date(NOW.getFullYear(),NOW.getMonth(),NOW.getDate());const byDay=new Map();
   for(const r of M.rows){const k=iso(r.ts);if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(r)}
@@ -1088,7 +1107,7 @@ function gantt(){const host=$("#wbody");const items=[...M.features,...M.goals.fi
     s+=`<g ${oa("item",it.dir)} style="cursor:pointer"><text x="0" y="${y+4}" style="fill:var(--ink);font-size:12.5px;font-weight:600">${esc(it.title.length>26?it.title.slice(0,25)+"…":it.title)}</text><text x="0" y="${y+18}" class="ax">${it.goal?"goal · "+it.status:stageLabel(it.stage)}</text></g>`;
     s+=`<line x1="${a}" x2="${b}" y1="${y}" y2="${y}" stroke="var(--line-2)" stroke-width="2"/>`;
     if(it.loops>1){const fails=e.filter(z=>z.who==="bagnik"&&z.status==="fail");const ax=x(+fails[0].t)-30;s+=`<rect x="${Math.max(lw,ax)}" y="${y-12}" width="${Math.max(24,b-Math.max(lw,ax)+12)}" height="24" rx="12" fill="color-mix(in srgb,var(--crit) 9%,transparent)" stroke="var(--crit)" stroke-dasharray="3 3" data-tip="Fix loop: Bagnik failed ${it.loops} times"/>`}
-    e.forEach(z=>{const cx=x(+z.t),c=AG[akey(z.who)].c;const tp=`<b>${hm(z.t)} ${dsh(z.t)}${z.approx?" (date inferred)":""} · ${esc(aname(z.who))}</b> [${esc(z.ctx)}] ${esc(z.kind==="return"?z.status:z.kind)}<br>${esc(z.result)}${z.rec?`<br>Recommend: ${esc(z.rec)}`:""}`;
+    e.forEach(z=>{const cx=x(+z.t),c=AG[akey(z.who)].c;const tp=`<b>${hm(z.t)} ${dsh(z.t)}${z.approx?" (date inferred)":""} · ${esc(aname(z.who))}</b> [${esc(z.ctx)}] ${esc(z.kind==="return"?z.status:z.kind)}<br>${esc(z.result)}${z.rec?`<br>Recommend: ${esc(z.rec)}`:""}${it.cost>0?`<br>Spent by then: ${usd(z.spent)} of ${usd(it.cost)}`:""}`;
       if(z.rec&&/^STOP\b/i.test(z.rec))s+=`<rect x="${cx-6}" y="${y-6}" width="12" height="12" fill="var(--crit)" data-tip="${esc(tp)}" ${oa("item",it.dir)} style="cursor:pointer"/>`;
       else if(z.status==="fail")s+=`<g data-tip="${esc(tp)}" ${oa("item",it.dir)} style="cursor:pointer"><circle cx="${cx}" cy="${y}" r="7" fill="var(--panel)" stroke="var(--crit)" stroke-width="1.5"/><path d="M${cx-3},${y-3}L${cx+3},${y+3}M${cx+3},${y-3}L${cx-3},${y+3}" stroke="var(--crit)" stroke-width="1.8"/></g>`;
       else s+=`<circle cx="${cx}" cy="${y}" r="${z.kind==="return"?5.5:4}" fill="${z.kind==="return"?c:"var(--panel)"}" stroke="${c}" stroke-width="${z.kind==="return"?1.5:1.8}" style="cursor:pointer" data-tip="${esc(tp)}" ${oa("item",it.dir)}/>`})});
@@ -1291,7 +1310,7 @@ function vResearch(){const R=M.rounds;
     <div class="panel kpi"><span class="l">Best gain</span><span class="v num">${gains.length?(Math.max(...gains)>0?"+":"")+Math.max(...gains).toFixed(3):"—"}</span><span class="s">composite, first round to best</span></div></div>
   <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin-bottom:14px">${M.targets.map(t=>smallMult(t)).join("")}</div>
   <section class="panel"><div class="ph"><h2>Latest rounds</h2></div><div class="tw"><table class="tbl"><thead><tr><th>When</th><th>Target</th><th>Round</th><th class="r">Baseline</th><th class="r">Proposal</th><th class="r">Δ</th><th>Verdict</th></tr></thead><tbody>
-  ${R.slice().reverse().slice(0,30).map(r=>`<tr class="c" ${oa("target",r.target)}><td class="num">${dsh(r.ts)}</td><td class="mono">${esc(r.target)}</td><td class="mono">${esc(r.round)}</td><td class="r num">${r.base!=null?r.base.toFixed(3):"—"}</td><td class="r num">${r.prop!=null?r.prop.toFixed(3):"—"}</td><td class="r num">${r.delta!=null?(r.delta>0?"+":"")+r.delta.toFixed(3):"—"}</td><td>${r.accepted?'<span class="badge b-good">✓ accepted</span>':`<span class="badge b-crit" data-tip="${esc(r.reason)}">✗ ${/invariant/i.test(r.reason)?"invariant":"regressed"}</span>`}</td></tr>`).join("")}</tbody></table></div></section></div>`}
+  ${R.slice().reverse().slice(0,30).map(r=>`<tr class="c" ${oa("target",r.target)}><td class="num">${dsh(r.ts)}</td><td class="mono">${esc(r.target)}</td><td class="mono">${esc(r.round)}</td><td class="r num">${r.base!=null?r.base.toFixed(3):"—"}</td><td class="r num">${r.prop!=null?r.prop.toFixed(3):"—"}</td><td class="r num">${r.delta!=null?(r.delta>0?"+":"")+r.delta.toFixed(3):"—"}</td><td>${r.accepted?'<span class="badge b-good">✓ accepted</span>':`<span class="badge b-crit" data-tip="${esc(r.reason)}">✗ ${/invariant/i.test(r.reason)?"invariant":/^disputed/.test(r.reason)?"disputed":"regressed"}</span>`}</td></tr>`).join("")}</tbody></table></div></section></div>`}
 function targetAgent(t){if(t.endsWith("SKILL.md"))return "skill:"+t.split("/")[0];const a=t.replace(/\.md$/,"");return AG[a]?a:"skill:"+a}
 function smallMult(t){const rs=M.rounds.filter(r=>r.target===t&&r.prop!=null);const W=300,H=130,pl=34,pr=10,pt=10,pb=20;
   const head=`<div class="ph">${chip(targetAgent(t),{sm:true,bare:true})}<span class="mono" style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t)}</span>`;
@@ -1492,9 +1511,9 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
     ["cost","Cost"],...(it.est?[["estimate",`Estimate · ${esc(it.est.size||"?")}`]]:[]),["memory",`Memory · ${facts.length}`],["docs",`Files · ${docs.length}`]];
   const T={
     timeline:()=>{const lastT=e.length?e[e.length-1].t:it.lastT;
-      const st=`<div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><b>${e.filter(z=>z.kind==="return").length}</b><span>returns</span></div><div><b>${it.start?dsh(it.start):"—"}</b><span>started</span></div><div><b>${ago(lastT)}</b><span>last entry</span></div></div>`;
+      const st=`<div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><b>${e.filter(z=>z.kind==="return").length}</b><span>returns</span></div><div><b>${it.start?dsh(it.start):"—"}</b><span>started</span></div><div><b>${ago(lastT)}</b><span>last entry</span></div></div>`+spendLine(it);
       if(!e.length)return st+'<p class="muted">No handoff entries yet.</p>';let last="";return st+e.slice().reverse().map(z=>{const d=dsh(z.t),ei=e.indexOf(z);const dh=d!==last?`<div class="day">${d}${z.approx?' <span class="approx" data-tip="The log records only the time; the date is inferred from the file\'s modification time.">≈</span>':""}</div>`:"";last=d;
-      return dh+`<div class="ent${z.kind==="progress"?" prog":""}" data-ei="${ei}" style="--c:${AG[akey(z.who)].c}"><div class="eh"><span${tAttr(z)}>${hm(z.t)}</span>${chip(z.who,{sm:true})}${z.kind==="return"?'<span class="muted">→ Coordinator</span>':""}${z.ctx?`<span class="chip">${esc(z.ctx)}</span>`:""}${statusBadge(z)}</div>
+      return dh+`<div class="ent${z.kind==="progress"?" prog":""}" data-ei="${ei}" style="--c:${AG[akey(z.who)].c}"><div class="eh"><span${tAttr(z)}>${hm(z.t)}</span>${chip(z.who,{sm:true})}${z.kind==="return"?'<span class="muted">→ Coordinator</span>':""}${z.ctx?`<span class="chip">${esc(z.ctx)}</span>`:""}${statusBadge(z)}${it.cost>0&&z.kind==="return"?`<span class="num muted" style="margin-left:auto;font-size:12px" data-tip="Measured spend up to this entry">${usd(z.spent)}</span>`:""}</div>
         <dl class="eb">${z.result?`<dt>Result</dt><dd>${esc(z.result)}</dd>`:""}${z.f.artifacts&&z.f.artifacts!=="—"?`<dt>Artifacts</dt><dd class="mono">${esc(z.f.artifacts)}</dd>`:""}${z.f.next?`<dt>Next</dt><dd>${esc(z.f.next)}</dd>`:""}${z.kind==="return"?`${z.rec?`<dt>Recommend</dt><dd><b>${esc(z.rec)}</b></dd>`:""}${z.f.why?`<dt>Why</dt><dd>${esc(z.f.why)}</dd>`:""}${z.blk&&!/^none\b/i.test(z.blk)?`<dt>Blockers</dt><dd style="color:var(--crit-ink)">${esc(z.blk)}</dd>`:""}`:""}</dl></div>`}).join("")},
     docs:()=>`<div style="display:flex;flex-wrap:wrap;gap:6px">${docs.map(n=>`<button class="chip link" data-doc="${esc(n)}">${esc(n)}</button>`).join("")||'<span class="muted">Only the log and metrics so far.</span>'}</div><div id="docv"></div>`,
     goal:()=>`<dl class="kv"><dt>Objective</dt><dd>${esc(it.title)}</dd><dt>Status</dt><dd>${esc(it.status)}</dd>${it.reason?`<dt>Stopped because</dt><dd>${esc(it.reason)}</dd>`:""}${it.resume?`<dt>Resume point</dt><dd>${esc(it.resume)}</dd>`:""}<dt>Iterations</dt><dd class="chain">${e.filter(z=>z.kind==="return").map(z=>chip(z.who,{sm:true,bare:true})).join("")||"—"}</dd></dl>${it.status==="paused"?cmdBox("/loop"):""}`,
@@ -1541,7 +1560,7 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
 
 /* UAT rounds (uat.sh) and what changed since the last verdict (#105): the user reviews
    the delta before the next one. "Show all" keeps the whole document one click away. */
-const UAT_SKIP=/^(handoff-log\.md|LESSONS\.md|deferred\.md|outcome\.md|receipt\.md|estimate\.json|trials\.json|[^/]*\.jsonl|uat\/.*|\..*)$/;
+const UAT_SKIP=/^(handoff-log\.md|LESSONS\.md|deferred\.md|outcome\.md|receipt\.md|estimate\.json|trials\.json|ladder\.json|[^/]*\.jsonl|uat\/.*|\..*)$/;
 function uatRounds(it){const f=it.files.get("uat.jsonl");const t=f?txt(f.path):null;return t?parseJsonl(t).filter(r=>r&&r.round):[]}
 function lineDiff(a,b){const A=a.split(/\r?\n/),B=b.split(/\r?\n/),n=A.length,m=B.length,w=m+1;if(n*m>4e6)return null;
   const L=new Uint32Array((n+1)*w);for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i*w+j]=A[i]===B[j]?L[(i+1)*w+j+1]+1:Math.max(L[(i+1)*w+j],L[i*w+j+1]);

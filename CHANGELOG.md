@@ -10,6 +10,50 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — the pipeline state as JSON, for kit tools (#109)
+
+- `feature-status.sh --json` prints what `tlk watch` shows, for every item in flight, plus today's
+  measured spend. `--watch` reads the same functions. It is internal: its shape may change in any update.
+
+### Added — a model ladder (#91)
+
+- **On by default:** when Bagnik fails a build, Cmok's next run is on Opus instead of Sonnet. The first
+  run stays on Sonnet. Fix rounds cost more per token; `Model ladder` = `off` in `PROJECT.md` turns it
+  off, and a `cmok.md` with another model of your own is left alone.
+- `Model ladder` also sets other rungs, workers and starts (`cmok=haiku>sonnet>opus@sonnet`). The rung
+  is read from the handoff log and written into each metrics row. `model-ladder.sh --suggest` proposes
+  a lower or higher start once your last five features agree.
+
+### Added — a second judge for Veles (#93)
+
+- `Second judge command` in `PROJECT.md` names a judge from another model family. A prompt change is
+  accepted only when both judges agree. Off by default; it needs its own CLI and key.
+- A disagreement keeps the baseline and waits in `.tlk/autoresearch/disputes/` until you settle it with
+  `tlk ratchet disputes`.
+
+### Added — settle update conflicts in the terminal (#106)
+
+- `tlk update --resolve` shows, for each kit update that met a local edit, what you changed and
+  what the kit changed, and takes *ours*, *theirs* or a merge edited in `$EDITOR`. `--list`,
+  `--diff`, `--ours` and `--theirs <path>` work without a terminal.
+- **A settled conflict stays settled.** Deleting the parked `.newkit` left the merge base behind, so
+  the next update could raise the same conflict again. `--resolve` moves the base, and the `tlk next`
+  prompt now ends with `--resolve --ours <path>` instead of a delete.
+- Conflict markers name their sides: *your copy*, *kit, before*, *kit, now*.
+
+### Added — lessons for every project (#98)
+
+- `tlk lessons` carries patterns, anti-patterns, tools and libraries between your own projects,
+  through `~/.config/talaka/lessons.md`, which `tlk sync` syncs with your prices. You name each one.
+- A lesson arrives with `confidence: low` and never replaces what a project learned itself.
+  `promote.sh` raises it once the project sees the same thing.
+
+### Added — spend on the timeline, worker colours (#107, #113)
+
+- An item's Timeline in the dashboard draws its measured spend over the log and shows the total at
+  each return; tooltips in Work → Timeline say what was spent by then.
+- `tlk status` and `tlk watch` show worker names in their dashboard colours on a terminal.
+
 ### Changed — `.tlk/` work folders (#127, #128, #129)
 
 - **Research has its own folder.** `/research-briefing` opens `.tlk/research/<date>-<slug>/`, not

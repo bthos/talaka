@@ -98,7 +98,7 @@ reviewed_files() {
   while IFS= read -r f; do
     rel=${f#"$dir"/}
     case "$rel" in
-      handoff-log.md|LESSONS.md|deferred.md|outcome.md|receipt.md|estimate.json|trials.json|*.jsonl|uat/*|.*) continue ;;
+      handoff-log.md|LESSONS.md|deferred.md|outcome.md|receipt.md|estimate.json|trials.json|ladder.json|*.jsonl|uat/*|.*) continue ;;
     esac
     h=$(kit_sha256_file "$f") || continue
     printf '%s %s\n' "$h" "$rel"

@@ -25,6 +25,8 @@
 #   talaka/memory/tools/promote.sh --propose-hardening
 #   talaka/memory/tools/promote.sh --dry-run          # show what would happen
 #   talaka/memory/tools/promote.sh --single-shot FILE # step 2a for one daily file
+#   talaka/memory/tools/promote.sh --adopt FILE       # curate FILE's entries, then 1..4
+#   talaka/memory/tools/promote.sh --entries FILE…    # print entries as rows (list_entries)
 #
 # --single-shot FILE curates the high-confidence entries of one daily L2 file to
 # L3 (step 2a) and does nothing else: no pending-id hashing, no 2-strike pass, no
@@ -32,6 +34,11 @@
 # --confidence high write, so the single-shot contract (L3 right now) costs a
 # handful of processes instead of a full run, through the same code that writes
 # every other L3 entry. The next full run picks up the rest.
+#
+# --adopt FILE brings lessons from your other projects into L3 (lessons.sh, #98)
+# with `confidence: low`, skipping what L3 already holds. A low entry is one this
+# project has not seen for itself: when it does (steps 2a, 2b), the entry is
+# raised to the confidence that evidence earns.
 #
 # Run from project root.
 #
@@ -68,18 +75,23 @@ PATCHES_DIR="$ARTEFACTS/proposed-patches"
 DRY_RUN=false
 PROPOSE_HARDENING=false
 SINGLE_SHOT_FILE=""
+ADOPT_FILE=""
+ENTRIES_ONLY=false; ENTRY_FILES=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run)            DRY_RUN=true ;;
     --propose-hardening)  PROPOSE_HARDENING=true ;;
     --single-shot=*)      SINGLE_SHOT_FILE="${1#--single-shot=}" ;;
     --single-shot)        SINGLE_SHOT_FILE="${2:-}"; shift ;;
-    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --adopt)              ADOPT_FILE="${2:-}"; shift
+                          [ -f "$ADOPT_FILE" ] || { echo "promote.sh: --adopt: no such file: $ADOPT_FILE" >&2; exit 2; } ;;
+    --entries)            ENTRIES_ONLY=true; shift; ENTRY_FILES=( "$@" ); break ;;
+    -h|--help) sed -n '2,43p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   esac
   shift
 done
 
-if [ ! -d "$MEM_DIR" ]; then
+if ! $ENTRIES_ONLY && [ ! -d "$MEM_DIR" ]; then
   echo "Memory tree not initialised. Run: bash talaka/memory/tools/init.sh"
   exit 0
 fi
@@ -95,7 +107,7 @@ printf -v TODAY '%(%Y-%m-%d)T' -1   # builtin — no date fork
 # one goes ahead: its entry must reach L3 now.
 LOCK="$MEM_DIR/.promote.lock"
 _locked=false
-if ! $DRY_RUN; then
+if ! $DRY_RUN && ! $ENTRIES_ONLY; then
   for (( _try = 0; _try < 300; _try++ )); do
     if mkdir "$LOCK" 2>/dev/null; then _locked=true; break; fi
     if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +10 2>/dev/null)" ]; then
@@ -105,6 +117,9 @@ if ! $DRY_RUN; then
   done
   if $_locked; then
     trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+  elif [ -n "$ADOPT_FILE" ]; then
+    echo "promote.sh: another run still holds $LOCK — nothing adopted; try again." >&2
+    exit 1
   elif [ -z "$SINGLE_SHOT_FILE" ]; then
     echo "promote.sh: another run still holds $LOCK — skipped; it does the same work."
     exit 0
@@ -198,6 +213,8 @@ list_entries() {
   ' "$@"
 }
 
+if $ENTRIES_ONLY; then list_entries ${ENTRY_FILES[@]+"${ENTRY_FILES[@]}"}; exit 0; fi
+
 # l3_target_for_type ETYPE → sets $L3_TARGET.
 # Returns through a global on purpose: called once per L2 entry, and `$(...)`
 # would fork a subshell each time. See the performance contract above.
@@ -232,7 +249,8 @@ norm_key() {
 # spawns. Loading each target once amortises this to O(L3 entries) total,
 # regardless of how many candidates are checked.
 declare -A L3_KEYS_LOADED   # target path -> 1 once its existing keys are cached
-declare -A L3_KEYS          # "target|normalised-key" and "target|id" -> 1
+declare -A L3_KEYS          # "target|normalised-key" and "target|id" -> 1 / its confidence
+declare -A L3_LOW           # "target|normalised-key" -> id of a low-confidence entry
 
 load_l3_keys() {
   local target="$1" f s e payload etype id conf ents src dec sup
@@ -247,7 +265,8 @@ load_l3_keys() {
     done
     norm_key "$payload"
     L3_KEYS["$target|$NKEY"]=1
-    L3_KEYS["$target|$id"]=1
+    L3_KEYS["$target|$id"]="$conf"
+    [ "$conf" != low ] || L3_LOW["$target|$NKEY"]="$id"
   done < <(list_entries "$target")
 }
 
@@ -261,6 +280,36 @@ l3_has_key() {
   [ -n "${L3_KEYS["$target|$key"]:-}" ] && return 0
   KEY_ID="mem_$(sha8 "$key")"
   [ -n "${L3_KEYS["$target|$KEY_ID"]:-}" ]
+}
+
+# saw_low TARGET KEY CONFIDENCE — this project saw for itself what an L3 entry
+# only holds as low: remember to raise it. raise_low writes the raises, one awk
+# per file, and only when there are any.
+declare -A RAISE            # target -> " id=confidence…"
+RAISED=0
+saw_low() {
+  local id="${L3_LOW["$1|$2"]:-}"
+  [ -n "$id" ] || return 0
+  L3_LOW["$1|$2"]=""        # once per run; step 2a (high) comes before 2b
+  RAISE[$1]="${RAISE[$1]:-} $id=$3"
+}
+raise_low() {
+  local target tmp pair
+  for target in "${!RAISE[@]}"; do
+    for pair in ${RAISE[$target]}; do
+      RAISED=$((RAISED + 1))
+      if $DRY_RUN; then echo "  raise ${pair%=*} to ${pair#*=}  in $target"; fi
+    done
+    $DRY_RUN && continue
+    tmp="$target.tmp.$$"
+    if awk -v BINMODE=3 -v pairs="${RAISE[$target]}" '
+         BEGIN { n = split(pairs, p, " "); for (i = 1; i <= n; i++) { split(p[i], kv, "="); to[kv[1]] = kv[2] } }
+         /^- id:/ { id = $3; sub(/\r$/, "", id); in_text = 0 }
+         /^[[:space:]]+text:/ { in_text = 1 }
+         !in_text && (id in to) && /^[[:space:]]+confidence:[[:space:]]*low/ { sub(/low/, to[id]) }
+         { print }' "$target" > "$tmp"; then mv "$tmp" "$target"
+    else rm -f "$tmp"; fi
+  done
 }
 
 # append_l3 TARGET ETYPE TEXT IDKEY CONFIDENCE CURATED_FROM ENTITIES SOURCE DECIDED SUPERSEDES
@@ -295,7 +344,7 @@ append_l3() {
   } >> "$target"
   L3_KEYS_LOADED[$target]=1
   L3_KEYS["$target|$idkey"]=1
-  L3_KEYS["$target|$shared_id"]=1
+  L3_KEYS["$target|$shared_id"]="$conf"
   L3_LAST_ID="$shared_id"
 }
 
@@ -398,7 +447,7 @@ if [ -n "$DAILY_TSV" ]; then
     norm_key "$payload"; key="$NKEY"
     etype="${etype:-pattern}"
     l3_target_for_type "$etype"; target="$L3_TARGET"
-    l3_has_key "$target" "$key" && continue
+    if l3_has_key "$target" "$key"; then saw_low "$target" "$key" high; continue; fi
     if $DRY_RUN; then
       echo "  promote (high) → $target  : ${payload:0:80}…"
       continue
@@ -413,6 +462,8 @@ fi
 
 # --single-shot stops here: no 2-strike, supersedes, L4 index or run stamp.
 if [ -n "$SINGLE_SHOT_FILE" ]; then
+  raise_low
+  if [ "$RAISED" -gt 0 ] && ! $DRY_RUN; then echo "Raised to high in L3: $RAISED"; exit 0; fi
   [ "$SINGLE" -gt 0 ] || $DRY_RUN || echo "Nothing new to curate (already in L3) — $SINGLE_SHOT_FILE"
   exit 0
 fi
@@ -470,7 +521,7 @@ for key in "${!TEXT_COUNT[@]}"; do
   l3_target_for_type "$etype"; target="$L3_TARGET"
 
   # Skip if already in L3 (e.g. promoted by single-shot above, or a prior run).
-  l3_has_key "$target" "$key" && continue
+  if l3_has_key "$target" "$key"; then saw_low "$target" "$key" medium; continue; fi
 
   if $DRY_RUN; then
     echo "  promote → $target  (×$count)  : ${key:0:80}…"
@@ -482,6 +533,33 @@ for key in "${!TEXT_COUNT[@]}"; do
     "${TEXT_ENTS["$key"]:-}" "${TEXT_SRC["$key"]:-}" "${TEXT_DEC["$key"]:-}" "${TEXT_SUP["$key"]:-}"
   PROMOTED=$((PROMOTED+1))
 done
+raise_low
+
+# ---------------------------------------------------------------------------
+# --adopt: lessons from other projects, after the project's own facts, so those
+# win. The entry keeps the id it has there: `supersedes:` between lessons works.
+# ---------------------------------------------------------------------------
+if [ -n "$ADOPT_FILE" ]; then
+  ADOPTED=0
+  while IFS=$'\t' read -r f s e payload etype id conf ents src dec sup; do
+    [ "$payload" != "-" ] && [[ $id == mem_* ]] || continue
+    norm_key "$payload"; key="$NKEY"
+    l3_target_for_type "$etype"; target="$L3_TARGET"
+    if l3_has_key "$target" "$key" || [ -n "${L3_KEYS["$target|$id"]:-}" ]; then
+      echo "adopt: → $id: this project knows it already"; continue
+    fi
+    # Your lesson may replace another lesson, never what the project learned itself.
+    case "${L3_KEYS["$target|$sup"]:-}" in ""|low) ;; *)
+      echo "adopt: → $id would replace $sup, which this project learned itself: both stay"; sup="-" ;;
+    esac
+    if $DRY_RUN; then echo "adopt: would add $id → $target"; continue; fi
+    KEY_ID="$id"
+    append_l3 "$target" "$etype" "$payload" "$key" low "your lessons" "$ents" "your lessons, from $src" "$dec" "$sup"
+    ADOPTED=$((ADOPTED + 1))
+    echo "adopt: ✓ $id → $target"
+  done < <(list_entries "$ADOPT_FILE")
+  echo "adopt: $ADOPTED taken, with confidence low: agents find them by search."
+fi
 
 # ---------------------------------------------------------------------------
 # Step 3: supersedes resolver, and repair of duplicated entries
@@ -689,4 +767,4 @@ if ! $DRY_RUN; then
 fi
 
 echo
-echo "Done. Promoted: $PROMOTED (2-strike) + $SINGLE (high-confidence). Superseded: $SUPERSEDED. Duplicates removed: $DEDUPED. Index: $ROOT"
+echo "Done. Promoted: $PROMOTED (2-strike) + $SINGLE (high-confidence). Raised: $RAISED. Superseded: $SUPERSEDED. Duplicates removed: $DEDUPED. Index: $ROOT"

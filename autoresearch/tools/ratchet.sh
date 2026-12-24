@@ -10,6 +10,13 @@
 # "Reference output" is never scored — it does not depend on the variant, so
 # scoring it measured nothing but judge noise (#21).
 #
+# SECOND JUDGE (#93). With `Second judge command` in .tlk/PROJECT.md, a proposal
+# the judge would accept is scored again by that other judge, on the same
+# candidates. Accepted only when both say it does not regress; when they
+# disagree the round is a DISPUTE: the baseline stays, and the case waits for a
+# person in autoresearch/disputes/ (disputes.sh). A rejection needs no second
+# opinion, so it costs none. A broken second judge aborts the round.
+#
 # Usage:  ratchet.sh --round-id <id> --target <path>
 # Run from project root.
 #
@@ -40,12 +47,15 @@ ARTEFACTS="${ARTEFACTS_DIR:-$PROJECT_ROOT/.tlk}"
 
 PROGRAM="$ARTEFACTS/autoresearch/program.md"
 JUDGE_TPL="$PKG_DIR/judge.md"          # kit law — stays in submodule
+# shellcheck source=../../shared/project/tools/project-md.sh
+source "$PKG_DIR/../shared/project/tools/project-md.sh"
 GEN_TPL="$PKG_DIR/generate.md"         # kit law — the generator is fixed across variants
 EVAL_DIR="$ARTEFACTS/autoresearch/eval-set"
 VARIANTS_DIR="$ARTEFACTS/autoresearch/variants"
 RUNS_DIR="$ARTEFACTS/autoresearch/runs"
 RATCHET_LOG="$RUNS_DIR/ratchet.jsonl"
 REJECT_LOG="$RUNS_DIR/rejected.jsonl"
+DISPUTES_DIR="$ARTEFACTS/autoresearch/disputes"
 
 round_id=""
 target=""
@@ -57,7 +67,7 @@ while [ $# -gt 0 ]; do
     --target)   target="$2"; shift 2 ;;
     --log-file=*) LOG_FILE="${2#--log-file=}"; shift ;;
     --log-file) LOG_FILE="${2:-}"; shift 2 ;;
-    -h|--help)  sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -108,6 +118,7 @@ score_variant() {
   local count=0 hits=0 cost_sum=0 cost_known=true pending=false
 
   mkdir -p "$out_dir"
+  : > "$out_dir.verdicts"
   shopt -s nullglob
   for entry in "$EVAL_DIR"/*.md; do
     local entry_name req input cand v rc=0 c
@@ -148,6 +159,7 @@ score_variant() {
       echo "JUDGE_BROKEN"; return 0
     fi
     if [ "$v" = "1" ]; then hits=$((hits+1)); fi
+    printf '%s\t%s\n' "$entry_name" "$v" >> "$out_dir.verdicts"
     echo "    [$v] $entry_name  (cost ${c})" >&2
   done
   shopt -u nullglob
@@ -156,6 +168,52 @@ score_variant() {
   local acc=0
   [ "$count" -gt 0 ] && acc=$(awk -v h="$hits" -v c="$count" 'BEGIN{ printf "%.4f", h/c }')
   if $cost_known && [ "$count" -gt 0 ]; then echo "$acc $cost_sum $count"; else echo "$acc null $count"; fi
+}
+
+# second_accuracy baseline|proposal — the second judge on the candidates the
+# first one scored. Echoes the accuracy, or JUDGE_BROKEN.
+second_accuracy() {
+  local out_dir="$VARIANTS_DIR/$round_id/outputs/$1" entry_name _ v rc count=0 hits=0
+  echo "  second judge on $1:" >&2
+  : > "$out_dir.verdicts2"
+  while IFS=$'\t' read -r entry_name _; do
+    rc=0
+    v=$("$PKG_DIR/tools/judge.sh" --second --requirement "$(entry_requirements "$EVAL_DIR/$entry_name.md")" \
+          --output-file "$out_dir/$entry_name.md" </dev/null) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      echo "    [!] $entry_name — second judge exited $rc" >&2
+      echo "JUDGE_BROKEN"; return 0
+    fi
+    count=$((count+1)); [ "$v" != 1 ] || hits=$((hits+1))
+    printf '%s\t%s\n' "$entry_name" "$v" >> "$out_dir.verdicts2"
+    echo "    [$v] $entry_name" >&2
+  done < "$out_dir.verdicts"
+  awk -v h="$hits" -v c="$count" 'BEGIN{ printf "%.4f\n", (c ? h/c : 0) }'
+}
+
+# write_dispute — the case for a person: both judges' numbers, every verdict,
+# the change itself, and the commands that settle it.
+write_dispute() {
+  local f="$DISPUTES_DIR/$round_id.md" out="$VARIANTS_DIR/$round_id/outputs" fence='~~~~~~~~'
+  mkdir -p "$DISPUTES_DIR"
+  {
+    printf '# Dispute — round %s\n\n' "$round_id"
+    printf -- '- **Target:** `%s`\n- **When:** %s\n\n' "${target#./}" "$ts"
+    printf 'The two judges disagree about this change. The live file is the baseline.\n\n'
+    printf '| Composite | Baseline | Proposal | Verdict |\n|---|---|---|---|\n'
+    printf '| Judge | %s | %s | accept |\n' "$comp_base" "$comp_prop"
+    printf '| Second judge | %s | %s | reject |\n\n' "$comp2_base" "$comp2_prop"
+    printf '## Verdicts (judge / second judge)\n\n| Eval entry | Baseline | Proposal | |\n|---|---|---|---|\n'
+    paste "$out/baseline.verdicts" "$out/baseline.verdicts2" "$out/proposal.verdicts" "$out/proposal.verdicts2" \
+      | awk -F'\t' '{ printf "| %s | %s / %s | %s / %s | %s |\n", $1, $2, $4, $6, $8, ($2 != $4 || $6 != $8 ? "disagree" : "") }'
+    printf '\nCandidate outputs: `%s/{baseline,proposal}/`\n\n' "${out#"$PROJECT_ROOT"/}"
+    printf '## The change\n\n%sdiff\n' "$fence"
+    diff -u "$base_file" "$prop_file" | tail -n +3 || true
+    printf '%s\n\n## Settle it\n\n' "$fence"
+    printf -- '- `tlk ratchet disputes accept %s` puts the change in\n' "$round_id"
+    printf -- '- `tlk ratchet disputes reject %s` leaves the baseline\n' "$round_id"
+  } > "$f"
+  echo "${f#"$PROJECT_ROOT"/}"
 }
 
 # Read λ from the project's program.md
@@ -169,7 +227,7 @@ abort_if_broken() {
     JUDGE_BROKEN)
       cp "$base_file" "$target"
       echo "ABORT: the judge pipeline is broken — no mutation decided, $target reverted to baseline." >&2
-      echo "       Diagnose with: $PKG_DIR/tools/judge.sh --self-test" >&2
+      echo "       Diagnose with: $PKG_DIR/tools/judge.sh --self-test${2:+ $2}" >&2
       exit 3 ;;
     GENERATOR_BROKEN)
       cp "$base_file" "$target"
@@ -235,6 +293,26 @@ echo "  cost: baseline=$raw_cost_base proposal=$raw_cost_prop ($cost_note)" >&2
 comp_base=$(awk -v a="$acc_base" -v c="$cost_base" -v l="$LAMBDA" 'BEGIN{printf "%.4f", a-l*c}')
 comp_prop=$(awk -v a="$acc_prop" -v c="$cost_prop" -v l="$LAMBDA" 'BEGIN{printf "%.4f", a-l*c}')
 
+# The second opinion, only for a proposal the first judge would let in.
+disputed=false; second_used=false
+if awk -v a="$comp_prop" -v b="$comp_base" 'BEGIN{exit !(a >= b)}' \
+   && pm_value "Second judge command" "$ARTEFACTS/PROJECT.md"; then
+  second_cmd=$REPLY
+  first_cmd="claude -p"; if pm_value "Judge command" "$ARTEFACTS/PROJECT.md"; then first_cmd=$REPLY; fi
+  if [ "$second_cmd" = "$first_cmd" ] && [ -z "${TLK_AGENT_DRIVER:-}" ]; then
+    echo "  second judge skipped: it is the same command as Judge command, so not a second opinion" >&2
+  else
+    second_used=true
+    cp "$base_file" "$target"      # an interrupted second pass leaves the baseline live
+    acc2_base=$(second_accuracy baseline);  abort_if_broken "$acc2_base" --second
+    acc2_prop=$(second_accuracy proposal);  abort_if_broken "$acc2_prop" --second
+    comp2_base=$(awk -v a="$acc2_base" -v c="$cost_base" -v l="$LAMBDA" 'BEGIN{printf "%.4f", a-l*c}')
+    comp2_prop=$(awk -v a="$acc2_prop" -v c="$cost_prop" -v l="$LAMBDA" 'BEGIN{printf "%.4f", a-l*c}')
+    if awk -v a="$comp2_prop" -v b="$comp2_base" 'BEGIN{exit !(a < b)}'; then disputed=true; fi
+    cp "$prop_file" "$target"
+  fi
+fi
+
 # Invariant check: judge.md and program.md must not have changed during scoring
 judge_post=$(kit_sha256_file "$JUDGE_TPL")
 gen_post=$(kit_sha256_file "$GEN_TPL")
@@ -253,7 +331,19 @@ fi
 detail_json() {
   printf '"baseline_accuracy":%s,"proposal_accuracy":%s,"baseline_cost_usd":%s,"proposal_cost_usd":%s,"cost":"%s"' \
     "$acc_base" "$acc_prop" "$raw_cost_base" "$raw_cost_prop" "$cost_note"
+  if $second_used; then
+    printf ',"second_baseline_composite":%s,"second_proposal_composite":%s' "$comp2_base" "$comp2_prop"
+  fi
 }
+
+if $disputed; then
+  cp "$base_file" "$target"
+  dispute_file=$(write_dispute)
+  printf '{"ts":"%s","round":"%s","file":"%s","baseline_composite":%s,"proposal_composite":%s,%s,"reason":"disputed: the two judges disagree"}\n' \
+    "$ts" "$round_id" "$target" "$comp_base" "$comp_prop" "$(detail_json)" >> "$REJECT_LOG"
+  echo "DISPUTE  judge: $comp_base → $comp_prop  second judge: $comp2_base → $comp2_prop  (reverted; settle it: $dispute_file)"
+  exit 0
+fi
 
 # Decision: accept if proposal does NOT regress
 if awk -v a="$comp_prop" -v b="$comp_base" 'BEGIN{exit !(a >= b)}'; then
