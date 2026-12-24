@@ -888,9 +888,10 @@ fi
 # lever; the Голас block in every worker prompt is the prompt-level one.
 # Only ever set when unset — a style the user picked is kept.
 # ---------------------------------------------------------------------------
+_failed=" "   # installers that failed: the summary must not call those "on" (#144)
 _os_install="$SCRIPT_DIR/shared/lifecycle/tools/install-output-style.sh"
 if $WITH_OUTPUT_STYLE && [ -x "$_os_install" ] && feature_ready concise "Concise output style"; then
-  ( cd "$PROJECT_ROOT" && "$_os_install" ) || warn "install-output-style.sh exited non-zero."
+  ( cd "$PROJECT_ROOT" && "$_os_install" ) || { _failed+="concise "; warn "install-output-style.sh exited non-zero."; }
 fi
 
 # ---------------------------------------------------------------------------
@@ -900,7 +901,7 @@ fi
 # ---------------------------------------------------------------------------
 _env_install="$SCRIPT_DIR/shared/lifecycle/tools/install-env.sh"
 if $WITH_ENV && [ -x "$_env_install" ] && feature_ready kitenv "Kit settings (env)"; then
-  ( cd "$PROJECT_ROOT" && "$_env_install" ) || warn "install-env.sh exited non-zero."
+  ( cd "$PROJECT_ROOT" && "$_env_install" ) || { _failed+="kitenv "; warn "install-env.sh exited non-zero."; }
 fi
 
 # ---------------------------------------------------------------------------
@@ -910,6 +911,7 @@ _sl_install="$SCRIPT_DIR/statusline/tools/install-statusline.sh"
 if $WITH_STATUSLINE && [ -x "$_sl_install" ] && feature_ready statusline "Statusline"; then
   info "Configuring pipeline-aware statusline…"
   if ! ( cd "$PROJECT_ROOT" && "$_sl_install" ); then
+    _failed+="statusline "
     warn "install-statusline.sh exited non-zero — statusline not configured."
   fi
 fi
@@ -965,12 +967,20 @@ _off_why() {
     printf '(%s)' "$2"
   fi
 }
+# _comp_failed KEY LABEL → 0, with its line printed, when KEY's installer failed.
+_comp_failed() {
+  case "$_failed" in *" $1 "*) ;; *) return 1 ;; esac
+  _comp "$2" "${YELLOW}failed${RESET}  (its installer stopped with an error — see the warning above)"
+}
 _optout() { $1 && echo "" || echo opted-out; }
-if grep -qs 'tools/statusline\.' "$KIT_SETTINGS_FILE"; then _comp "Statusline:" "$(_on '.claude/settings.local.json (statusLine)')"
+if _comp_failed statusline "Statusline:"; then :
+elif grep -qs 'tools/statusline\.' "$KIT_SETTINGS_FILE"; then _comp "Statusline:" "$(_on '.claude/settings.local.json (statusLine)')"
 else _comp "Statusline:" "$(_off "$(_off_why statusline '--no-statusline, or a statusLine of your own' "$(_optout $WITH_STATUSLINE)")")"; fi
-if grep -qs '"outputStyle"[[:space:]]*:[[:space:]]*"Concise"' "$KIT_SETTINGS_FILE" "$KIT_SETTINGS_SHARED"; then _comp "Concise output style:" "$(_on 'outputStyle: Concise')"
+if _comp_failed concise "Concise output style:"; then :
+elif grep -qs '"outputStyle"[[:space:]]*:[[:space:]]*"Concise"' "$KIT_SETTINGS_FILE" "$KIT_SETTINGS_SHARED"; then _comp "Concise output style:" "$(_on 'outputStyle: Concise')"
 else _comp "Concise output style:" "$(_off "$(_off_why concise '--no-output-style, or a style of your own' "$(_optout $WITH_OUTPUT_STYLE)")")"; fi
-if grep -qs '"TALAKA_[A-Z_]*"[[:space:]]*:' "$KIT_SETTINGS_FILE"; then _comp "Kit settings (env):" "$(_on 'TALAKA_* in env')"
+if _comp_failed kitenv "Kit settings (env):"; then :
+elif grep -qs '"TALAKA_[A-Z_]*"[[:space:]]*:' "$KIT_SETTINGS_FILE"; then _comp "Kit settings (env):" "$(_on 'TALAKA_* in env')"
 else _comp "Kit settings (env):" "$(_off "$(_off_why kitenv '--no-env' "$(_optout $WITH_ENV)")")"; fi
 if grep -qs 'memory/tools/tick.sh' "$KIT_SETTINGS_FILE" "$KIT_SETTINGS_SHARED"; then _comp "Memory Stop hook:" "$(_on 'promote + rollover after each session')"
 else _comp "Memory Stop hook:" "$(_off "$(_off_why memhook 'enable: --with-hook' "$([ "$MEMORY_HOOK" = no ] && echo opted-out)")")"; fi

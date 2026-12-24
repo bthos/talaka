@@ -139,4 +139,13 @@ test_walk_up_finds_the_project_from_a_windows_path() {
   assert_eq "$root/.tlk-145" "$(_nearest_from "$cwd" "$win")" "backslashes"
 }
 
+test_summary_says_failed_when_a_settings_installer_failed() {
+  # Issue #144: it said "on" for components whose installer had just failed.
+  _have_jq || { skip_test "jq not installed (the installers stop earlier)"; return; }
+  local proj out; proj=$(_proj)
+  mkdir -p "$proj/bin"; printf '#!/bin/sh\necho "jq: broken" >&2\nexit 2\n' > "$proj/bin/jq"; chmod +x "$proj/bin/jq"
+  out=$(PATH="$proj/bin:$PATH" _init "$proj" 2>&1)
+  assert_eq 3 "$(printf '%s\n' "$out" | grep -cE '^ .*(Statusline|Concise output style|Kit settings \(env\)):.*failed')" "three components failed"
+}
+
 run_tests "$@"

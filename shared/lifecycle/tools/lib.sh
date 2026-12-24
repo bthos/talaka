@@ -896,10 +896,13 @@ kit_rm_rf() {
 # ---------------------------------------------------------------------------
 # kit_settings_jq FILE [jq args…] FILTER — rewrite FILE through jq. A file left
 # as {} carried only kit entries and is removed.
+#
+# jq reads settings on stdin, never by path: a native Windows jq cannot open
+# /d/proj/… when the shell does not translate the argument (issue #144).
 kit_settings_jq() {
   local file="$1"; shift
-  jq "$@" "$file" > "$file.tmp" && mv "$file.tmp" "$file" || { rm -f "$file.tmp"; return 1; }
-  [ "$(jq -c . "$file" 2>/dev/null)" = "{}" ] && rm -f "$file"
+  jq "$@" < "$file" > "$file.tmp" && mv "$file.tmp" "$file" || { rm -f "$file.tmp"; return 1; }
+  [ "$(jq -c . < "$file" 2>/dev/null)" = "{}" ] && rm -f "$file"
   return 0
 }
 
@@ -951,7 +954,7 @@ kit_artefacts_dir_forget() {
 # file is missing or unreadable).
 kit_settings_get() {
   [ -f "$1" ] || return 0
-  jq -r "$2" "$1" 2>/dev/null || true
+  jq -r "$2" < "$1" 2>/dev/null || true
 }
 
 _manifest_drop() {
