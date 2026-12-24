@@ -283,8 +283,10 @@ svg.hl .lk.on{stroke:var(--accent);stroke-width:2}
 /* The drawer body scrolls; its children must not shrink to fit it. A child with overflow set (the tab bar)
    otherwise has a min-height of 0 and collapses as soon as the tab's content is taller than the drawer. */
 .db>*{flex-shrink:0}
-.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 -18px;padding:0 18px;overflow-x:auto}
-.tabs button{padding:8px 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+/* The baseline is an inset shadow, not a border the buttons overlap by a negative margin: overflow-x:auto makes
+   the bar scroll vertically too, so even 1px of overhang shows a vertical scrollbar. */
+.tabs{display:flex;gap:2px;box-shadow:inset 0 -1px var(--line);margin:0 -18px;padding:0 18px;overflow-x:auto}
+.tabs button{padding:8px 10px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
 .tabs button.on{color:var(--ink);border-color:var(--accent);font-weight:600}
 .kv{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 12px;font-size:13px}
 .kv dt{color:var(--muted)} .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
