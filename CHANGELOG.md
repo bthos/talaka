@@ -17,10 +17,12 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ### Added — a model ladder (#91)
 
-- `Model ladder` in `PROJECT.md` (e.g. `cmok=haiku>sonnet>opus`) starts a worker on a cheap model and
-  moves it one rung up after each Bagnik failure. Off by default. The rung is read from the handoff
-  log and written into each metrics row. `model-ladder.sh --suggest` proposes a lower or higher start
-  once your last five features agree.
+- **On by default:** when Bagnik fails a build, Cmok's next run is on Opus instead of Sonnet. The first
+  run stays on Sonnet. Fix rounds cost more per token; `Model ladder` = `off` in `PROJECT.md` turns it
+  off, and a `cmok.md` with another model of your own is left alone.
+- `Model ladder` also sets other rungs, workers and starts (`cmok=haiku>sonnet>opus@sonnet`). The rung
+  is read from the handoff log and written into each metrics row. `model-ladder.sh --suggest` proposes
+  a lower or higher start once your last five features agree.
 
 ### Added — a second judge for Veles (#93)
 

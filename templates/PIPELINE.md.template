@@ -206,9 +206,9 @@ bash .tlk/autoresearch/tools/model-trial.sh <feature-path> --agent cmok
 
 The coin is flipped once per feature and worker and the answer sticks (`<feature>/trials.json`), so every run of that worker on that feature uses the same model. Follow it: overriding it to suit the task brings back exactly the bias the trial removes. Mention a trial arm in the invocation's log line. Rows are tagged automatically (`variant model:<model>` / `trial-control`), and `analyze-metrics.sh --report --by-model` compares the two arms on cost per unit of expected work. Bagnik and Zlydni are never trialled, so the quality gate stays as it is. A model that needs more fix rounds shows up as more cost. Without the setting, the script prints nothing and writes nothing.
 
-### Model ladder — opt-in
+### Model ladder
 
-When `.tlk/PROJECT.md` sets `Model ladder` (e.g. `` `cmok=haiku>sonnet>opus` ``), a listed worker starts on a cheap model and moves up after a failure. Before **every** invocation of that worker, fix loops included, ask:
+A worker that fails Bagnik comes back on a dearer model. It is on by default for Cmok: Sonnet first, Opus after a failure. `Model ladder` in `.tlk/PROJECT.md` changes the rungs, adds workers or turns it `off`. Before **every** invocation of Cmok, or of a worker listed there, fix loops included, ask:
 
 ```bash
 bash .tlk/autoresearch/tools/model-ladder.sh <feature-path> --agent cmok

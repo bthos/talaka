@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Opt-in model ladder: start a worker on a cheap model, climb when it fails.
+# Model ladder: a worker that fails the quality gate comes back on a dearer model.
 #
 # Installed from talaka/templates/autoresearch/tools/ by run.sh --init. Edit
 # this copy freely — run.sh --init refreshes it only while it is an unmodified
 # copy of what the kit shipped.
 #
-# With `Model ladder` set in .tlk/PROJECT.md, the coordinator asks this script
-# before it invokes a listed worker. The answer comes from the feature's
+# The coordinator asks this script before it invokes a worker on the ladder. The answer comes from the feature's
 # handoff-log.md: each Bagnik `fail` that sends the work back to that worker is
 # one rung up, never past the top. Nothing is remembered between calls, so
 # asking twice gives the same answer.
@@ -16,7 +15,10 @@
 #   worker=a>b>c   the rungs, cheapest first (sonnet, opus, haiku, or a full id)
 #   @b             where a feature starts (default: the first rung)
 #   after=N        Bagnik failures per rung (default 1)
-# Unset or placeholder: no ladder, ever. Bagnik (the quality gate) and Zlydni
+#   off            no ladder
+# Unset or placeholder: the default, `cmok=haiku>sonnet>opus@sonnet` — Cmok starts
+# on sonnet as always and gets opus after a failure. The default stands aside when
+# the installed cmok.md names another model: that was your choice. Bagnik (the quality gate) and Zlydni
 # (commits) are never on one. A worker that `Model trials` names is left to the
 # trial: climbing would spoil the comparison.
 #
@@ -44,7 +46,7 @@ while [ $# -gt 0 ]; do
     --suggest)   SUGGEST=5; shift ;;
     --suggest=*) SUGGEST="${1#--suggest=}"; shift
                  [[ $SUGGEST =~ ^[1-9][0-9]*$ ]] || { echo "model-ladder: --suggest takes a positive number" >&2; exit 2; } ;;
-    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "model-ladder: unknown arg: $1" >&2; exit 2 ;;
     *)  FEATURE="$1"; shift ;;
   esac
@@ -59,7 +61,16 @@ setting() {
   case "$REPLY" in '<'*) REPLY="" ;; esac
 }
 
+DEFAULT_LADDER='cmok=haiku>sonnet>opus@sonnet'
 setting "Model ladder"; spec=$REPLY
+if [ "$spec" = off ]; then spec=""
+elif [ -z "$spec" ]; then
+  spec=$DEFAULT_LADDER
+  agent_file="$(dirname "$ARTEFACTS")/.claude/agents/cmok.md"
+  own=""
+  [ ! -f "$agent_file" ] || own=$(sed -n 's/^model:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$agent_file" | head -n 1)
+  case "$own" in ''|sonnet) ;; *) spec="" ;; esac
+fi
 after=1
 for kv in $spec; do
   case "$kv" in after=*) v=${kv#after=}; if [[ $v =~ ^[1-9][0-9]*$ ]]; then after=$v; fi ;; esac

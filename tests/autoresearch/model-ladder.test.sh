@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # model-ladder.sh (#91): the rung comes from the Bagnik failures in the handoff
-# log; nothing happens unless PROJECT.md asks for it.
+# log. On by default for Cmok; PROJECT.md changes it or turns it off.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
 TOOL="$KIT_ROOT/templates/autoresearch/tools/model-ladder.sh"
@@ -17,12 +17,24 @@ _cmok()   { _ladder "$1" "$F" --agent cmok; }
 _log()    { local l; for l in "${@:2}"; do printf '## 2026-11-01 10:00 %s\nResult: x\n' "$l" >> "$1/$F/handoff-log.md"; done; }
 QA_FAIL='Bagnik → Coordinator [code QA] fail'
 
-test_nothing_without_the_setting() {
+test_the_default_starts_where_cmok_always_did() {
   local p; p=$(_proj)
-  assert_eq "" "$(_cmok "$p")"
+  assert_eq "model=sonnet" "$(_cmok "$p")" "no setting: sonnet first"
+  assert_eq "" "$(_ladder "$p" "$F" --agent mokash)" "only cmok is on it"
   printf -- '- **Model ladder:** `<optional: e.g. cmok=haiku>sonnet>`\n' > "$p/.tlk/PROJECT.md"
-  assert_eq "" "$(_cmok "$p")" "the template placeholder is no setting"
+  _log "$p" "$QA_FAIL"
+  assert_eq "model=opus" "$(_cmok "$p")" "the template placeholder means the default too"
+}
+
+test_off_and_a_model_of_your_own_win_over_the_default() {
+  local p; p=$(_proj off)
+  assert_eq "" "$(_cmok "$p")" "off is off"
   assert_file_absent "$p/$F/ladder.json"
+  p=$(_proj); mkdir -p "$p/.claude/agents"
+  printf -- '---\nname: cmok\nmodel: opus\n---\n' > "$p/.claude/agents/cmok.md"
+  assert_eq "" "$(_cmok "$p")" "a model set by hand is not lowered"
+  printf -- '---\nname: cmok\nmodel: sonnet\n---\n' > "$p/.claude/agents/cmok.md"
+  assert_eq "model=sonnet" "$(_cmok "$p")" "the kit's own model is"
 }
 
 test_each_failure_is_a_rung_up_to_the_top() {

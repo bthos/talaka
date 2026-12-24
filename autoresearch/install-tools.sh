@@ -30,7 +30,7 @@
 #   fetch-pricing.sh    refreshes pricing.json from the published price list
 #   estimate.sh         estimates a feature from the measured cost of similar past ones
 #   model-trial.sh      opt-in model trials: a coin picks the model per feature and worker
-#   model-ladder.sh     opt-in model ladder: a cheap model first, a dearer one after a failure
+#   model-ladder.sh     model ladder: a dearer model after a Bagnik failure
 #
 # A copy the project has edited is never overwritten. A copy nobody touched
 # is refreshed: "never overwrite" used to mean a project installed before a

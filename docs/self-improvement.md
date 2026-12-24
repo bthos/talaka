@@ -304,15 +304,15 @@ Below `TALAKA_ESTIMATE_MIN_HISTORY` (5) measured features, it exits 3 rather tha
 
 ## A model ladder
 
-A trial tells you which model is cheaper on average. A ladder decides per feature: start cheap, pay for a dearer model only when the work came back. In `.tlk/PROJECT.md`:
+A trial tells you which model is cheaper on average. A ladder decides per feature: pay for a dearer model only when the work came back. It is on by default for Cmok, which starts on Sonnet as it always did and gets Opus after a Bagnik failure. Change it in `.tlk/PROJECT.md`:
 
 ```markdown
-- **Model ladder:** `cmok=haiku>sonnet>opus@sonnet after=1`
+- **Model ladder:** `cmok=haiku>sonnet>opus@sonnet after=1`   # the default; `off` turns it off
 ```
 
 Rungs go cheapest first, `@` names where a feature starts (default: the first rung), and `after` is how many Bagnik failures make a rung. The coordinator asks `model-ladder.sh` before each run of that worker. It counts the Bagnik `fail` returns in the handoff log that came back to the worker, so there is no counter to get out of step. The rung goes into every metrics row (`ladder:2/3`) and into `<feature>/ladder.json`.
 
-It is off by default, for two reasons: a weak first attempt plus a fix round can cost more than one good attempt, and the stronger model starts without the weaker one's reasoning. Look at trial verdicts first. `bash .tlk/autoresearch/tools/model-ladder.sh --suggest` proposes a lower start when your last five archived features all passed on the starting rung, and a higher one when all of them had to climb. You make the change. Bagnik and Zlydni are never on a ladder, and a worker named in `Model trials` is left to the trial.
+The default does not start on Haiku: a weak first attempt plus a fix round can cost more than one good attempt, and the stronger model starts without the weaker one's reasoning. It also stands aside when you gave `cmok.md` a model other than Sonnet. `bash .tlk/autoresearch/tools/model-ladder.sh --suggest` proposes a lower start when your last five archived features all passed on the starting rung, and a higher one when all of them had to climb. You make the change. Bagnik and Zlydni are never on a ladder, and a worker named in `Model trials` is left to the trial.
 
 ## Which model is cheaper for what
 
