@@ -77,12 +77,14 @@ EOF
 }
 
 # --resolve is its own command: everything else on the line goes to resolve.sh.
+RESOLVE=false
+resolve_args=()
 for arg in "$@"; do
-  [ "$arg" = "--resolve" ] || continue
-  resolve_args=()
-  for arg in "$@"; do [ "$arg" = "--resolve" ] || resolve_args+=("$arg"); done
-  exec bash "$SCRIPT_DIR/shared/lifecycle/tools/resolve.sh" ${resolve_args[@]+"${resolve_args[@]}"}
+  if [ "$arg" = "--resolve" ]; then RESOLVE=true; else resolve_args+=("$arg"); fi
 done
+if $RESOLVE; then
+  exec bash "$SCRIPT_DIR/shared/lifecycle/tools/resolve.sh" ${resolve_args[@]+"${resolve_args[@]}"}
+fi
 
 PULL=true
 forward_args=()
