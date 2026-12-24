@@ -19,6 +19,11 @@ tags yet — entries are dated and grouped by submodule HEAD).
   calling it stale, and `analyze-metrics.sh` shows that age.
 - **`lean-claude.sh`** no longer needs `grep -P`, and no longer divides by zero without logs.
 
+### Added — parallel test runs
+
+- **`tests/run.sh -j [N]`** runs N test files at once (default: one per CPU core). Output
+  keeps its order. Without `-j` nothing changes.
+
 ### Changed — one reader per thing (no change in use)
 
 - `PROJECT.md` settings are read by one function (`shared/project/tools/project-md.sh`) in

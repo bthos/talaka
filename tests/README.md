@@ -10,6 +10,8 @@ discovers every `*.test.sh`.
 tests/run.sh                 # everything
 tests/run.sh memory          # only files whose path matches "memory"
 tests/run.sh promote ratchet # multiple filters
+tests/run.sh -j              # one file per CPU core at a time; same output, in order
+tests/run.sh -j 4 memory     # four at a time
 bash tests/memory/promote.test.sh   # a single file directly
 ```
 
