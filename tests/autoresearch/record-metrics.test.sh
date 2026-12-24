@@ -158,7 +158,8 @@ test_mark_start_writes_a_file_and_no_row() {
 test_record_reads_the_mark_and_derives_wall_ms() {
   local proj; proj=$(_proj_with_feature)
   mkdir -p "$proj/.tlk/autoresearch/runs"
-  echo $(( $(date +%s) - 90 )) > "$proj/.tlk/autoresearch/runs/.start-cmok"
+  local start=$(( $(date +%s) - 90 ))
+  echo "$start" > "$proj/.tlk/autoresearch/runs/.start-cmok"
   _run "$proj" --feature 2026-08-10-club-invite-link --agent cmok >/dev/null 2>&1
   local row wall; row=$(_row "$proj")
   wall=${row#*\"wall_ms\":}; wall=${wall%%,*}
@@ -167,7 +168,7 @@ test_record_reads_the_mark_and_derives_wall_ms() {
   fi
   local mark; mark=$(cat "$proj/.tlk/autoresearch/runs/.start-cmok")
   case "$mark" in
-    *" continued $(( $(date +%s) - 90 ))"|*" continued $(( $(date +%s) - 91 ))") ;;
+    *" continued $start") ;;   # not "now - 90" again: a slow runner is seconds later by here
     *) fail "mark moves on to the row's end, keeping the run's start; got '$mark'" ;;
   esac
 }
