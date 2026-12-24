@@ -55,7 +55,8 @@ for ((i = ${#archived[@]} - 1, n = 0; i >= 0 && n < LAST; i--)); do
 done
 [ ${#others[@]} -gt 0 ] || exit 0
 
-awk -v tsv="$TSV" '
+# Bytes, not characters: in a UTF-8 locale gawk rejects the \200-\377 ranges below.
+LC_ALL=C awk -v tsv="$TSV" '
   BEGIN {
     n = split("about above after again against also always another because been before being below between both cannot could does done down each either else every from have having here into just like made make many more most much must need never none only other over same shall should some such than that their them then there these they this those through under until upon user users using very want were what when where which while will with within without would your " \
               "acceptance architecture criteria criterion decision decisions deferred dependencies depends docs documentation feature implications know known list open paragraph question questions spec storage surface summary test tests tier appear", w, " ")

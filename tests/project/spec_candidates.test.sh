@@ -60,4 +60,13 @@ test_a_missing_spec_is_a_usage_error() {
   assert_eq "2" "$rc" "exit 2"
 }
 
+test_a_utf8_locale_works() {
+  # gawk there refuses byte ranges; most terminals and CI run in one.
+  local p out; p=$(make_tmp_project)
+  _spec "$p" features/2026-12-20-a 'AC1: `session.ttl` is one hour.'
+  _spec "$p" features/2026-12-21-b 'AC1: `session.ttl` is one day.'
+  out=$( export LC_ALL=C.UTF-8; _run "$p" 2026-12-20-a 2>/dev/null )
+  assert_contains "$out" "2026-12-21-b/spec.md (open) — shares: session.ttl"
+}
+
 run_tests "$@"
