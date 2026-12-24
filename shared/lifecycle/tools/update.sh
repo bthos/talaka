@@ -19,6 +19,8 @@
 # Flags:
 #   --no-pull   Skip `git submodule update --remote` (only run init.sh —
 #               e.g. submodule already updated)
+#   --resolve   Update nothing: settle the kit updates that met your local
+#               edits, one by one (resolve.sh; --resolve --help)
 #
 # Any other arguments are passed through to init.sh unchanged. The --ide=*
 # flag is no longer supported — see CHANGELOG.md.
@@ -52,6 +54,8 @@ talaka / update.sh
 
   FLAGS
     --no-pull            Skip `git submodule update --remote` (re-run init only).
+    --resolve            Update nothing: settle the kit updates that met your
+                         local edits, one by one (see --resolve --help).
     --help, -h           Show this help and exit.
 
     Any other argument is forwarded to init.sh unchanged. Common ones:
@@ -71,6 +75,14 @@ talaka / update.sh
     git add talaka && git commit -m "chore: update talaka"
 EOF
 }
+
+# --resolve is its own command: everything else on the line goes to resolve.sh.
+for arg in "$@"; do
+  [ "$arg" = "--resolve" ] || continue
+  resolve_args=()
+  for arg in "$@"; do [ "$arg" = "--resolve" ] || resolve_args+=("$arg"); done
+  exec bash "$SCRIPT_DIR/shared/lifecycle/tools/resolve.sh" ${resolve_args[@]+"${resolve_args[@]}"}
+done
 
 PULL=true
 forward_args=()

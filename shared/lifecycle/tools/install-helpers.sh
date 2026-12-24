@@ -237,6 +237,7 @@ install_kit_copy_tree() {
             success "$label (took kit version)"
             return 0 ;;
           ours|skip|*)
+            rm -rf "${KIT_CONFLICTS_DIR:?}/${rel_path:?}.newkit"   # may hold files the kit dropped since
             mkdir -p "$KIT_CONFLICTS_DIR/$rel_path.newkit" 2>/dev/null || true
             cp -R "$src_dir"/. "$KIT_CONFLICTS_DIR/$rel_path.newkit/" 2>/dev/null || true
             warn "$label (merge conflict — kept local; incoming kit → $ARTEFACTS_NAME/.conflicts/$rel_path.newkit)"

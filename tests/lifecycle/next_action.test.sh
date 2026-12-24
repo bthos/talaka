@@ -154,13 +154,15 @@ test_kit_update_conflict_becomes_a_next_action() {
   out=$(_init "$proj" --non-interactive) || true
   assert_file_exists "$proj/.tlk/.conflicts/$AGENT_REL.newkit"
   assert_contains "$(_prompt "$out")" "changed the same lines of $AGENT_REL"
-  assert_contains "$(_prompt "$out")" "Then delete .tlk/.conflicts/$AGENT_REL.newkit"
+  assert_contains "$(_prompt "$out")" "update.sh --resolve --ours $AGENT_REL"
 
-  # Resolved (here: took the kit's version) and the sidecar deleted: no more prompt.
-  cp "$proj/talaka/agents/cmok.md" "$proj/$AGENT_REL"
-  rm -f "$proj/.tlk/.conflicts/$AGENT_REL.newkit"
+  # Merged by hand into other words and recorded as settled: the next update
+  # neither asks again nor meets the same conflict.
+  sed 's/OURS_TAIL/BOTH_TAIL/' "$proj/$AGENT_REL" > "$proj/m" && cp "$proj/m" "$proj/$AGENT_REL"
+  ( cd "$proj" && bash talaka/shared/lifecycle/tools/update.sh --resolve --ours "$AGENT_REL" ) >/dev/null || fail "--resolve failed"
   out=$(_init "$proj" --non-interactive) || true
   assert_not_contains "$out" "$AGENT_REL.newkit"
+  assert_file_contains "$proj/$AGENT_REL" "BOTH_TAIL"
 }
 
 test_conflict_markers_left_in_an_installed_file() {

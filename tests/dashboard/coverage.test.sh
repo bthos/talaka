@@ -20,6 +20,7 @@ NOT_SHOWN=(
   scratch     # throwaway working files, never a record
   dashboard   # the dashboard's own output
   .sync       # sync machinery state
+  .base       # merge bases: the kit's own text as last installed, nothing of yours
 )
 
 # The folders snapshot.sh collects (its `for d in …` roots line).
