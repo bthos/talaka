@@ -51,25 +51,12 @@
 
 set -euo pipefail
 
-ARTEFACTS="${ARTEFACTS_DIR:-.tlk}"
-
-# Run from a subfolder, a relative ARTEFACTS must still mean the project's
-# (issue #84): walk up to the nearest directory that has it. Nothing found →
-# keep it relative to cwd (a fresh project gets its .tlk/ here).
-_find_artefacts() {
-  case "$ARTEFACTS" in /*|[A-Za-z]:[/\\]*) return 0 ;; esac
-  [ -d "$ARTEFACTS" ] && return 0
-  local d="$PWD"
-  while [ -n "$d" ] && [ "$d" != / ]; do
-    d="${d%/*}"
-    if [ -d "${d:-/}/$ARTEFACTS" ]; then ARTEFACTS="${d}/$ARTEFACTS"; return 0; fi
-  done
-  return 0
-}
-_find_artefacts
-MEM_DIR="$ARTEFACTS/memory"
 # ${0%/*} rather than $(dirname …): every fork counts on Git Bash (issue #8).
 case "$0" in */*) SELF_DIR="${0%/*}" ;; *) SELF_DIR="." ;; esac
+# shellcheck source=../../shared/lifecycle/tools/artefacts-dir.sh
+source "$SELF_DIR/../../shared/lifecycle/tools/artefacts-dir.sh"
+kit_nearest_artefacts "${ARTEFACTS_DIR:-.tlk}"; ARTEFACTS=$REPLY
+MEM_DIR="$ARTEFACTS/memory"
 
 TYPE=""
 CONFIDENCE="medium"

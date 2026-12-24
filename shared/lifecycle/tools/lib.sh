@@ -49,18 +49,6 @@ kit_banner() {
   printf   "${BOLD}${CYAN}  ╰─────────────────────────────╯${RESET}\n"
 }
 
-# Standard "yes / non-interactive" flag check. Returns 0 if any of the canonical
-# yes aliases is in "$@".
-kit_arg_is_yes() {
-  local a
-  for a in "$@"; do
-    case "$a" in
-      --yes|-y|--non-interactive|-n) return 0 ;;
-    esac
-  done
-  return 1
-}
-
 # ---------------------------------------------------------------------------
 # Brand identity — single source of truth. To rebrand the kit, change these two
 # (KIT_BRAND = display name, KIT_SLUG = lowercase token for markers/filenames);
@@ -141,21 +129,7 @@ kit_resolve_artefacts_dir "$PROJECT_ROOT"
 ARTEFACTS_NAME="${ARTEFACTS_DIR:-$KIT_ARTEFACTS_DEFAULT}"
 ARTEFACTS_NAME="${ARTEFACTS_NAME%/}"
 
-# ARTEFACTS_DIR is normally a bare relative name (default ".tlk") that we resolve
-# against the project root. But several callers export it already resolved to an
-# absolute path (ARTEFACTS_DIR="$ARTEFACTS") so child tools land in the same place
-# regardless of cwd. Joining an absolute value onto PROJECT_ROOT would double it —
-# and on Windows/Git Bash (where pwd yields "D:/proj") the mid-path drive colon in
-# "D:/proj/D:/proj/.tlk" is illegal, so the OS silently drops it and creates a
-# stray "D/proj/.tlk" tree under the project root. Only join when it is relative.
-case "$ARTEFACTS_NAME" in
-  /*) ARTEFACTS="$ARTEFACTS_NAME" ;;                              # POSIX absolute
-  *)  if [ "${ARTEFACTS_NAME:1:1}" = ":" ]; then
-        ARTEFACTS="$ARTEFACTS_NAME"                               # Windows drive path (X:/… or X:\…)
-      else
-        ARTEFACTS="$PROJECT_ROOT/$ARTEFACTS_NAME"                 # relative name → join
-      fi ;;
-esac
+kit_join_artefacts "$PROJECT_ROOT" "$ARTEFACTS_NAME"; ARTEFACTS=$REPLY
 KIT_CFG="$ARTEFACTS/.${KIT_SLUG}.cfg"
 KIT_FILES_MANIFEST="$ARTEFACTS/.${KIT_SLUG}.files"
 # Merge-base snapshots (the last kit version each managed file was installed from —
@@ -369,11 +343,6 @@ kit_base_write() {
   if [ -d "$src" ]; then cp -R "$src" "$dest"; else cp "$src" "$dest"; fi
 }
 
-kit_base_remove() {
-  [ "${DRY_RUN:-false}" = "true" ] && return 0
-  rm -rf "$(kit_base_path "$1")" 2>/dev/null || true
-}
-
 # Copy a file with all CR bytes stripped into a tracked temp; echo the temp path.
 kit_strip_cr() {
   local src="$1" t
@@ -483,17 +452,6 @@ kit_cfg_get() {
   local key="$1"
   [ -f "$KIT_CFG" ] || return 1
   awk -F= -v k="$key" 'BEGIN{found=0} $1 == k { sub(/^[^=]+=/, ""); print; found=1; exit } END{ exit !found }' "$KIT_CFG"
-}
-
-kit_cfg_set() {
-  local key="$1" value="$2"
-  mkdir -p "$(dirname "$KIT_CFG")"
-  touch "$KIT_CFG"
-  local tmp
-  tmp=$(kit_mktemp "tlk-cfg") || return 1
-  awk -F= -v k="$key" '$1 != k' "$KIT_CFG" > "$tmp"
-  printf '%s=%s\n' "$key" "$value" >> "$tmp"
-  mv "$tmp" "$KIT_CFG"
 }
 
 # Write multiple key=value pairs in one rewrite. Args: key1 val1 key2 val2 ...
@@ -637,6 +595,21 @@ _kit_block_present() {
   grep -qF "$begin" "$file" 2>/dev/null
 }
 
+# _kit_put_trimmed TMP FILE — FILE becomes TMP without its trailing blank lines.
+_kit_put_trimmed() {
+  local trimmed
+  trimmed=$(kit_mktemp "tlk-trim") || return 2
+  awk '
+    { lines[NR]=$0 }
+    END {
+      n=NR
+      while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--
+      for (i=1; i<=n; i++) print lines[i]
+    }
+  ' "$1" > "$trimmed" || return 2
+  mv "$trimmed" "$2" || return 2
+}
+
 # Strip a managed block bounded by begin/end markers (idempotent).
 # Returns 0 if a block was removed, 1 if no block was present, 2 on error.
 _kit_strip_block() {
@@ -644,7 +617,7 @@ _kit_strip_block() {
   [ -f "$file" ] || return 1
   _kit_block_present "$file" "$begin" || return 1
 
-  local tmp trimmed
+  local tmp
   tmp=$(kit_mktemp "tlk-strip") || return 2
 
   awk -v b="$begin" -v e="$end" '
@@ -660,17 +633,7 @@ _kit_strip_block() {
     }
   ' "$file" > "$tmp" || return 2
 
-  trimmed=$(kit_mktemp "tlk-strip") || return 2
-  awk '
-    { lines[NR]=$0 }
-    END {
-      n=NR
-      while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--
-      for (i=1; i<=n; i++) print lines[i]
-    }
-  ' "$tmp" > "$trimmed" || return 2
-  mv "$trimmed" "$file"
-  return 0
+  _kit_put_trimmed "$tmp" "$file"
 }
 
 # Print the first managed block bounded by begin/end markers, markers included.
@@ -904,18 +867,7 @@ project_patch_strip() {
     !skip { print }
     skip && index($0, e) > 0 { skip=0 }
   ' "$file" > "$tmp" || return 2
-  # Trim trailing blank lines
-  local trimmed
-  trimmed=$(kit_mktemp "tlk-ppstrip") || return 2
-  awk '
-    { lines[NR]=$0 }
-    END {
-      n=NR
-      while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--
-      for (i=1; i<=n; i++) print lines[i]
-    }
-  ' "$tmp" > "$trimmed" || return 2
-  mv "$trimmed" "$file"
+  _kit_put_trimmed "$tmp" "$file"
 }
 
 # ---------------------------------------------------------------------------

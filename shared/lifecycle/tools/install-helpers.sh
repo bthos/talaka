@@ -20,7 +20,7 @@ install_kit_copy_file() {
   local target="$PROJECT_ROOT/$rel_path"
   local want have recorded
   local copy_now=false
-  local saved_patches=""
+  local saved_patches="" post_label=""
 
   want=$(kit_sha256_file "$src_file") || return 1
   [ -d "${target%/*}" ] || mkdir -p "${target%/*}"
@@ -128,28 +128,18 @@ install_kit_copy_file() {
       # mrc >= 2 → merge unavailable; fall through to legacy skip/overwrite.
     fi
 
-    if [ -n "$recorded" ] && [ "$have" = "$recorded" ]; then
-      if ! should_overwrite "$label" "$target" "$src_file"; then
-        skip "$label (kit updated in submodule — use --force to refresh)"
-        return 1
+    local kept_why="exists — use --force"
+    post_label="(overwritten)"
+    if [ -n "$recorded" ]; then
+      if [ "$have" = "$recorded" ]; then
+        kept_why="kit updated in submodule — use --force to refresh"
+        post_label="(refreshed from kit)"
+      else
+        kept_why="modified locally — use --force to replace"
       fi
-      rm -f "$target"; copy_now=true
-      _post_label="(refreshed from kit)"
-    elif [ -n "$recorded" ] && [ "$have" != "$recorded" ]; then
-      if ! should_overwrite "$label" "$target" "$src_file"; then
-        skip "$label (modified locally — use --force to replace)"
-        return 1
-      fi
-      rm -f "$target"; copy_now=true
-      _post_label="(overwritten)"
-    else
-      if ! should_overwrite "$label" "$target" "$src_file"; then
-        skip "$label (exists — use --force)"
-        return 1
-      fi
-      rm -f "$target"; copy_now=true
-      _post_label="(overwritten)"
     fi
+    if ! should_overwrite "$label" "$target" "$src_file"; then skip "$label ($kept_why)"; return 1; fi
+    rm -f "$target"; copy_now=true
   fi
 
   if $copy_now; then
@@ -158,15 +148,14 @@ install_kit_copy_file() {
     # Re-append project patches that were saved before overwrite
     if [ -n "$saved_patches" ]; then
       printf '\n%s\n' "$saved_patches" >> "$target"
-      _post_label="${_post_label:-} + patches preserved"
+      post_label+=" + patches preserved"
     fi
     # cp reproduces the source byte for byte, so its hash is $want — rehash
     # only when patches were appended after the copy.
     local final_hash="$want"
     [ -n "$saved_patches" ] && final_hash=$(kit_sha256_file "$target")
     manifest_set_hash "$rel_path" "$final_hash"
-    success "$label ${_post_label:-}"
-    unset _post_label
+    success "$label $post_label"
   fi
   return 0
 }
@@ -178,7 +167,7 @@ install_kit_copy_tree() {
   local target="$PROJECT_ROOT/$rel_path"
   local want have recorded
   local copy_now=false
-  local saved_patches_dir=""
+  local saved_patches_dir="" post_label=""
 
   want=$(kit_sha256_tree "$src_dir") || return 1
   [ -d "${target%/*}" ] || mkdir -p "${target%/*}"
@@ -247,28 +236,18 @@ install_kit_copy_tree() {
       # trc >= 2 → merge unavailable; fall through to legacy skip/overwrite.
     fi
 
-    if [ -n "$recorded" ] && [ "$have" = "$recorded" ]; then
-      if ! should_overwrite "$label"; then
-        skip "$label (kit skill updated — use --force)"
-        return 1
+    local kept_why="exists — use --force"
+    post_label="(overwritten)"
+    if [ -n "$recorded" ]; then
+      if [ "$have" = "$recorded" ]; then
+        kept_why="kit skill updated — use --force"
+        post_label="(refreshed from kit)"
+      else
+        kept_why="modified locally — use --force"
       fi
-      copy_now=true
-      _post_label="(refreshed from kit)"
-    elif [ -n "$recorded" ] && [ "$have" != "$recorded" ]; then
-      if ! should_overwrite "$label"; then
-        skip "$label (modified locally — use --force)"
-        return 1
-      fi
-      copy_now=true
-      _post_label="(overwritten)"
-    else
-      if ! should_overwrite "$label"; then
-        skip "$label (exists — use --force)"
-        return 1
-      fi
-      copy_now=true
-      _post_label="(overwritten)"
     fi
+    if ! should_overwrite "$label"; then skip "$label ($kept_why)"; return 1; fi
+    copy_now=true
   fi
 
   if $copy_now; then
@@ -310,10 +289,9 @@ install_kit_copy_tree() {
     $had_patches && final_hash=$(kit_sha256_tree "$target")
     manifest_set_hash "$rel_path" "$final_hash"
     if $had_patches; then
-      _post_label="${_post_label:-} + patches preserved"
+      post_label+=" + patches preserved"
     fi
-    success "$label ${_post_label:-}"
-    unset _post_label
+    success "$label $post_label"
   fi
   return 0
 }

@@ -472,25 +472,20 @@ refresh_managed_block() {
 install_pipeline_include() {
   local label="$1" dest_rel="$2"
   local dest="$PROJECT_ROOT/$dest_rel"
-  local block_sha
 
   if [ -f "$dest" ]; then
     if talaka_block_present "$dest"; then
       refresh_managed_block "$label" "$dest" talaka_block_extract talaka_block_replace \
         talaka_block_render "$PIPELINE_REL"
-      block_sha=$(kit_sha256_string "$(talaka_block_render "$PIPELINE_REL")")
-      manifest_set_hash "$dest_rel" "block:$block_sha"
     else
       talaka_block_append "$dest" "$PIPELINE_REL"
-      block_sha=$(kit_sha256_string "$(talaka_block_render "$PIPELINE_REL")")
-      manifest_set_hash "$dest_rel" "block:$block_sha"
       success "$label (block appended; existing content preserved)"
     fi
+    manifest_set_hash "$dest_rel" "block:$(kit_sha256_string "$(talaka_block_render "$PIPELINE_REL")")"
     return 0
   fi
 
   talaka_block_write_stub "$dest" "$PIPELINE_REL"
-  block_sha=$(kit_sha256_string "$(talaka_block_render "$PIPELINE_REL")")
   manifest_set_hash "$dest_rel" "stub:$(kit_sha256_file "$dest")"
   success "$label (created with include block)"
 }

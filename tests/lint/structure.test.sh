@@ -401,6 +401,16 @@ test_no_shell_function_named_resolve() {
   [ -z "$hits" ] || fail "shell function named resolve (shadowed in some harnesses): $hits"
 }
 
+test_installed_copies_match_the_shared_reader() {
+  # check-coverage.sh is copied into .claude/skills/ and cannot source the kit,
+  # so it carries md_field itself. Change one, change both.
+  local want have
+  want=$(sed -n '/^md_field() {/,/^}/p' "$KIT_ROOT/shared/project/tools/project-md.sh")
+  have=$(sed -n '/^md_field() {/,/^}/p' "$KIT_ROOT/skills/architecture-planning/check-coverage.sh")
+  assert_contains "$want" "md_field() {"
+  assert_eq "$want" "$have" "md_field differs from shared/project/tools/project-md.sh"
+}
+
 test_no_gnu_only_text_tools_in_scripts() {
   # BSD sed (macOS) takes the word after a bare -i as the backup suffix and
   # does not know \s, \w or \b; BSD grep has no -P. Each one passes on Linux

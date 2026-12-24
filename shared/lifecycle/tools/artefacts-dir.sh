@@ -22,6 +22,12 @@
 #                                  the value agents and hooks get (#120). An
 #                                  export in the shell still wins.
 #
+#   kit_join_artefacts ROOT NAME   REPLY = NAME as an absolute path under ROOT
+#   kit_nearest_artefacts NAME     REPLY = NAME, or the one in the nearest folder
+#                                  above when it is relative and not here
+#   (REPLY, not stdout: lib.sh and log.sh call these on every start, and a $(…)
+#   is a fork — issue #8)
+#
 # grep, not jq: this runs on every tool start and jq is optional.
 
 kit_saved_env_in() {   # kit_saved_env_in FILE NAME — the same, for one file
@@ -56,6 +62,34 @@ kit_saved_artefacts_dir() {
   line=$(grep -m1 -E '"ARTEFACTS_DIR"[[:space:]]*:[[:space:]]*"[^"]*"' "$f" 2>/dev/null) || return 0
   line=${line#*\"ARTEFACTS_DIR\"}; line=${line#*:}; line=${line#*\"}
   printf '%s' "${line%%\"*}"
+}
+
+# ARTEFACTS_DIR is normally a bare relative name (default ".tlk"). But several
+# callers export it already resolved to an absolute path, so child tools land in
+# the same place regardless of cwd. Joining an absolute value onto ROOT would
+# double it — and on Windows/Git Bash (where pwd yields "D:/proj") the mid-path
+# drive colon in "D:/proj/D:/proj/.tlk" is illegal, so the OS silently drops it
+# and creates a stray "D/proj/.tlk" tree. Only join when it is relative.
+kit_join_artefacts() {
+  case "$2" in
+    /*|?:*) REPLY="$2" ;;      # POSIX absolute · Windows drive (X:/… or X:\…)
+    *)      REPLY="$1/$2" ;;
+  esac
+}
+
+# Run from a subfolder, a relative name must still mean the project's (issue
+# #84): walk up to the nearest directory that has it. Nothing found → keep it
+# relative to cwd (a fresh project gets its .tlk/ here).
+kit_nearest_artefacts() {
+  local name="$1" d="$PWD"
+  REPLY="$name"
+  case "$name" in /*|[A-Za-z]:[/\\]*) return 0 ;; esac
+  if [ ! -d "$name" ]; then
+    while [ -n "$d" ] && [ "$d" != / ]; do
+      d="${d%/*}"
+      if [ -d "${d:-/}/$name" ]; then REPLY="$d/$name"; return 0; fi
+    done
+  fi
 }
 
 kit_resolve_artefacts_dir() {

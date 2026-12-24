@@ -15,6 +15,8 @@ fi
 
 # shellcheck source=../../lifecycle/tools/artefacts-dir.sh
 source "$(cd "$(dirname "$0")/../../lifecycle/tools" && pwd)/artefacts-dir.sh"
+# shellcheck source=project-md.sh
+source "$(dirname "$0")/project-md.sh"
 kit_resolve_artefacts_dir "$PWD"   # run from the project root
 PROJECT_MD="${PROJECT_MD:-${ARTEFACTS_DIR:-.tlk}/PROJECT.md}"
 if [ ! -f "$PROJECT_MD" ]; then
@@ -22,17 +24,6 @@ if [ ! -f "$PROJECT_MD" ]; then
   exit 1
 fi
 
-# md_field LABEL FILE → the value after "LABEL" on its first line in FILE:
-# CR, backticks and the label's closing ** removed, outer blanks trimmed.
-# Everything else verbatim — a * in a glob, a quote in prose.
-md_field() {
-  local line v
-  line=$(grep -m1 -F -- "$1" "$2" 2>/dev/null) || return 0
-  v=${line#*"$1"}; v=${v//$'\r'/}; v=${v//\`/}
-  v="${v#"${v%%[![:space:]]*}"}"; v=${v#\*\*}
-  v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
-  printf '%s' "$v"
-}
 
 VERSION_LINE=$(md_field "Version files:" "$PROJECT_MD")
 
@@ -51,100 +42,40 @@ if [[ "$VERSION_LINE" == "none" ]]; then
   exit 0
 fi
 
-bump_json_file() {
-  local file
-  file=$(echo "$1" | tr -d ' ')
-  local bump_type="$2"
-
-  if [ ! -f "$file" ]; then
-    echo "  SKIP $file — file not found"
-    return
-  fi
-
-  local current
-  current=$(grep -m1 '"version"' "$file" | grep -o '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*' || true)
-
-  if [ -z "$current" ]; then
-    echo "  SKIP $file — no \"version\" field found"
-    return
-  fi
-
-  local major minor patch
-  IFS='.' read -r major minor patch <<< "$current"
-
-  local new_version
-  if [[ "$bump_type" == "patch" ]]; then
-    new_version="$major.$minor.$((patch + 1))"
-  else
-    new_version="$major.$((minor + 1)).0"
-  fi
-
-  # -i.bak is portable: works on both Linux and macOS
-  sed -i.bak "s/\"version\": \"$current\"/\"version\": \"$new_version\"/" "$file"
-  rm -f "${file}.bak"
-
-  echo "  $file: $current → $new_version"
-}
-
-# Handles TOML files (pyproject.toml, Cargo.toml): version = "X.Y.Z"
-bump_toml_file() {
-  local file
-  file=$(echo "$1" | tr -d ' ')
-  local bump_type="$2"
-
-  if [ ! -f "$file" ]; then
-    echo "  SKIP $file — file not found"
-    return
-  fi
-
-  local current
-  current=$(grep -m1 '^version[[:space:]]*=' "$file" | grep -o '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*' || true)
-
-  if [ -z "$current" ]; then
-    echo "  SKIP $file — no version field found"
-    return
-  fi
-
-  if [[ ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "  SKIP $file — version '$current' is not valid semver (X.Y.Z, integers only)"
-    return
-  fi
-
-  if [[ ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "  SKIP $file — version '$current' is not valid semver (X.Y.Z, integers only)"
-    return
-  fi
-
-  local major minor patch
-  IFS='.' read -r major minor patch <<< "$current"
-
-  local new_version
-  if [[ "$bump_type" == "patch" ]]; then
-    new_version="$major.$minor.$((patch + 1))"
-  else
-    new_version="$major.$((minor + 1)).0"
-  fi
-
-  sed -i.bak "s/^version[[:space:]]*=[[:space:]]*\"$current\"/version = \"$new_version\"/" "$file"
-  rm -f "${file}.bak"
-
-  echo "  $file: $current → $new_version"
-}
-
+# bump_file FILE — one version per file: "version": "X.Y.Z" in JSON, the
+# top-level version = "X.Y.Z" in TOML (pyproject.toml, Cargo.toml).
 bump_file() {
-  local file bump_type="$2"
-  file=$(echo "$1" | tr -d ' ')
+  local file="${1// /}" find sub current major minor patch new_version new_key
   case "$file" in
-    *.toml) bump_toml_file "$file" "$bump_type" ;;
-    *)      bump_json_file "$file" "$bump_type" ;;
+    *.toml) find='^version[[:space:]]*=' sub='^version[[:space:]]*=[[:space:]]*' new_key='version = ' ;;
+    *)      find='"version"'             sub='"version": '                       new_key='"version": ' ;;
   esac
+
+  if [ ! -f "$file" ]; then
+    echo "  SKIP $file — file not found"
+    return
+  fi
+  current=$(grep -m1 "$find" "$file" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
+  if [ -z "$current" ]; then
+    echo "  SKIP $file — no version (X.Y.Z) found"
+    return
+  fi
+
+  IFS='.' read -r major minor patch <<< "$current"
+  if [ "$TYPE" = patch ]; then new_version="$major.$minor.$((patch + 1))"
+  else new_version="$major.$((minor + 1)).0"; fi
+
+  # -i.bak + rm is portable: a bare -i differs between GNU and BSD sed.
+  sed -i.bak "s/$sub\"${current//./\\.}\"/$new_key\"$new_version\"/" "$file"
+  rm -f "$file.bak"
+  echo "  $file: $current → $new_version"
 }
 
 echo "Bumping $TYPE version..."
 
 IFS=',' read -ra FILES <<< "$VERSION_LINE"
 for f in "${FILES[@]}"; do
-  bump_file "$f" "$TYPE"
+  bump_file "$f"
 done
 
 echo "Done."

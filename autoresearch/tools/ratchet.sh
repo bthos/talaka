@@ -83,20 +83,10 @@ judge_pre=$(kit_sha256_file "$JUDGE_TPL")
 gen_pre=$(kit_sha256_file "$GEN_TPL")
 program_pre=$(kit_sha256_file "$PROGRAM")
 
-# ---------------------------------------------------------------------------
-# Eval entry sections. "## Requirements" runs to "## Reference output". The
-# task given to the agent sits between the tlk:input markers (build-eval-set.sh
-# writes the full spec there); entries built before that have no input block,
-# and their requirements double as the task. Markers rather than headings: a
-# spec and a handoff-log entry both contain "## " lines of their own.
-# ---------------------------------------------------------------------------
-entry_requirements() {
-  awk '/^## Requirements/,/^## Reference output/' "$1" \
-    | sed '/^## Requirements/d;/^## Reference output/d'
-}
-entry_input() {
-  awk '/^<!-- tlk:input:end -->/ {cap=0} cap {print} /^<!-- tlk:input:begin -->/ {cap=1}' "$1"
-}
+# An entry built before the input markers existed has no input block: its
+# requirements double as the task (score_variant).
+# shellcheck source=eval-entry.sh
+source "$PKG_DIR/tools/eval-entry.sh"
 
 # ---------------------------------------------------------------------------
 # Score one variant: generate a candidate per eval entry, judge it.

@@ -9,9 +9,7 @@
 
 set -euo pipefail
 
-ARTEFACTS="${ARTEFACTS_DIR:-.tlk}"
-
-# Source lib.sh for output helpers only
+# lib.sh: ARTEFACTS and the output helpers
 source "$(cd "$(dirname "$0")/../../lifecycle/tools" && pwd)/lib.sh"
 
 DRY_RUN=false
@@ -52,61 +50,36 @@ COLLECTED_FILES=()
 header "Deferred Decisions Report"
 echo ""
 
+STATUS_PATTERN='open'
+$SHOW_ALL && STATUS_PATTERN='open|collected'
+
+# Print the entry read so far when its status is one we report.
+flush_entry() {
+  [[ "$entry_status" =~ ^($STATUS_PATTERN)$ ]] || return 0
+  printf "  ${BOLD}[%s]${RESET} %s\n%s\n\n" "$feature_name" "$entry_header" "$entry_lines"
+  found=$((found + 1))
+}
+
 for deferred_file in "$FEATURES_DIR"/*/deferred.md; do
   [ -f "$deferred_file" ] || continue
-
-  feature_dir=$(dirname "$deferred_file")
-  feature_name=$(basename "$feature_dir")
-
-  if [ "$SHOW_ALL" = true ]; then
-    STATUS_PATTERN='open|collected'
-  else
-    STATUS_PATTERN='open'
-  fi
-
-  in_entry=false
-  entry_status=""
-  entry_lines=""
-  entry_header=""
-  found_in_feature=0
+  feature_name=$(basename "$(dirname "$deferred_file")")
+  entry_header="" entry_status="" entry_lines="" found=0
 
   while IFS= read -r line; do
     if [[ "$line" =~ ^##\ DD-[0-9]+: ]]; then
-      if [ "$in_entry" = true ] && [[ "$entry_status" =~ ^($STATUS_PATTERN)$ ]]; then
-        if [ $found_in_feature -eq 0 ]; then
-          found_in_feature=1
-        fi
-        printf "  ${BOLD}[%s]${RESET} %s\n" "$feature_name" "$entry_header"
-        printf "%s\n" "$entry_lines"
-        echo ""
-        TOTAL=$((TOTAL + 1))
-      fi
-      in_entry=true
-      entry_header="$line"
-      entry_lines=""
-      entry_status=""
-    elif [ "$in_entry" = true ]; then
-      if [[ "$line" =~ ^\-\ \*\*Status:\*\*\ (.+) ]]; then
-        entry_status="${BASH_REMATCH[1]}"
-      fi
-      if [[ "$line" =~ ^\-\ \*\*Trigger:\*\* ]] || [[ "$line" =~ ^\-\ \*\*Deferred\ by:\*\* ]] || [[ "$line" =~ ^\-\ \*\*Date:\*\* ]]; then
-        entry_lines+="    $line"$'\n'
-      fi
+      flush_entry
+      entry_header="$line" entry_status="" entry_lines=""
+    elif [ -n "$entry_header" ]; then
+      case "$line" in
+        "- **Status:** "*) entry_status=${line#"- **Status:** "} ;;
+        "- **Trigger:**"*|"- **Deferred by:**"*|"- **Date:**"*) entry_lines+="    $line"$'\n' ;;
+      esac
     fi
   done < "$deferred_file"
+  flush_entry
 
-  # Process last entry
-  if [ "$in_entry" = true ] && [[ "$entry_status" =~ ^($STATUS_PATTERN)$ ]]; then
-    if [ $found_in_feature -eq 0 ]; then
-      found_in_feature=1
-    fi
-    printf "  ${BOLD}[%s]${RESET} %s\n" "$feature_name" "$entry_header"
-    printf "%s\n" "$entry_lines"
-    echo ""
-    TOTAL=$((TOTAL + 1))
-  fi
-
-  if [ $found_in_feature -gt 0 ]; then
+  if [ $found -gt 0 ]; then
+    TOTAL=$((TOTAL + found))
     FEATURE_COUNT=$((FEATURE_COUNT + 1))
     COLLECTED_FILES+=("$deferred_file")
   fi

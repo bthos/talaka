@@ -61,6 +61,8 @@ GEN_TEMPLATE="$PKG_DIR/generate.md"
 
 # shellcheck source=../../shared/lifecycle/tools/lib.sh
 source "$PKG_DIR/../shared/lifecycle/tools/lib.sh"
+# shellcheck source=../../shared/project/tools/project-md.sh
+source "$PKG_DIR/../shared/project/tools/project-md.sh"
 
 PROJECT_ROOT="$(pwd)"
 ARTEFACTS="${ARTEFACTS_DIR:-$PROJECT_ROOT/.tlk}"
@@ -82,10 +84,8 @@ GEN_CMD=""
 # through agent-call.sh — no model CLI is run.
 if [ -n "${TLK_AGENT_DRIVER:-}" ]; then
   GEN_CMD="bash $(printf '%q' "$PKG_DIR/tools/agent-call.sh") generator"
-elif [ -f "$PROJECT_MD" ]; then
-  GEN_CMD=$(grep -E '^\s*-\s+\*\*Generator command:\*\*' "$PROJECT_MD" 2>/dev/null \
-            | sed -E 's/^[^`]*`([^`]+)`.*/\1/' | head -n1 || true)
-  case "$GEN_CMD" in '<'*) GEN_CMD="" ;; esac   # unfilled template placeholder
+elif pm_value "Generator command" "$PROJECT_MD"; then
+  GEN_CMD=$REPLY
 fi
 if [ -z "$GEN_CMD" ]; then
   if command -v claude &>/dev/null; then

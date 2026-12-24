@@ -355,7 +355,6 @@ pre.raw{font-family:var(--mono);font-size:12px;line-height:1.55;white-space:pre-
 #tip{position:fixed;z-index:80;pointer-events:none;max-width:320px;background:var(--ink);color:var(--bg);font-size:12px;line-height:1.45;padding:7px 9px;border-radius:7px;box-shadow:var(--shadow)}
 #tip i{opacity:.8}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;z-index:90}
-.demo{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--warn-ink);border:1px solid color-mix(in srgb,var(--warn) 50%,transparent);border-radius:5px;padding:1px 6px}
 
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.goals{grid-template-columns:1fr}}
 @media (max-width:860px){
@@ -391,8 +390,6 @@ pre.raw{font-family:var(--mono);font-size:12px;line-height:1.55;white-space:pre-
 .approx{border-bottom:1px dotted var(--muted);cursor:help}
 .tm.approx{border-bottom:1px dotted var(--muted)}
 .mono a,.lnk{color:var(--accent);text-decoration:none}.lnk:hover{text-decoration:underline}
-.hits{display:flex;flex-direction:column;gap:2px;padding:0 6px 6px}
-.hits .hl2{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:10px}
 mark{background:color-mix(in srgb,var(--warn) 45%,transparent);color:inherit;border-radius:2px}
 .note{font-size:12.5px;color:var(--muted)}
 </style>
@@ -1392,7 +1389,7 @@ function vMap(){main.className="main full";
   let facts=M.facts.filter(f=>(srcSlug(f)&&placed.has(srcSlug(f)))||f.hardened||f.patch||f.supersedes||f.supersededBy||M.wiki.some(w=>w.mems.includes(f.id)));
   facts=facts.sort((a,b)=>b.decided.localeCompare(a.decided)).slice(0,40);
   const wikiCards=M.wiki.filter(w=>w.mems.some(m=>facts.some(f=>f.id===m))||w.type==="synthesis").slice(0,12);
-  const colW=340;let y=0;
+  let y=0;
   const fh=rowsOf(feats.length,2)*150+50;fr("Work in flight",0,y,720,Math.max(fh,200));feats.forEach((f,i)=>cards.push({id:f.dir,slug:f.slug,kind:"item",x:24+(i%2)*348,y:y+30+Math.floor(i/2)*150,w:324,k:"Feature · "+stageLabel(f.stage),t:f.title,b:`${flagBadges(f)} <span class="num">${usd(f.cost)}</span><br>${esc(f.last?f.last.result:"")}`}));
   y+=Math.max(fh,200)+80;const gh=rowsOf(goals.length,3)*170+50;if(goals.length){fr("Goals",0,y,720,gh);goals.forEach((g,i)=>cards.push({id:g.dir,slug:g.slug,kind:"item",x:24+(i%3)*230,y:y+30+Math.floor(i/3)*170,w:212,k:"Goal · "+g.status,t:g.title,b:esc(g.status==="paused"?g.reason||"":g.last?g.last.result:"")}));y+=gh+80}
   if(arch.length){const ah=rowsOf(arch.length,3)*90+50;fr("Archive (latest)",0,y,720,ah);arch.forEach((a,i)=>cards.push({id:a.dir,slug:a.slug,kind:"item",x:24+(i%3)*230,y:y+30+Math.floor(i/3)*90,w:212,k:"Archived",t:a.title,b:usd(a.cost)}));y+=ah+80}

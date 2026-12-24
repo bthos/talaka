@@ -10,6 +10,24 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — kit scripts that only worked with GNU tools
+
+- **`collect-deferred.sh` marks decisions as collected on macOS.** Its `sed -i` failed there.
+- **`bump-version.sh` bumps TOML files on macOS.** It reported the new version and left the
+  file unchanged.
+- **`fetch-pricing.sh --check` reads the price table's age on macOS** instead of always
+  calling it stale, and `analyze-metrics.sh` shows that age.
+- **`lean-claude.sh`** no longer needs `grep -P`, and no longer divides by zero without logs.
+
+### Changed — one reader per thing (no change in use)
+
+- `PROJECT.md` settings are read by one function (`shared/project/tools/project-md.sh`) in
+  `tlk config`, the judge, the generator, side-tasks and pace. A `Generator command` or
+  `Judge command` written without backticks now works, as `tlk config` already showed it;
+  before, the whole line was run as the command.
+- Artefact paths, the "is this copy untouched" check and eval-entry parsing each live in one
+  file. Unused helpers in `lib.sh` and unused CSS in the dashboard are gone.
+
 ### Fixed — memory promotion on Windows; archiving a folder that is held open
 
 - **A superseded decision stays superseded (#134).** `promote.sh` no longer curates an

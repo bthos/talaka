@@ -37,9 +37,7 @@
 # copy forever, while the agent prompts — which ARE refreshed — called the new
 # flag and every metrics row silently came out null.
 #
-# "Untouched" means the copy's content (CRs stripped, as git would store it)
-# is a blob this kit shipped: either the one recorded in .kit-blobs when it
-# was installed, or any earlier version of the template in the kit's history.
+# What counts as "untouched": shared/lifecycle/tools/kit-blobs.sh.
 #
 # Environment:
 #   ARTEFACTS_DIR  Path to the project artefacts folder (default: .tlk)
@@ -50,11 +48,11 @@ PKG_DIR="$(cd "$(dirname "$0")" && pwd)"
 KIT_ROOT="$(cd "$PKG_DIR/.." && pwd)"
 TEMPLATES_DIR="$KIT_ROOT/templates/autoresearch"
 PROJECT_ROOT="$(pwd)"
-ARTEFACTS="${ARTEFACTS_DIR:-$PROJECT_ROOT/.tlk}"
-case "$ARTEFACTS" in
-  /*|?:*) ;;
-  *) ARTEFACTS="$PROJECT_ROOT/$ARTEFACTS" ;;
-esac
+# shellcheck source=../shared/lifecycle/tools/artefacts-dir.sh
+source "$KIT_ROOT/shared/lifecycle/tools/artefacts-dir.sh"
+# shellcheck source=../shared/lifecycle/tools/kit-blobs.sh
+source "$KIT_ROOT/shared/lifecycle/tools/kit-blobs.sh"
+kit_join_artefacts "$PROJECT_ROOT" "${ARTEFACTS_DIR:-.tlk}"; ARTEFACTS=$REPLY
 TOOLS_DIR="$ARTEFACTS/autoresearch/tools"
 PROGRAM="$ARTEFACTS/autoresearch/program.md"
 CFG="$ARTEFACTS/.${KIT_SLUG:-talaka}.cfg"
@@ -80,15 +78,8 @@ _cfg_metrics() {  # _cfg_metrics off | on (on = drop the key)
   mv "$tmp" "$CFG"
 }
 
-_blob_of() { tr -d '\r' < "$1" | git hash-object --stdin 2>/dev/null || true; }
 _BLOBS_FILE="$TOOLS_DIR/.kit-blobs"
-_shipped_blob() {  # _shipped_blob <tool> <blob> — did the kit ever ship it?
-  local t="$1" b="$2"
-  [ -n "$b" ] || return 1
-  [ -f "$_BLOBS_FILE" ] && grep -qx "$b $t" "$_BLOBS_FILE" && return 0
-  grep -qx -- "$b" < <(git -C "$KIT_ROOT" log --format= --raw --no-abbrev \
-      -- "templates/autoresearch/tools/$t" 2>/dev/null | awk '{print $3; print $4}')
-}
+_shipped_blob() { kit_blob_shipped "$KIT_ROOT" "$_BLOBS_FILE" "$1" "$2"; }   # <tool> <blob>
 _record_blob() {   # _record_blob <tool> <blob>
   local t="$1" b="$2" tmp
   [ -n "$b" ] || return 0
@@ -112,7 +103,7 @@ if [ "$mode" = remove ]; then
   for _t in $TOOLS; do
     _dest="$TOOLS_DIR/$_t"
     [ -f "$_dest" ] || continue
-    if _shipped_blob "$_t" "$(_blob_of "$_dest")"; then
+    if _shipped_blob "$_t" "$(kit_blob_of "$_dest")"; then
       rm -f "$_dest"
     else
       echo "  Kept (locally modified): $_dest" >&2
@@ -139,7 +130,7 @@ _json_date() { sed -n 's/^ *"'"$1"'": *"\([0-9-]\{10\}\).*/\1/p' "$2" | head -n 
 for _t in $TOOLS; do
   _src="$TEMPLATES_DIR/tools/$_t"
   _dest="$TOOLS_DIR/$_t"
-  _new_blob=$(_blob_of "$_src")
+  _new_blob=$(kit_blob_of "$_src")
   if [ ! -f "$_dest" ]; then
     cp "$_src" "$_dest"
     case "$_t" in *.sh) chmod +x "$_dest" ;; esac
@@ -147,7 +138,7 @@ for _t in $TOOLS; do
     echo "  Installed: $_dest"
     continue
   fi
-  _cur_blob=$(_blob_of "$_dest")
+  _cur_blob=$(kit_blob_of "$_dest")
   if [ -n "$_cur_blob" ] && [ "$_cur_blob" = "$_new_blob" ]; then
     _record_blob "$_t" "$_new_blob"
     echo "  Up to date: $_dest"

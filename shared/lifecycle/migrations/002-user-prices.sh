@@ -29,16 +29,14 @@ stray="$ar/pricing.json"
 inst="$ar/tools/pricing.json"
 seed="$SCRIPT_DIR/templates/autoresearch/tools/pricing.json"
 
-# The installed copy is untouched when its content is a blob the kit shipped:
-# the one recorded at install, or any version of the seed in the kit's history.
-_blob() { tr -d '\r' < "$1" | git hash-object --stdin 2>/dev/null || true; }
+# shellcheck source=../tools/kit-blobs.sh
+source "$SCRIPT_DIR/shared/lifecycle/tools/kit-blobs.sh"
+# The installed copy is untouched when the kit shipped its content — in its
+# history, or as the seed on disk (a kit checkout without history).
 _shipped() {
-  local b; b=$(_blob "$1")
-  [ -n "$b" ] || return 1
-  [ -f "$ar/tools/.kit-blobs" ] && grep -qx "$b pricing.json" "$ar/tools/.kit-blobs" && return 0
-  [ -f "$seed" ] && [ "$b" = "$(_blob "$seed")" ] && return 0
-  grep -qx -- "$b" < <(git -C "$(dirname "$seed")" log --format= --raw --no-abbrev -- pricing.json 2>/dev/null \
-    | awk '{print $3; print $4}')
+  local b; b=$(kit_blob_of "$1")
+  kit_blob_shipped "$SCRIPT_DIR" "$ar/tools/.kit-blobs" pricing.json "$b" && return 0
+  [ -n "$b" ] && [ -f "$seed" ] && [ "$b" = "$(kit_blob_of "$seed")" ]
 }
 
 sources=()

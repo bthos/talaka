@@ -60,6 +60,8 @@
 
 set -euo pipefail
 source "$(cd "$(dirname "$0")/../../lifecycle/tools" && pwd)/lib.sh"
+# shellcheck source=../../project/tools/project-md.sh
+source "$SCRIPT_DIR/shared/project/tools/project-md.sh"
 
 ST_DIR="$ARTEFACTS/side-tasks"
 ST_ARCHIVE="$ARTEFACTS/archive/side-tasks"
@@ -207,11 +209,9 @@ _log_entry() {  # _log_entry DIR RESULT — a progress entry in the pipeline's f
 # Promotion limits from .tlk/PROJECT.md: "- **Side-task promotion:** `files=5 areas=2 gaps=3`".
 _limits() {  # sets LIM_FILES LIM_AREAS
   LIM_FILES=5; LIM_AREAS=2
-  local line spec kv
-  [ -f "$ARTEFACTS/PROJECT.md" ] || return 0
-  line=$(grep -E '^[[:space:]]*-[[:space:]]+\*\*Side-task promotion:\*\*' "$ARTEFACTS/PROJECT.md" 2>/dev/null | head -n1 || true)
-  spec=${line#*\`}; spec=${spec%%\`*}
-  for kv in $spec; do
+  local kv
+  pm_value "Side-task promotion" "$ARTEFACTS/PROJECT.md" || return 0
+  for kv in $REPLY; do
     case "$kv" in
       files=*) [[ ${kv#files=} =~ ^[0-9]+$ ]] && LIM_FILES=${kv#files=} ;;
       areas=*) [[ ${kv#areas=} =~ ^[0-9]+$ ]] && LIM_AREAS=${kv#areas=} ;;
