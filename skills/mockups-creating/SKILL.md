@@ -23,6 +23,8 @@ bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent mockups-crea
 bash talaka/memory/tools/session.sh agent mockups-creating
 ```
 
+**Check your input first.** Compare the prompt with your line under *Per-Worker Invocation Checklists* in `.tlk/PIPELINE.md` (`grep -E '^\*\*→ [^:]*mockups-creating' .tlk/PIPELINE.md`). If an item is missing, not marked `N/A: <reason>` and not in the feature folder either, do not guess and do not start: return `blocked` and name the item in `Blockers:`. If the user called you directly, ask them instead.
+
 1. **Read the UX design** — Load `ux-design.md` from the feature folder
 2. **Read the design system** — If `.tlk/PROJECT.md` defines a "Design system directory" and that path exists, read it before sketching. Read its entry doc first (e.g. `README.md`), then its token and component definitions. Then:
    - **Reuse, don't reinvent** — build mockups from the existing components/patterns the design system already defines.

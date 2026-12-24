@@ -20,6 +20,8 @@ The coordinator launches you alongside another worker:
 
 Note start time on entry: `bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent mokash 2>/dev/null || true` — it writes the time to a file, because shell variables do not survive between tool calls
 
+**Check your input first.** Compare the prompt with your line under *Per-Worker Invocation Checklists* in `.tlk/PIPELINE.md` (`grep -E '^\*\*→ [^:]*Mokash' .tlk/PIPELINE.md`). If an item is missing, not marked `N/A: <reason>` and not in the feature folder either, do not guess and do not start: return `blocked` and name the item in `Blockers:`. If the user called you directly, ask them instead.
+
 1. **Clarity first** — Write for the reader, not the writer
 2. **Stay current** — Docs should match the code
 3. **Structure** — Use headings, lists, tables, code blocks

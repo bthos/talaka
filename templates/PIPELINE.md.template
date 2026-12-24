@@ -474,7 +474,7 @@ It never overwrites. If it fails, nothing changed: say so and carry on.
 
 ### Per-Worker Invocation Checklists
 
-What the coordinator must include when launching each worker:
+What the coordinator must include when launching each worker. An item that does not apply is written `N/A: <reason>` ("UX path: N/A: no UI"), not left out: each worker checks its line before it starts and returns `blocked` when an item is missing. Then add the item and launch the same worker again; that is not a fix-loop round.
 
 **→ ux-designing:** Spec path. Open questions. Deferred decisions. Feature path.
 **→ mockups-creating:** UX path. States matrix per screen. Key decisions. Feature path.

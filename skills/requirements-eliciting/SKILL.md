@@ -60,7 +60,15 @@ When a handoff already specifies a feature path, use it instead of creating a ne
 - **Never** use the Agent/Task tool. Never launch, spawn, or "auto-invoke" `/ux-designing`, `@mokash`, or anything else.
 - **Do** name what you recommend and hand the coordinator the payloads it needs to relay.
 
-When the spec is ready:
+When the spec is ready, check it against the other specs, before you log:
+
+```bash
+bash talaka/shared/project/tools/spec-candidates.sh <feature-path>
+```
+
+It names open and recently archived specs that talk about the same things, or prints nothing. Read the acceptance criteria of each one named and look for one thing only: **the same entity with a different rule** (one says an invoice locks after 30 days, the other after 90). Similar wording is not a collision. Put each collision under *Open questions*: `- [ ] Conflicts with <spec path> AC3: here <rule>, there <rule>. Which holds?` An open spec is not built yet, so either can change; an archived one describes what is already built. It never blocks the spec: the user answers it like any open question.
+
+Then:
 
 1. **Record metrics:**
    ```bash
@@ -97,6 +105,7 @@ Next: [what you elicit next in this same run]
 **Self-check before returning:**
 - [ ] Open questions listed?
 - [ ] Deferred decisions documented?
+- [ ] Checked against the other specs (`spec-candidates.sh`), collisions in Open questions?
 - [ ] Feature path included in the return?
 - [ ] Architecture implications noted (if relevant)?
 

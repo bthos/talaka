@@ -478,7 +478,7 @@ test_loop_archives_closed_goals_and_lists_open_ones() {
   mkdir -p "$proj/talaka/shared/project/tools"
   cp "$KIT_ROOT/shared/project/tools/archive-move.sh" "$proj/talaka/shared/project/tools/"
   local g="$proj/.tlk/goals" n
-  for n in done paused running; do mkdir -p "$g/2026-01-01-$n"; echo "# Goal: $n" > "$g/2026-01-01-$n/goal.md"; done
+  for n in "done" paused running; do mkdir -p "$g/2026-01-01-$n"; echo "# Goal: $n" > "$g/2026-01-01-$n/goal.md"; done
   echo "Status: done" > "$g/2026-01-01-done/summary.md"
   printf 'Status: paused\nReason: budget spent\n' > "$g/2026-01-01-paused/summary.md"
   awk '/^for d in \.tlk\/goals/ { on = 1 } on && /^```/ { exit } on' "$KIT_ROOT/templates/loop.md.template" > "$proj/snippet.sh"
@@ -489,6 +489,22 @@ test_loop_archives_closed_goals_and_lists_open_ones() {
   assert_contains "$out" "budget spent" "with its reason"
   assert_contains "$out" "goals/2026-01-01-running/" "a goal with no summary stays open"
   assert_not_contains "$out" "2026-01-01-done" "a closed goal is not offered"
+}
+
+test_every_worker_with_a_checklist_checks_its_input() {
+  # Each "**→ Name" line in PIPELINE.md is a contract; its worker's prompt must
+  # carry the step that checks it, with a grep that finds the line (#94).
+  local pipe="$KIT_ROOT/templates/PIPELINE.md.template" name lower f n=0 line
+  while IFS= read -r name; do
+    lower=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
+    f="$KIT_ROOT/agents/$lower.md"; [ -f "$f" ] || f="$KIT_ROOT/skills/$lower/SKILL.md"
+    [ -f "$f" ] || { fail "checklist for '$name', but no such agent or skill"; continue; }
+    n=$((n + 1))
+    line=$(grep -F '**Check your input first.**' "$f" || true)
+    [ -n "$line" ] || { fail "${f#"$KIT_ROOT"/} has no input check"; continue; }
+    assert_contains "$line" "grep -E '^\*\*→ [^:]*$name'" "${f#"$KIT_ROOT"/} greps its own line"
+  done < <(grep -oE '^\*\*→ [A-Za-z/ -]+' "$pipe" | sed 's/^\*\*→ //; s/ *$//' | tr '/' '\n' | sed 's/^ *//; s/ *$//' | sort -u)
+  [ "$n" -ge 8 ] || fail "only $n checklists found — update this test with the format"
 }
 
 run_tests "$@"

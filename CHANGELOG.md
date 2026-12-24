@@ -10,6 +10,36 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — `.tlk/` work folders (#127, #128, #129)
+
+- **Research has its own folder.** `/research-briefing` opens `.tlk/research/<date>-<slug>/`, not
+  a feature folder. Migration `004-research-folder` moves existing `features/<date>-research-<slug>/`
+  folders that hold research only; one where a feature grew stays.
+- **CLI designs and adaptations stay features**, and status no longer asks them for a spec: the
+  next step it names is `/architecture-planning`.
+- **Closed goals are archived.** A bare `/loop` moves goals with `Status: done` to
+  `.tlk/archive/goals/`. The coordinator archives finished audits, maps and research.
+- `PIPELINE.md` → *Artefact folders* is the one table of folders. `status --waiting`, `watch`,
+  `replay`, `estimate.sh` and `record-metrics.sh` read every folder in it, archived ones too.
+
+### Added — checks before work starts (#94, #95)
+
+- **Workers check their input.** Each worker with a checklist in `PIPELINE.md` returns `blocked`,
+  naming the missing item, instead of guessing. Write `N/A: <reason>` for what does not apply.
+- **New specs are compared with other specs.** `spec-candidates.sh` finds open and recent specs
+  about the same things; the same entity under a different rule becomes an open question.
+
+### Fixed — `tlk update` in Git Bash and agent shells (#141, #143)
+
+- An update with nothing to change starts about a third fewer processes (955 → 604).
+- Without a terminal it no longer waits on an open stdin.
+- A skill folder is copied aside and renamed into place, so an interrupted update leaves no
+  half-copied skill.
+
+### Fixed — `wall_ms` shorter than the run (#142)
+
+- `record-metrics.sh` replaces a `--wall-ms` shorter than the time since the start mark.
+
 ### Fixed — reports from Windows projects
 
 - **No endless loop from a subfolder (#145).** `session.sh`, `log.sh` and `tlk` stop at the

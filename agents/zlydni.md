@@ -31,6 +31,8 @@ bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent zlydni 2>/de
 bash talaka/memory/tools/session.sh agent zlydni
 ```
 
+**Check your input first.** Compare the prompt with your line under *Per-Worker Invocation Checklists* in `.tlk/PIPELINE.md` (`grep -E '^\*\*→ [^:]*Zlydni' .tlk/PIPELINE.md`). If an item is missing, not marked `N/A: <reason>` and not in the feature folder either, do not guess and do not start: return `blocked` and name the item in `Blockers:`. If the user called you directly, ask them instead.
+
 1. **Before commit:** Bump **minor** version by running:
    ```bash
    bash talaka/shared/project/tools/bump-version.sh minor

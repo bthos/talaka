@@ -25,6 +25,8 @@ bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent architecture
 bash talaka/memory/tools/session.sh agent architecture-planning
 ```
 
+**Check your input first.** Compare the prompt with your line under *Per-Worker Invocation Checklists* in `.tlk/PIPELINE.md` (`grep -E '^\*\*→ [^:]*architecture-planning' .tlk/PIPELINE.md`). If an item is missing, not marked `N/A: <reason>` and not in the feature folder either, do not guess and do not start: return `blocked` and name the item in `Blockers:`. If the user called you directly, ask them instead.
+
 1. **Architecture** — Map components, boundaries, and data flow
 2. **Decisions** — Document tradeoffs and rationale
 3. **Tests** — Write tests that matter; avoid brittle or redundant tests

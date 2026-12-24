@@ -31,6 +31,8 @@ bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent yaga 2>/dev/
 bash talaka/memory/tools/session.sh agent yaga
 ```
 
+**Check your input first.** Compare the prompt with your line under *Per-Worker Invocation Checklists* in `.tlk/PIPELINE.md` (`grep -E '^\*\*→ [^:]*Yaga' .tlk/PIPELINE.md`). If an item is missing, not marked `N/A: <reason>` and not in the feature folder either, do not guess and do not start: return `blocked` and name the item in `Blockers:`. If the user called you directly, ask them instead.
+
 1. **Read `.tlk/MEMORY.md`** (L4) first. Search `bash talaka/memory/tools/search.sh "<bug keywords>"` for prior investigations and confirmed root causes. If a matching anti-pattern exists in `.tlk/memory/anti-patterns.md`, raise it before instrumenting.
 2. **Locate or create the investigation folder.**
    - If `/bugs-diagnosing` already created `.tlk/debug/YYYY-MM-DD-<slug>/`, use it.

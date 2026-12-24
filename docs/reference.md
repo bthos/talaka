@@ -100,6 +100,10 @@ Exit codes: `0` ok · `1` a required (or, with `--strict`, recommended) tool is 
 | `hook start\|stop\|end` | What the hooks run (quiet, never fail). |
 | `auto [INIT FLAGS]` | What `init.sh` runs: connect or refresh, no questions unless `--first-install` on a TTY. |
 
+### `spec-candidates.sh`
+
+`shared/project/tools/spec-candidates.sh <feature> [--last N] [--tsv]` lists up to five open or recently archived specs that share code spans, paths or words with this one. `/requirements-eliciting` runs it when a spec is ready and reads those specs for the same entity under a different rule; collisions become open questions in the spec. It only gathers candidates and never blocks.
+
 ### `trace.sh` (`tlk trace`)
 
 `shared/project/tools/trace.sh <feature> [--tsv]` checks a feature's acceptance criteria against its tests. `<feature>` is the feature's folder, its slug, or the end of its slug.
