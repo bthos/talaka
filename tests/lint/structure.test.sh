@@ -411,6 +411,12 @@ test_installed_copies_match_the_shared_reader() {
   assert_eq "$want" "$have" "md_field differs from shared/project/tools/project-md.sh"
 }
 
+test_tests_count_cr_bytes_instead_of_grepping() {
+  local hits
+  hits=$(cd "$KIT_ROOT" && git ls-files -- 'tests/*.sh' | xargs grep -nE "grep [^|]*[$]'[^']*\\\\r" | grep -v 'structure.test.sh\|tests/lib.sh' || true)
+  assert_eq "" "$hits" "use count_cr (tests/lib.sh): grep cannot see a CR on Git Bash"
+}
+
 test_no_gnu_only_text_tools_in_scripts() {
   # BSD sed (macOS) takes the word after a bare -i as the backup suffix and
   # does not know \s, \w or \b; BSD grep has no -P. Each one passes on Linux

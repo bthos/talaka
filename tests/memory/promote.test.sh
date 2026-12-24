@@ -428,14 +428,15 @@ test_crlf_files_are_curated_like_lf_ones() {
   _run "$art" >/dev/null 2>&1
   assert_file_contains "$art/memory/decisions.md" "Use REST." "high-confidence entry from a CRLF file"
   assert_file_contains "$art/memory/system.md" "Seen twice." "2-strike across CRLF and LF files"
-  assert_eq "0" "$(grep -c $'\r' "$art/memory/decisions.md")" "no CR carried into L3"
+  assert_eq "0" "$(count_cr "$art/memory/decisions.md")" "no CR carried into L3"
   # L3 itself in CRLF: still no second copy, and the tag keeps the line ending.
   f="$art/memory/decisions.md"
   _supersede "$art" "$(awk '/^- id:/ {print $3}' "$f")"
   s=$(cat "$f"); printf '%s\r\n' "${s//$'\n'/$'\r\n'}" > "$f"
   _run "$art" >/dev/null 2>&1; _run "$art" >/dev/null 2>&1
   assert_eq "2" "$(grep -c '^- id:' "$f")"
-  assert_file_contains "$f" $'[superseded by mem_beef0002]\r'
+  assert_file_contains "$f" "[superseded by mem_beef0002]"
+  assert_eq "$(grep -c '' "$f")" "$(count_cr "$f")" "every line of a CRLF file still ends in CRLF, the tag too"
 }
 
 test_id_hashing_keeps_line_endings() {
@@ -445,8 +446,8 @@ test_id_hashing_keeps_line_endings() {
   local s; s=$(cat "$a/memory/2026-05-01.md")
   printf '%s\r\n' "${s//$'\n'/$'\r\n'}" > "$b/memory/2026-05-01.md"
   _run "$a" >/dev/null 2>&1; _run "$b" >/dev/null 2>&1
-  assert_eq "0" "$(grep -c $'\r' "$a/memory/2026-05-01.md")" "LF stays LF"
-  assert_eq "$(grep -c '' "$b/memory/2026-05-01.md")" "$(grep -c $'\r' "$b/memory/2026-05-01.md")" "CRLF stays CRLF"
+  assert_eq "0" "$(count_cr "$a/memory/2026-05-01.md")" "LF stays LF"
+  assert_eq "$(grep -c '' "$b/memory/2026-05-01.md")" "$(count_cr "$b/memory/2026-05-01.md")" "CRLF stays CRLF"
   assert_eq "$(grep '^- id:' "$a/memory/2026-05-01.md")" "$(grep '^- id:' "$b/memory/2026-05-01.md" | tr -d '\r')" "same id either way"
 }
 

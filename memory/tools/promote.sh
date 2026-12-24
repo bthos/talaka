@@ -493,7 +493,8 @@ DEDUPED=0
 for f in "$MEM_DIR"/preferences.md "$MEM_DIR"/system.md "$MEM_DIR"/projects.md "$MEM_DIR"/decisions.md; do
   [ -f "$f" ] || continue
   l3_tmp="$f.tmp.$$"
-  l3_changes=$(L3_OUT="$($DRY_RUN || printf '%s' "$l3_tmp")" awk '
+  # BINMODE: awk on Git Bash may read in text mode and lose the CRs this keeps.
+  l3_changes=$(L3_OUT="$($DRY_RUN || printf '%s' "$l3_tmp")" awk -v BINMODE=3 '
     { raw[NR] = $0; line = $0; sub(/\r$/, "", line) }
 
     line ~ /^- id:[[:space:]]/ {
