@@ -28,7 +28,10 @@ find_kit() {
     printf 'tlk: TALAKA_KIT=%s holds no kit.sh\n' "$TALAKA_KIT" >&2
     return 1
   fi
-  local d="$PWD" c
+  local d="$PWD" c up
+  # On Windows $PWD can be D:\proj or D:/proj: the walk ends at the drive, where
+  # ${d%/*} changes nothing, not at "/" (issue #145).
+  case "$d" in /*) ;; *) d="${d//\\//}" ;; esac
   while :; do
     if _is_kit "$d/talaka"; then printf '%s' "${d%/}/talaka"; return 0; fi
     for c in "${d%/}"/*/kit.sh; do
@@ -37,7 +40,8 @@ find_kit() {
       _is_kit "$c" && { printf '%s' "$c"; return 0; }
     done
     [ "$d" = / ] || [ -z "$d" ] && break
-    d="${d%/*}"; [ -n "$d" ] || d=/
+    up="${d%/*}"; [ "$up" != "$d" ] || break
+    d="${up:-/}"
   done
   return 1
 }

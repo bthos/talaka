@@ -157,6 +157,38 @@ test_launcher_outside_a_project_says_so() {
   assert_contains "$out" "no talaka kit"
 }
 
+# Issue #145: a Windows $PWD (D:\proj\src, or D:/proj/src) never reaches "/", so
+# the walk up looped forever at the drive. find_kit is called directly: tlk.sh
+# runs it in $(…), and reads a killed subshell as "no kit". The CPU limit turns a
+# hang into a failure where the shell supports it.
+_find_kit_from() {   # _find_kit_from CWD PWD-VALUE → what find_kit prints
+  ( cd "$1" || exit 99
+    ulimit -t 2 2>/dev/null || true
+    unset TALAKA_KIT
+    eval "$(sed -n '/^_is_kit()/p; /^find_kit()/,/^}/p' "$KIT_ROOT/shared/lifecycle/tools/tlk.sh")"
+    PWD="$2"
+    find_kit )
+}
+
+test_launcher_walk_up_stops_at_a_windows_drive() {
+  local d p rc; d=$(make_tmp_project)
+  for p in 'Q:\no\such' 'Q:/no/such' 'Q:'; do
+    rc=0; _find_kit_from "$d" "$p" >/dev/null 2>&1 || rc=$?
+    assert_eq 1 "$rc" "the walk from $p ends with: not found"
+  done
+}
+
+test_launcher_finds_the_kit_from_a_windows_path() {
+  local d root cwd win; d=$(make_tmp_project)
+  if root=$(cd "$d" && pwd -W 2>/dev/null); then cwd="$d/src"   # Git Bash: the real path
+  else root="Q:/proj"; cwd="$d"; d="$d/Q:/proj"; fi             # elsewhere: a folder called Q:
+  mkdir -p "$d/src" "$d/talaka/shared/lifecycle/tools"
+  : > "$d/talaka/kit.sh"; : > "$d/talaka/shared/lifecycle/tools/lib.sh"
+  assert_eq "$root/talaka" "$(_find_kit_from "$cwd" "$root/src")" "forward slashes"
+  win="$root/src"; win="${win//\//\\}"
+  assert_eq "$root/talaka" "$(_find_kit_from "$cwd" "$win")" "backslashes"
+}
+
 test_kit_sh_passes_args_after_the_action() {
   local proj; proj=$(_proj)
   mkdir -p "$proj/.tlk"; : > "$proj/.tlk/.talaka.cfg"   # stage 1: installed

@@ -80,13 +80,17 @@ kit_join_artefacts() {
 # Run from a subfolder, a relative name must still mean the project's (issue
 # #84): walk up to the nearest directory that has it. Nothing found → keep it
 # relative to cwd (a fresh project gets its .tlk/ here).
+# On Windows $PWD can be D:\proj or D:/proj: the walk ends at the drive, where
+# ${d%/*} changes nothing, not at "/" (issue #145).
 kit_nearest_artefacts() {
-  local name="$1" d="$PWD"
+  local name="$1" d="$PWD" up
   REPLY="$name"
   case "$name" in /*|[A-Za-z]:[/\\]*) return 0 ;; esac
   if [ ! -d "$name" ]; then
-    while [ -n "$d" ] && [ "$d" != / ]; do
-      d="${d%/*}"
+    case "$d" in /*) ;; *) d="${d//\\//}" ;; esac
+    while [ -n "$d" ]; do
+      up="${d%/*}"; [ "$up" != "$d" ] || break
+      d="$up"
       if [ -d "${d:-/}/$name" ]; then REPLY="$d/$name"; return 0; fi
     done
   fi
