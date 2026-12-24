@@ -241,6 +241,8 @@ register_actions() {
        "$KIT/shared/project/tools/bump-version.sh::minor"
   add distill  2 maint "Lessons into memory"              "Copy the lessons of archived features into today's memory log." \
        "$KIT/shared/learning/tools/distill-lessons.sh"
+  add lessons  2 maint "Lessons for every project"        "Yours to carry between projects: list them; candidates (what this project could give), share <id>, take <id> (or --stack, --all), drop <id>. Nothing is shared by itself." \
+       "$KIT/shared/learning/tools/lessons.sh"
   add mem-prom 2 maint "Curate memory"                    "Move facts seen on two days into curated memory and rebuild MEMORY.md. Usually runs by itself." \
        "$KIT/memory/tools/promote.sh"
   add mem-roll 2 maint "Tidy memory"                      "Clear stale in-flight notes; fold daily logs older than 7 days into weekly ones. Usually runs by itself." \

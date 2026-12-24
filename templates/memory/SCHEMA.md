@@ -50,7 +50,7 @@ Rules:
 3. **`supersedes`** is the explicit replacement pointer. Set it with `bash talaka/memory/tools/log.sh --supersedes mem_<id>`; `promote.sh` carries it into L3 and tags the older entry of the same file. When present, `memory/tools/search.sh` returns the new entry but tags the old one as `[superseded]` (instead of silently dropping it — Навь principle).
 4. **`entities`** is a flat list. Lets simple `grep`-traversal find related entries (OpenClaw gap #2: no relationships) without needing a graph DB.
 5. **Curation keeps what was logged.** `promote.sh` copies `decided`, `entities`, `source` and `supersedes` from the L2 entry (for a 2-strike promotion: the earliest date, the union of entities, the first real source) and stores the text verbatim. Where the L2 entry came from goes in `curated_from:`; an entry with no `source` of its own gets that pointer as its source too.
-6. **`confidence`** drives the agent's behaviour: `high` is treated as a rule; `medium` as advisory; `low` is reference only.
+6. **`confidence`** drives the agent's behaviour: `high` is treated as a rule; `medium` as advisory; `low` is reference only. In L3, `low` marks a lesson taken from another project (`tlk lessons take`) that this one has not seen for itself; `promote.sh` raises it when it does.
 
 ## Promotion state machine
 
