@@ -3,12 +3,12 @@
 # id hashing, 2-strike L3 promotion + entity_type routing, supersedes resolver,
 # L4 regeneration, and --dry-run.
 #
-# Steps 1 (id hashing) and 3 (supersedes) require python3; those tests skip
-# cleanly when it is absent (the script skips those steps by design).
+# Step 1 (id hashing) requires python3; its tests skip cleanly when it is absent
+# (the script skips that step by design).
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib.sh"
 
 PROMOTE="$KIT_ROOT/memory/tools/promote.sh"
-have_python() { command -v python3 >/dev/null 2>&1; }
+have_python() { python3 -c '' >/dev/null 2>&1; }
 
 # Fresh artefacts dir with empty L3 files so promote never awk-errors on a
 # missing target.
@@ -145,7 +145,6 @@ test_id_hashing_replaces_pending() {
 }
 
 test_supersedes_resolver_annotates_older() {
-  have_python || { skip_test "python3 absent — supersedes resolver is a no-op by design"; return; }
   local art; art=$(_fresh_art)
   # Content-addressed ids are hex (mem_<sha8>); the resolver regex requires that.
   cat >> "$art/memory/decisions.md" <<'EOF'
@@ -342,6 +341,113 @@ test_entry_without_source_falls_back_to_provenance() {
   local f="$art/memory/preferences.md"
   assert_file_contains "$f" "  entities: []" "no entities stays an empty list"
   assert_file_contains "$f" "  source: $art/memory/2026-05-01.md:" "source falls back to the daily file"
+}
+
+# --------------------------------------------------------------------------
+# Superseded entries (#133, #134) and CRLF files (#135)
+# --------------------------------------------------------------------------
+
+# _supersede ART OLD_ID — a newer decision that replaces OLD_ID.
+_supersede() {
+  printf '\n- id: mem_beef0002\n  decided: 2026-06-01\n  entity_type: decision\n  confidence: high\n  supersedes: %s\n  text: |\n    Use GraphQL.\n' \
+    "$2" >> "$1/memory/decisions.md"
+}
+
+test_supersedes_works_with_the_windows_store_python() {
+  local art bin out; art=$(_fresh_art); bin="$(make_tmp_project)/bin"; mkdir -p "$bin"
+  printf '#!%s\necho "Python was not found" >&2\nexit 9\n' "$BASH" > "$bin/python3"; chmod +x "$bin/python3"
+  _daily_high "$art" 2026-05-01 decision "Use REST."
+  _run "$art" >/dev/null 2>&1
+  _supersede "$art" "$(awk '/^- id:/ {print $3}' "$art/memory/decisions.md")"
+  out=$(PATH="$bin:$PATH" _run "$art" 2>&1)
+  assert_contains "$out" "Superseded: 1."
+  assert_file_contains "$art/memory/decisions.md" "    [superseded by mem_beef0002]"
+  out=$(PATH="$bin:$PATH" _run "$art" 2>&1)
+  assert_contains "$out" "Superseded: 0." "nothing is counted when nothing is written"
+}
+
+test_superseded_entry_is_not_curated_again() {
+  local art before; art=$(_fresh_art)
+  _daily_high "$art" 2026-05-01 decision "Use REST."
+  _run "$art" >/dev/null 2>&1
+  _supersede "$art" "$(awk '/^- id:/ {print $3}' "$art/memory/decisions.md")"
+  _run "$art" >/dev/null 2>&1
+  before=$(cat "$art/memory/decisions.md")
+  _run "$art" >/dev/null 2>&1
+  _run "$art" --single-shot "$art/memory/2026-05-01.md" >/dev/null 2>&1
+  assert_eq "$before" "$(cat "$art/memory/decisions.md")" "later runs change nothing"
+  assert_eq "1" "$(grep -c 'Use REST' "$art/memory/decisions.md")"
+  assert_file_not_contains "$art/MEMORY.md" "Use REST." "a superseded decision is not listed as current"
+  assert_file_contains "$art/MEMORY.md" "- mem_beef0002 (2026-06-01) — Use GraphQL."
+}
+
+test_entry_edited_in_l3_is_not_curated_again() {
+  local art; art=$(_fresh_art)
+  _daily_high "$art" 2026-05-01 decision "Use REST."
+  _run "$art" >/dev/null 2>&1
+  local f="$art/memory/decisions.md" s; s=$(cat "$f")
+  printf '%s\n' "${s/Use REST./Use REST, except for uploads.}" > "$f"
+  _run "$art" >/dev/null 2>&1
+  assert_eq "1" "$(grep -c '^- id:' "$f")" "same id, so the same entry"
+}
+
+test_existing_duplicates_are_repaired() {
+  local art out; art=$(_fresh_art)
+  local f="$art/memory/decisions.md"
+  local e='\n- id: %s\n  decided: 2026-01-01\n  entity_type: decision\n  curated_from: x:%s\n  text: |\n    %s\n'
+  # shellcheck disable=SC2059
+  {
+    printf "$e" mem_dead0001 7-17 "Use REST."
+    printf '    [superseded by mem_beef0002]\n'
+    printf "$e" mem_dead0001 7-18 "Use REST."
+    printf "$e" mem_aaaa0003 1-2 "First wording."
+    printf "$e" mem_aaaa0003 1-3 "Edited wording."
+    printf '\n## Notes\nkept by hand\n'
+  } >> "$f"
+  local before; before=$(cat "$f")
+  out=$(_run "$art" --dry-run 2>&1)
+  assert_contains "$out" "drop duplicate mem_dead0001"
+  assert_eq "$before" "$(cat "$f")" "dry-run writes nothing"
+  out=$(_run "$art" 2>&1)
+  assert_contains "$out" "Duplicates removed: 1."
+  assert_eq "1" "$(grep -c 'mem_dead0001' "$f")" "one block per id"
+  assert_file_contains "$f" "[superseded by mem_beef0002]" "the tagged copy is the one kept"
+  assert_file_contains "$f" "Edited wording." "same id, different text: both left alone"
+  assert_file_contains "$f" "First wording."
+  assert_file_contains "$f" "kept by hand" "text after the entries survives"
+}
+
+test_crlf_files_are_curated_like_lf_ones() {
+  local art; art=$(_fresh_art)
+  _daily_high "$art" 2026-05-01 decision "Use REST."
+  _daily "$art" 2026-05-01 tool "Seen twice."
+  _daily "$art" 2026-05-02 tool "Seen twice."
+  local f s
+  f="$art/memory/2026-05-01.md"   # 05-02 stays LF
+  s=$(cat "$f"); printf '%s\r\n' "${s//$'\n'/$'\r\n'}" > "$f"
+  _run "$art" >/dev/null 2>&1
+  assert_file_contains "$art/memory/decisions.md" "Use REST." "high-confidence entry from a CRLF file"
+  assert_file_contains "$art/memory/system.md" "Seen twice." "2-strike across CRLF and LF files"
+  assert_eq "0" "$(grep -c $'\r' "$art/memory/decisions.md")" "no CR carried into L3"
+  # L3 itself in CRLF: still no second copy, and the tag keeps the line ending.
+  f="$art/memory/decisions.md"
+  _supersede "$art" "$(awk '/^- id:/ {print $3}' "$f")"
+  s=$(cat "$f"); printf '%s\r\n' "${s//$'\n'/$'\r\n'}" > "$f"
+  _run "$art" >/dev/null 2>&1; _run "$art" >/dev/null 2>&1
+  assert_eq "2" "$(grep -c '^- id:' "$f")"
+  assert_file_contains "$f" $'[superseded by mem_beef0002]\r'
+}
+
+test_id_hashing_keeps_line_endings() {
+  have_python || { skip_test "python3 absent — id hashing is a no-op by design"; return; }
+  local a b; a=$(_fresh_art); b=$(_fresh_art)
+  _daily "$a" 2026-05-01 pattern "Prefer composition."
+  local s; s=$(cat "$a/memory/2026-05-01.md")
+  printf '%s\r\n' "${s//$'\n'/$'\r\n'}" > "$b/memory/2026-05-01.md"
+  _run "$a" >/dev/null 2>&1; _run "$b" >/dev/null 2>&1
+  assert_eq "0" "$(grep -c $'\r' "$a/memory/2026-05-01.md")" "LF stays LF"
+  assert_eq "$(grep -c '' "$b/memory/2026-05-01.md")" "$(grep -c $'\r' "$b/memory/2026-05-01.md")" "CRLF stays CRLF"
+  assert_eq "$(grep '^- id:' "$a/memory/2026-05-01.md")" "$(grep '^- id:' "$b/memory/2026-05-01.md" | tr -d '\r')" "same id either way"
 }
 
 run_tests "$@"

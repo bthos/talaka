@@ -10,6 +10,24 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — memory promotion on Windows; archiving a folder that is held open
+
+- **A superseded decision stays superseded (#134).** `promote.sh` no longer curates an
+  entry again once its text carries the `[superseded by …]` tag or was edited in L3. The
+  next run removes the duplicates already written: two blocks with one id and the same
+  text become one. `MEMORY.md` no longer lists superseded entries as current, and its
+  high-confidence lists show each entry's id.
+- **`supersedes:` works without python (#133).** With the Windows Store `python3` stub the
+  step wrote nothing and still reported `Superseded: 2`. It now runs in awk, and the
+  number counts entries actually tagged.
+- **CRLF memory files are curated like LF ones (#135)**, and hashing ids no longer turns
+  LF files into CRLF on Windows.
+- **Closing work survives a folder that is held open (#136).** The new
+  `shared/project/tools/archive-move.sh` retries the rename, then copies, compares and
+  deletes. `side-task.sh` and Zlydni use it. A `close` that still cannot archive leaves
+  the status and log unchanged, so it can be run again.
+- **No vertical scrollbar on the dashboard drawer's tabs.**
+
 ### Fixed — commits never discard work; field reports never leak a path
 
 - **Zlydni can no longer throw away uncommitted work (#130).** After an `index.lock`
