@@ -213,7 +213,7 @@ Each skill bundles its own script. Shared scripts live under `talaka/shared/<cat
 | `.claude/skills/patterns-adapting/new-adaptation.sh <slug>` | patterns-adapting | Creates `.tlk/features/YYYY-MM-DD-adapt-<slug>/` with `research-brief.md`, `adaptation.md`, `handoff-log.md` skeletons |
 | `.claude/skills/contradictions-resolving/new-session.sh <slug> [feature-path]` | contradictions-resolving | Writes the TRIZ worksheet `triz-<slug>.md` into the feature folder given, or — standalone — creates `.tlk/features/YYYY-MM-DD-triz-<slug>/` with the worksheet and `handoff-log.md`. Never overwrites |
 | `.claude/skills/contradictions-resolving/run-evals.sh [--skill-file F] [case…]` | maintainers | Runs the skill's hand-written evals (`evals/*.md`) through the kit's `generate.sh` and `judge.sh`: `[1]`/`[0]` per case, then `SCORE=`. Exit 1 on a failed case, 3 on a broken judge or generator |
-| `.claude/skills/research-briefing/new-research.sh <slug>` | research-briefing | Creates `.tlk/features/YYYY-MM-DD-research-<slug>/` with `research-brief.md` (verified findings + single recommended approach) and `handoff-log.md` |
+| `.claude/skills/research-briefing/new-research.sh <slug>` | research-briefing | Creates `.tlk/research/YYYY-MM-DD-<slug>/` with `research-brief.md` (verified findings + single recommended approach) and `handoff-log.md` |
 
 ### Shared tools
 

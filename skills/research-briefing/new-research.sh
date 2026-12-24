@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Creates a new task-research feature folder under .tlk/features/ (research- prefix).
+# Creates a new research folder under .tlk/research/ with today's date prefix.
+# Research is not a feature: nothing is built in this folder.
 # Usage: .claude/skills/research-briefing/new-research.sh <slug>
 # Example: .claude/skills/research-briefing/new-research.sh matrix-scrape-pagination
 # Run from project root.
@@ -15,8 +16,8 @@ fi
 SLUG="$1"
 DATE=$(date +%Y-%m-%d)
 ARTEFACTS="${ARTEFACTS_DIR:-.tlk}"
-FEATURE_DIR="$ARTEFACTS/features/${DATE}-research-${SLUG}"
-RESEARCH_ID="${DATE}-research-${SLUG}"
+RESEARCH_DIR="$ARTEFACTS/research/${DATE}-${SLUG}"
+RESEARCH_ID="${DATE}-${SLUG}"
 
 # Locate template directory — supports both kit-submodule path and installed-skill path.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -29,14 +30,14 @@ else
   exit 2
 fi
 
-if [ -d "$FEATURE_DIR" ]; then
-  echo "Research folder already exists: $FEATURE_DIR"
-  echo "FEATURE_PATH=$FEATURE_DIR"
+if [ -d "$RESEARCH_DIR" ]; then
+  echo "Research folder already exists: $RESEARCH_DIR"
+  echo "RESEARCH_PATH=$RESEARCH_DIR"
   echo "RESEARCH_ID=$RESEARCH_ID"
   exit 0
 fi
 
-mkdir -p "$FEATURE_DIR"
+mkdir -p "$RESEARCH_DIR"
 
 # Render templates with simple substitution.
 for f in research-brief handoff-log; do
@@ -44,13 +45,13 @@ for f in research-brief handoff-log; do
     sed -e "s|{{SLUG}}|${SLUG}|g" \
         -e "s|{{DATE}}|${DATE}|g" \
         -e "s|{{RESEARCH_ID}}|${RESEARCH_ID}|g" \
-        "$TPL/${f}.md" > "$FEATURE_DIR/${f}.md"
+        "$TPL/${f}.md" > "$RESEARCH_DIR/${f}.md"
   fi
 done
 
-echo "Created: $FEATURE_DIR"
+echo "Created: $RESEARCH_DIR"
 echo "  research-brief.md (verified findings + single recommended approach — fill this in)"
 echo "  handoff-log.md    (workers append return entries here)"
 echo ""
-echo "FEATURE_PATH=$FEATURE_DIR"
+echo "RESEARCH_PATH=$RESEARCH_DIR"
 echo "RESEARCH_ID=$RESEARCH_ID"

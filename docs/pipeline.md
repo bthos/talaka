@@ -108,20 +108,25 @@ See `.tlk/PIPELINE.md` (Coordinator Protocol section) — referenced from `CLAUD
 
 ## Feature artifacts
 
-All feature work lives under `.tlk/`:
+All work lives under `.tlk/`, one `YYYY-MM-DD-slug/` folder per piece:
 
 ```
 .tlk/
-├── features/
-│   └── YYYY-MM-DD-feature-name/   ← active feature (spec, UX, tech plan, handoffs)
-└── archive/
-    ├── features/
-    │   └── YYYY-MM-DD-feature-name/   ← completed features (moved by Zlydni after commit)
-    └── debug/
-        └── YYYY-MM-DD-slug/           ← closed investigations (moved by Yaga)
+├── features/      ← spec, UX, tech plan, handoffs; archived by Zlydni after the commit
+├── side-tasks/    ← brief, log, outcome; archived by side-task.sh close
+├── goals/         ← /loop goals; archived by the coordinator at Status: done
+├── debug/         ← investigations; archived by Yaga
+├── audits/        ← ranked findings; archived once all are fixed or dismissed
+├── maps/          ← codebase maps; archived when a newer one replaces them
+├── research/      ← research briefs; archived once the feature planned from one is committed
+└── archive/       ← the same seven folders, for finished work
 ```
 
+`.tlk/PIPELINE.md` → *Artefact folders* has the full table: who creates each kind, and when it counts as finished.
+
 The archive keeps one folder per kind, and the kit's tools read only this layout. Features archived before it, directly under `.tlk/archive/`, are moved into `archive/features/` by migration `001-archive-features` on the next `update.sh` (or one run of `init.sh`). A name that already exists under `features/` is left in place with a warning, never merged or overwritten.
+
+Research that `/research-briefing` kept under `features/<date>-research-<slug>/` moves to `research/` by migration `004-research-folder`, unless a feature grew in that folder.
 
 requirements-eliciting creates the feature folder automatically when starting a new spec.
 

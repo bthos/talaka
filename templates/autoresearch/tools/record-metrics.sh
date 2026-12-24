@@ -57,10 +57,9 @@
 # and cost are recorded as null ("source":"none") — never as a made-up number.
 #
 # --feature must name a directory that already exists. A bare slug
-# (2026-04-30-foo) is resolved against .tlk/features, .tlk/archive/features,
-# .tlk/side-tasks, .tlk/archive/side-tasks, .tlk/audits and .tlk/goals; a
-# .tlk/features/<slug> (or .tlk/side-tasks/<slug>) path already archived falls
-# back to its .tlk/archive/ counterpart. A side-task path is a --feature like any
+# (2026-04-30-foo) is resolved against every work folder of .tlk/ (WORK_ROOTS
+# below) and its .tlk/archive/ counterpart; a .tlk/<folder>/<slug> path already
+# archived falls back to .tlk/archive/<folder>/<slug>. A side-task path is a --feature like any
 # other, so its cost stays measured. An unresolvable --feature is an error — the
 # row is never written to a freshly created directory.
 #
@@ -265,17 +264,25 @@ fi
 #
 #   1. the path as given, if it is a directory
 #   2. archive race: .tlk/features/<slug> already moved to .tlk/archive/features/<slug>
-#      (likewise .tlk/side-tasks/<slug> → .tlk/archive/side-tasks/<slug>)
+#      (likewise for every other work folder)
 #   3. bare slug: look it up under the known artefact roots
 # ---------------------------------------------------------------------------
+# Kept equal to KIT_WORK_ROOTS (shared/lifecycle/tools/artefacts-dir.sh): this
+# script is copied into projects and stands alone.
+WORK_ROOTS="features side-tasks goals debug audits maps research"
 resolved=""
 if [ -d "$feature" ]; then
   resolved="$feature"
 else
-  case "$feature" in
-    */side-tasks/*) archived="${feature/\/side-tasks\//\/archive\/side-tasks\/}" ;;
-    *)              archived="${feature/\/features\//\/archive\/features\/}" ;;
-  esac
+  feature="${feature%/}"; archived="$feature"
+  parent="${feature%/*}"                       # …/.tlk/<folder>
+  if [ "$parent" != "$feature" ]; then
+    case "$parent" in */archive/*) ;; */*)
+      case " $WORK_ROOTS " in
+        *" ${parent##*/} "*) archived="${parent%/*}/archive/${parent##*/}/${feature##*/}" ;;
+      esac ;;
+    esac
+  fi
   if [ "$archived" != "$feature" ] && [ -d "$archived" ]; then
     echo "record-metrics: '$feature' not found — feature already archived; appending to '$archived'" >&2
     resolved="$archived"
@@ -287,12 +294,12 @@ else
     case "$ARTEFACTS" in
       "$PROJECT_ROOT"/*) art_prefix="${ARTEFACTS#"$PROJECT_ROOT"/}" ;;
     esac
-    for candidate in "$art_prefix/features/$feature" "$art_prefix/archive/features/$feature" \
-                     "$art_prefix/side-tasks/$feature" "$art_prefix/archive/side-tasks/$feature" \
-                     "$art_prefix/audits/$feature" "$art_prefix/goals/$feature"; do
-      [ -d "$candidate" ] || continue
-      resolved="$candidate"
-      break
+    for root in $WORK_ROOTS; do
+      for candidate in "$art_prefix/$root/$feature" "$art_prefix/archive/$root/$feature"; do
+        [ -d "$candidate" ] || continue
+        resolved="$candidate"
+        break 2
+      done
     done
   fi
 fi
@@ -301,7 +308,7 @@ if [ -z "$resolved" ]; then
   {
     echo "record-metrics: --feature '$feature' does not resolve to an existing directory."
     echo "  Tried: '$feature', its /archive/ counterpart, and"
-    echo "         ${art_prefix:-$ARTEFACTS}/{features,archive/features,side-tasks,archive/side-tasks,audits,goals}/$feature"
+    echo "         ${art_prefix:-$ARTEFACTS}/{,archive/}{${WORK_ROOTS// /,}}/$feature"
     echo "  Pass a real feature path (e.g. .tlk/features/<slug>) — refusing to create it,"
     echo "  because an invented path orphans this row where nothing will ever read it."
   } >&2

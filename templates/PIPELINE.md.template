@@ -24,9 +24,9 @@ project root/
 │   ├── PIPELINE.md                ← canonical pipeline (kit-managed; refreshed on init)
 │   ├── PROJECT.md                 ← project-specific config (you edit this)
 │   ├── memory/                    ← layered memory (auto-managed)
-│   ├── features/                  ← active feature folders (created per /requirements-eliciting)
-│   ├── archive/features/<slug>/   ← completed features (moved by Zlydni)
-│   ├── archive/debug/<slug>/      ← closed investigations (moved by Yaga)
+│   ├── features/ side-tasks/ goals/ debug/ audits/ maps/ research/
+│   │                              ← work in flight, one folder per piece (see Artefact folders)
+│   ├── archive/<same name>/       ← finished work, one folder per kind
 │   └── scratch/                   ← ephemeral runtime files (auto-managed)
 ├── CLAUDE.md                      ← Claude Code entry-point with managed include block
 ├── AGENTS.md                      ← cross-IDE entry-point with the same include block
@@ -448,7 +448,29 @@ Append a start entry to `handoff-log.md` first, progress entries as you hit chec
 
 That last line is not boilerplate — restate it in every invocation.
 
-**Feature path rule:** All feature artifacts live in `.tlk/features/YYYY-MM-DD-feature-name/`. The coordinator includes this path in every invocation so the worker knows where to read/write. When the feature is complete, Zlydni moves the folder to `.tlk/archive/features/`. The archive keeps one folder per kind (`features/`, `debug/`); `init.sh` moves features archived under the older flat layout into `features/`.
+**Feature path rule:** All feature artifacts live in `.tlk/features/YYYY-MM-DD-feature-name/`. The coordinator includes this path in every invocation so the worker knows where to read/write. When the feature is complete, Zlydni moves the folder to `.tlk/archive/features/`. Standalone research, a map or an audit is not a feature: when a build follows from one, open a feature folder for it (`new-feature.sh`) and pass the brief's, map's or audit's path alongside.
+
+### Artefact folders
+
+Each piece of work is one `YYYY-MM-DD-<slug>/` folder under `.tlk/`. Finished, it moves whole to `.tlk/archive/<same folder>/`.
+
+| Folder | Holds | Created by | Finished when | Archived by |
+|---|---|---|---|---|
+| `features/` | spec, UX, tech plan, handoff log; also `/cli-designing` and `/patterns-adapting` designs, which are built in place | `new-feature.sh` and the design skills | committed | Zlydni |
+| `side-tasks/` | brief, log, outcome | `side-task.sh new` | closed or promoted | `side-task.sh` |
+| `goals/` | goal, log, summary of a `/loop` goal | coordinator | `summary.md` says `Status: done` | coordinator |
+| `debug/` | hypotheses, instrumentation, findings | `/bugs-diagnosing` or Yaga | instrumentation stripped | Yaga |
+| `audits/` | ranked findings | `/consistency-auditing` | every finding is fixed or dismissed by the user | coordinator |
+| `maps/` | codebase map | `/codebase-mapping` | a newer map of the same area replaces it | coordinator |
+| `research/` | research brief | `/research-briefing` | the feature planned from it is committed, or the user drops the idea | coordinator |
+
+Where the table says coordinator, that is you, right after the event named:
+
+```bash
+bash talaka/shared/project/tools/archive-move.sh .tlk/<folder>/<slug> .tlk/archive/<folder>/<slug>
+```
+
+It never overwrites. If it fails, nothing changed: say so and carry on.
 
 ### Per-Worker Invocation Checklists
 
@@ -457,7 +479,7 @@ What the coordinator must include when launching each worker:
 **→ ux-designing:** Spec path. Open questions. Deferred decisions. Feature path.
 **→ mockups-creating:** UX path. States matrix per screen. Key decisions. Feature path.
 **→ Mokash:** Feature path. Spec/UX/tech-plan paths. "What was built" (post-build). Doc scope: README | API | user guide | all.
-**→ architecture-planning:** Feature path. Spec + UX paths. For a fix loop: failing test names, error output, affected files.
+**→ architecture-planning:** Feature path. Spec + UX paths. Research brief path, when there is one. For a fix loop: failing test names, error output, affected files.
 **→ Bagnik (test gate):** Feature path. Arch path. Test paths. Coverage summary. Known gaps. AC-to-test map path. Expected red, when architecture-planning wrote red-first tests. **State the context explicitly — "test gate".**
 **→ Bagnik (code QA):** Feature path. "What was built". Changed files. New storage/API surface. Tech plan path. Divergences. Which tests Cmok ran (its focused set) so Bagnik knows what is unverified. **State the context explicitly — "code QA".**
 **→ Cmok (build):** Feature path. Spec, UX, tech plan paths. Bagnik's test-gate result, with its Expected red tests. Say so explicitly if you want a full-suite run instead of Cmok's focused set — otherwise it runs focused tests only.
@@ -570,7 +592,7 @@ Promotion seeds the new feature with the brief (`side-task-brief.md`), the outco
 
 The routing table above covers *build this thing*. The goal loop covers everything else the kit can do: mapping an unfamiliar codebase, auditing a corpus for drift, challenging an approach before it is locked, researching before planning, ratcheting the agents themselves. Those techniques exist and almost never get invoked, because nothing routes to them.
 
-The protocol lives at **`.claude/loop.md`** (installed by `init.sh`), which is the default prompt of Claude Code's bundled **`/loop`**: a `/loop` with no prompt runs it on every iteration, and a `/loop <prompt>` ignores it. It works one goal at a time, one `/loop` iteration per protocol iteration: settle which goal → assess → pick ONE technique from its menu → invoke it → read its return entry → log → decide. Artifacts land in `.tlk/goals/<YYYY-MM-DD>-<slug>/`.
+The protocol lives at **`.claude/loop.md`** (installed by `init.sh`), which is the default prompt of Claude Code's bundled **`/loop`**: a `/loop` with no prompt runs it on every iteration, and a `/loop <prompt>` ignores it. It works one goal at a time, one `/loop` iteration per protocol iteration: settle which goal → assess → pick ONE technique from its menu → invoke it → read its return entry → log → decide. Artifacts land in `.tlk/goals/<YYYY-MM-DD>-<slug>/`, and a goal that is done moves to `.tlk/archive/goals/`.
 
 Same rules as the pipeline, no exceptions: the coordinator invokes, workers log and return, nothing ships without Bagnik, and the loop writes code only through `@cmok` → `@bagnik` → `@zlydni`. `/loop 8h` over an open goal makes it a scheduled maintenance pass — read-only and self-improving techniques only.
 

@@ -68,7 +68,7 @@ It reads the criteria from `spec.md` and the map from `tech-plan.md`, and checks
 
 ## Feature Path
 
-When handoff specifies a feature path (`.tlk/features/YYYY-MM-DD-feature-name/`), write tech plan and architecture docs there. Include this path in handoffs.
+When handoff specifies a feature path (`.tlk/features/YYYY-MM-DD-feature-name/`), write tech plan and architecture docs there. Include this path in handoffs. A research brief may live outside it, in `.tlk/research/<date>-<slug>/research-brief.md`: read it, and write nothing there.
 
 ## Fix Loop (test gate failure)
 

@@ -114,6 +114,10 @@ if (Test-Path $tlkDir) {
         $hasUx   = Test-Path (Join-Path $featPath "ux-design.md")
         $hasTech = Test-Path (Join-Path $featPath "tech-plan.md")
 
+        # Designed by /patterns-adapting or /cli-designing: that design is the spec.
+        $hasDesign = (Test-Path (Join-Path $featPath "adaptation.md")) -or (Test-Path (Join-Path $featPath "scorecard.md"))
+        if (-not $hasSpec -and $hasDesign) { $hasSpec = $true; $hasUx = $true }
+
         if     (-not $hasSpec) { $stage = "SPEC" }
         elseif (-not $hasUx)   { $stage = "UX" }
         elseif (-not $hasTech) { $stage = "ARCH" }

@@ -347,4 +347,15 @@ test_a_window_that_reset_mid_run_is_not_recorded() {
   assert_eq '{"7d":[20,21]}' "$(printf '%s' "$row" | jq -c '.limits')" "the 5h window reset, so only 7d is kept"
 }
 
+test_every_work_folder_and_its_archive_resolve() {
+  local proj r; proj=$(make_tmp_project)
+  for r in features side-tasks goals debug audits maps research; do
+    mkdir -p "$proj/.tlk/$r/2026-08-10-live-$r" "$proj/.tlk/archive/$r/2026-08-10-old-$r"
+    _run "$proj" --feature "2026-08-10-live-$r" --agent cmok >/dev/null 2>&1 || fail "$r: slug not resolved"
+    assert_file_exists "$proj/.tlk/$r/2026-08-10-live-$r/metrics.jsonl" "$r: bare slug"
+    _run "$proj" --feature ".tlk/$r/2026-08-10-old-$r" --agent cmok >/dev/null 2>&1 || fail "$r: archived path not resolved"
+    assert_file_exists "$proj/.tlk/archive/$r/2026-08-10-old-$r/metrics.jsonl" "$r: live path of an archived folder"
+  done
+}
+
 run_tests "$@"

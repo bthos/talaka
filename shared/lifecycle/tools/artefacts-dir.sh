@@ -30,6 +30,13 @@
 #
 # grep, not jq: this runs on every tool start and jq is optional.
 
+# The folders under .tlk/ that hold work, one <date>-<slug>/ each; finished work
+# moves to archive/<same name>/. PIPELINE.md → "Artefact folders" says who
+# creates and who archives each. tests/lint/structure.test.sh keeps that table,
+# the dashboard and the tools copied into projects in step with this list.
+# shellcheck disable=SC2034
+KIT_WORK_ROOTS="features side-tasks goals debug audits maps research"
+
 kit_saved_env_in() {   # kit_saved_env_in FILE NAME — the same, for one file
   local line
   [ -f "$1" ] || return 1

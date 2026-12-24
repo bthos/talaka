@@ -453,4 +453,42 @@ test_tlk_action_texts_have_no_field_separator() {
   [ -z "$bad" ] || fail "kit.sh registry text contains '|': $bad"
 }
 
+test_work_folder_lists_agree() {
+  # KIT_WORK_ROOTS (artefacts-dir.sh) is the list; the standalone copies, the
+  # PIPELINE.md table and the dashboard must name the same folders.
+  local want f got r
+  want=$(sed -n 's/^KIT_WORK_ROOTS="\(.*\)"$/\1/p' "$KIT_ROOT/shared/lifecycle/tools/artefacts-dir.sh")
+  [ -n "$want" ] || { fail "KIT_WORK_ROOTS not found"; return; }
+  for f in record-metrics.sh estimate.sh; do
+    got=$(sed -n 's/^WORK_ROOTS="\(.*\)"$/\1/p' "$KIT_ROOT/templates/autoresearch/tools/$f")
+    assert_eq "$want" "$got" "WORK_ROOTS in $f"
+  done
+  got=$(awk '/^### Artefact folders/ { on = 1; next } on && /^###? / { exit }
+             on && /^\| `/ { split($0, c, "`"); sub("/", "", c[2]); printf "%s%s", sep, c[2]; sep = " " }' \
+        "$KIT_ROOT/templates/PIPELINE.md.template")
+  assert_eq "$want" "$got" "PIPELINE.md → Artefact folders"
+  for r in $want; do
+    grep -E '^for d in ' "$KIT_ROOT/dashboard/tools/snapshot.sh" | grep -qw -- "$r" || fail "snapshot.sh does not collect $r/"
+  done
+}
+
+test_loop_archives_closed_goals_and_lists_open_ones() {
+  # The snippet a bare /loop runs, straight out of loop.md.
+  local proj out; proj=$(make_tmp_project)
+  mkdir -p "$proj/talaka/shared/project/tools"
+  cp "$KIT_ROOT/shared/project/tools/archive-move.sh" "$proj/talaka/shared/project/tools/"
+  local g="$proj/.tlk/goals" n
+  for n in done paused running; do mkdir -p "$g/2026-01-01-$n"; echo "# Goal: $n" > "$g/2026-01-01-$n/goal.md"; done
+  echo "Status: done" > "$g/2026-01-01-done/summary.md"
+  printf 'Status: paused\nReason: budget spent\n' > "$g/2026-01-01-paused/summary.md"
+  awk '/^for d in \.tlk\/goals/ { on = 1 } on && /^```/ { exit } on' "$KIT_ROOT/templates/loop.md.template" > "$proj/snippet.sh"
+  out=$(cd "$proj" && bash snippet.sh 2>&1)
+  assert_file_exists "$proj/.tlk/archive/goals/2026-01-01-done/summary.md" "a closed goal is archived"
+  if [ -e "$g/2026-01-01-done" ]; then fail "a closed goal is still in goals/"; fi
+  assert_contains "$out" "goals/2026-01-01-paused/" "a paused goal stays open"
+  assert_contains "$out" "budget spent" "with its reason"
+  assert_contains "$out" "goals/2026-01-01-running/" "a goal with no summary stays open"
+  assert_not_contains "$out" "2026-01-01-done" "a closed goal is not offered"
+}
+
 run_tests "$@"

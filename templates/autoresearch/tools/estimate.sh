@@ -166,14 +166,19 @@ if [ -f "$GLOBAL_PRICES" ] && ! jq empty "$GLOBAL_PRICES" >/dev/null 2>&1; then
 fi
 if [ ! -f "$GLOBAL_PRICES" ]; then _null_json; GLOBAL_PRICES=$_NULL_JSON; fi
 
+# Kept equal to KIT_WORK_ROOTS (shared/lifecycle/tools/artefacts-dir.sh): this
+# script is copied into projects and stands alone.
+WORK_ROOTS="features side-tasks goals debug audits maps research"
+
 # --- A feature path or bare slug → its folder (not named `resolve`: some
 # harness shells ship a builtin by that name that wins, issue #82) -------------
 feature_dir() {
-  local f="$1" c
+  local f="$1" c a
   [ -d "$f" ] && { printf '%s' "${f%/}"; return 0; }
-  for c in "$ARTEFACTS/features/$f" "$ARTEFACTS/side-tasks/$f" "$ARTEFACTS/goals/$f" \
-           "$ARTEFACTS/archive/features/$f" "$ARTEFACTS/archive/side-tasks/$f"; do
-    [ -d "$c" ] && { printf '%s' "$c"; return 0; }
+  for a in "" archive/; do
+    for c in $WORK_ROOTS; do
+      [ -d "$ARTEFACTS/$a$c/$f" ] && { printf '%s' "$ARTEFACTS/$a$c/$f"; return 0; }
+    done
   done
   return 1
 }
