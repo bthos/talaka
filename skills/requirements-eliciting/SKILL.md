@@ -138,7 +138,7 @@ bash talaka/memory/tools/log.sh --type project      "Reusable project fact: <…
 
 - `--confidence high` lands the fact in L3 immediately (treat as a rule); omit it for advisory facts that should wait for the 2-strike rule.
 - Record in-flight decisions as you go: `bash talaka/memory/tools/session.sh decision "Chose X over Y because …"`.
-- To supersede a prior decision, log it then add `supersedes: mem_<id>` to the new L3 entry (the resolver tags the old one rather than deleting it).
+- To supersede a prior decision, log the new one with `--supersedes mem_<id>` (the old entry's id in `.tlk/memory/decisions.md`). The old one is tagged, not deleted.
 
 ## Collecting Deferred Decisions
 
@@ -148,7 +148,7 @@ When starting work on a feature (or periodically), run:
 bash talaka/shared/deferred/tools/collect-deferred.sh
 ```
 
-This surfaces all open deferred decisions across features and marks them as `collected`. Review each and either:
+This surfaces all open deferred decisions across features, archived ones included, and marks them as `collected`. Review each and either:
 - Resolve by updating the spec and marking status as `resolved` in `deferred.md`
 - Re-open by changing status back to `open` if not yet actionable
 

@@ -10,6 +10,23 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Fixed — reports from Windows projects
+
+- **No endless loop from a subfolder (#145).** `session.sh`, `log.sh` and `tlk` stop at the
+  drive when `$PWD` is a Windows path. Run `tlk update` to refresh the installed `tlk`.
+- **Settings installers work where jq cannot open the shell's path (#144).** They read
+  `.claude/settings.local.json` on stdin. The init/update summary says `failed` for a
+  component whose installer failed.
+- **A version file without a version is reported (#138).** `validate-config.sh` warns about it
+  and `bump-version.sh` says how to fix the setting.
+- **`collect-deferred.sh` also reads archived features (#132)** and files with CRLF endings.
+  The first run after this update may list decisions deferred long ago.
+
+### Added — `log.sh --supersedes mem_<id>` (#131)
+
+- Replaces a decision without editing `decisions.md` by hand: the id is carried into L3 and the
+  old entry is tagged.
+
 ### Fixed — kit scripts that only worked with GNU tools
 
 - **`collect-deferred.sh` marks decisions as collected on macOS.** Its `sed -i` failed there.
