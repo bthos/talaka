@@ -123,7 +123,9 @@ if [ "$DRY_RUN" = true ]; then
   warn "(dry-run: decisions NOT marked as collected)"
 else
   for f in "${COLLECTED_FILES[@]}"; do
-    sed -i 's/^\(- \*\*Status:\*\*\) open$/\1 collected/' "$f"
+    # -i.bak + rm: a bare -i takes the script as its suffix on macOS
+    sed -i.bak 's/^\(- \*\*Status:\*\*\) open$/\1 collected/' "$f"
+    rm -f "$f.bak"
   done
   success "Marked as 'collected' — will not appear in next run"
 fi

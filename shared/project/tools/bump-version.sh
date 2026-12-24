@@ -98,7 +98,7 @@ bump_toml_file() {
   fi
 
   local current
-  current=$(grep -m1 '^version\s*=' "$file" | grep -o '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*' || true)
+  current=$(grep -m1 '^version[[:space:]]*=' "$file" | grep -o '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*' || true)
 
   if [ -z "$current" ]; then
     echo "  SKIP $file — no version field found"
@@ -125,7 +125,7 @@ bump_toml_file() {
     new_version="$major.$((minor + 1)).0"
   fi
 
-  sed -i.bak "s/^version\s*=\s*\"$current\"/version = \"$new_version\"/" "$file"
+  sed -i.bak "s/^version[[:space:]]*=[[:space:]]*\"$current\"/version = \"$new_version\"/" "$file"
   rm -f "${file}.bak"
 
   echo "  $file: $current → $new_version"

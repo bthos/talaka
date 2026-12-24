@@ -401,6 +401,21 @@ test_no_shell_function_named_resolve() {
   [ -z "$hits" ] || fail "shell function named resolve (shadowed in some harnesses): $hits"
 }
 
+test_no_gnu_only_text_tools_in_scripts() {
+  # BSD sed (macOS) takes the word after a bare -i as the backup suffix and
+  # does not know \s, \w or \b; BSD grep has no -P. Each one passes on Linux
+  # and Git Bash and then fails, or silently does nothing, on a Mac.
+  local f hits=""
+  while IFS= read -r f; do
+    case "$f" in tests/*) continue ;; esac
+    hits+=$(awk -v f="$f" '
+      /^[[:space:]]*#/ { next }
+      /sed -i[[:space:]]/ || /grep -[a-zA-Z]*P/ || /sed [^|]*\\[swbSWB]/ { print f ":" FNR ": " $0 }
+    ' "$KIT_ROOT/$f")
+  done < <(git -C "$KIT_ROOT" ls-files -- '*.sh')
+  assert_eq "" "$hits" "use sed -i.bak + rm, [[:space:]], grep -E"
+}
+
 test_tracked_shell_scripts_are_executable() {
   # The mode git records is what every clone gets. On Windows (core.fileMode=false)
   # a new script is added as 100644 no matter what, and CI then fails far from

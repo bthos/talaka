@@ -169,7 +169,7 @@ score_variant() {
 }
 
 # Read λ from the project's program.md
-LAMBDA=$(grep -E '^λ\s*=\s*' "$PROGRAM" | head -n1 | sed -E 's/.*=\s*//' || true)
+LAMBDA=$(grep -E '^λ[[:space:]]*=' "$PROGRAM" | head -n1 | sed -E 's/.*=[[:space:]]*//' || true)
 LAMBDA="${LAMBDA:-0.3}"
 
 # A broken judge or generator makes every score meaningless, so restore the

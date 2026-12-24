@@ -50,5 +50,5 @@ echo "Target: 3 always-on. Per-session enable rest."
 echo
 echo "=== Recent session token usage (last 7 days) ==="
 find ~/.claude/logs/ -mtime -7 -name "*.log" -exec cat {} + 2>/dev/null \
-  | grep -oP 'input_tokens[":]+\K[0-9]+' \
-  | awk '{ sum += $1; count++ } END { print "Avg input: " sum/count " tokens"; print "Total prompts: " count }'
+  | grep -oE 'input_tokens[":]+[0-9]+' | grep -oE '[0-9]+$' \
+  | awk '{ sum += $1; count++ } END { if (!count) { print "No prompts logged."; exit } print "Avg input: " sum/count " tokens"; print "Total prompts: " count }'

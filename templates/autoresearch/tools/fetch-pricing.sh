@@ -58,7 +58,7 @@ if $CHECK; then
     echo "fetch-pricing: $OUT has never been fetched (seed values only)"
     exit 4
   fi
-  fetched_s=$(date -d "$fetched" +%s 2>/dev/null || echo 0)
+  fetched_s=$(jq -r '(._fetched // "") | try fromdateiso8601 catch 0' "$OUT" 2>/dev/null || echo 0)
   age_d=$(( ( $(date +%s) - fetched_s ) / 86400 ))
   if [ "$fetched_s" -eq 0 ] || [ "$age_d" -gt "$MAX_AGE_DAYS" ]; then
     echo "fetch-pricing: $OUT is ${age_d}d old (max ${MAX_AGE_DAYS}d)"
