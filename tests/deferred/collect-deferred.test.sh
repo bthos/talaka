@@ -57,4 +57,26 @@ test_all_shows_collected_ones_too() {
   assert_contains "$out" "DD-002: drop the shim" "the last entry of a file counts"
 }
 
+test_archived_features_are_collected_too() {
+  # Issue #132: once archived, a feature's open decisions were never seen again.
+  local proj out f; proj=$(make_tmp_project); _feature "$proj" done-one
+  mkdir -p "$proj/.tlk/archive"; mv "$proj/.tlk/features" "$proj/.tlk/archive/features"
+  out=$(_collect "$proj") || fail "collect failed: $out"
+  assert_contains "$out" "[done-one, archived]"
+  assert_contains "$out" "Total: 1 open decision(s) across 1 feature(s)"
+  f="$proj/.tlk/archive/features/done-one/deferred.md"
+  assert_file_not_contains "$f" "**Status:** open"
+}
+
+test_crlf_files_are_collected_and_stay_crlf() {
+  local proj out f; proj=$(make_tmp_project); _feature "$proj" one
+  f="$proj/.tlk/features/one/deferred.md"
+  awk '{ printf "%s\r\n", $0 }' "$f" > "$f.new"; mv "$f.new" "$f"
+  local lines; lines=$(tr -cd '\r' < "$f" | wc -c)
+  out=$(_collect "$proj")
+  assert_contains "$out" "Total: 1 open decision(s)"
+  assert_eq "$lines" "$(tr -cd '\r' < "$f" | wc -c)" "line endings kept"
+  assert_contains "$(_collect "$proj")" "No open deferred decisions found"
+}
+
 run_tests "$@"
