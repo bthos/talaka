@@ -409,34 +409,49 @@ kit_three_way_merge_tree() {
   command -v git &>/dev/null || return 2
   rm -rf "$out"; mkdir -p "$out"
   local union; union=$(kit_mktemp "tlk-union") || return 2
-  {
-    [ -d "$ldir" ] && ( cd "$ldir" && find . -type f )
-    [ -d "$bdir" ] && ( cd "$bdir" && find . -type f )
-    [ -d "$ndir" ] && ( cd "$ndir" && find . -type f )
-  } | LC_ALL=C sort -u > "$union"
+  # A listing that failed must not pass for an empty folder: its files would be
+  # merged as deleted (#141).
+  local d
+  for d in "$ldir" "$bdir" "$ndir"; do
+    [ -d "$d" ] || continue
+    ( cd "$d" && find . -type f ) >> "$union" || return 2
+  done
+  LC_ALL=C sort -u "$union" -o "$union" || return 2
 
-  local conflicts=0 f lf bf nf has_l has_b has_n rc
+  local conflicts=0 f lf bf nf has_l has_b has_n rc of
   while IFS= read -r f; do
     f="${f#./}"
     [ -z "$f" ] && continue
     lf="$ldir/$f"; bf="$bdir/$f"; nf="$ndir/$f"
     has_l=0; has_b=0; has_n=0
     [ -f "$lf" ] && has_l=1; [ -f "$bf" ] && has_b=1; [ -f "$nf" ] && has_n=1
-    mkdir -p "$(dirname "$out/$f")" 2>/dev/null || true
+    of="$out/$f"
+    [ -d "${of%/*}" ] || mkdir -p "${of%/*}" || return 2
     if [ $has_l -eq 1 ] && [ $has_b -eq 1 ] && [ $has_n -eq 1 ]; then
-      kit_three_way_merge "$lf" "$bf" "$nf" "$out/$f"; rc=$?
-      [ $rc -eq 1 ] && conflicts=$((conflicts+1))
-      [ $rc -ge 2 ] && cp "$lf" "$out/$f"           # error → keep local
+      # Only one side changed (most files): a copy, not a merge of ten processes.
+      if cmp -s "$bf" "$nf"; then cp "$lf" "$of" || return 2
+      elif cmp -s "$lf" "$bf"; then cp "$nf" "$of" || return 2
+      else
+        kit_three_way_merge "$lf" "$bf" "$nf" "$of"; rc=$?
+        [ $rc -eq 0 ] || conflicts=$((conflicts+1))
+        # Could not merge (binary, or git failed): local stays and it counts as a
+        # conflict, so the kit's change is parked instead of lost.
+        if [ $rc -ge 2 ]; then cp "$lf" "$of" || return 2; fi
+      fi
     elif [ $has_n -eq 1 ] && [ $has_l -eq 1 ] && [ $has_b -eq 0 ]; then
-      if cmp -s "$lf" "$nf"; then cp "$nf" "$out/$f"
-      else kit_three_way_merge "$lf" /dev/null "$nf" "$out/$f"; [ $? -eq 1 ] && conflicts=$((conflicts+1)); fi
+      if cmp -s "$lf" "$nf"; then cp "$nf" "$of" || return 2
+      else
+        kit_three_way_merge "$lf" /dev/null "$nf" "$of"; rc=$?
+        [ $rc -eq 0 ] || conflicts=$((conflicts+1))
+        if [ $rc -ge 2 ]; then cp "$lf" "$of" || return 2; fi
+      fi
     elif [ $has_n -eq 1 ] && [ $has_l -eq 0 ]; then
       # kit has it, local doesn't: local deleted an unchanged file → keep deleted;
       # otherwise (kit added, or kit changed a file local removed) → take kit.
-      if [ $has_b -eq 1 ] && cmp -s "$bf" "$nf"; then :; else cp "$nf" "$out/$f"; fi
+      if [ $has_b -eq 1 ] && cmp -s "$bf" "$nf"; then :; else cp "$nf" "$of" || return 2; fi
     elif [ $has_n -eq 0 ] && [ $has_l -eq 1 ]; then
       # kit lacks it: kit deleted an unchanged file → drop; else keep local.
-      if [ $has_b -eq 1 ] && cmp -s "$bf" "$lf"; then :; else cp "$lf" "$out/$f"; fi
+      if [ $has_b -eq 1 ] && cmp -s "$bf" "$lf"; then :; else cp "$lf" "$of" || return 2; fi
     fi
   done < "$union"
 

@@ -178,8 +178,66 @@ if [ ! -t 0 ]; then
   $_ni || forward_args+=(--non-interactive)
 fi
 
+# watch_init LIMIT CMD… — run CMD, passing its output on as it comes, and stop it
+# when it prints nothing for LIMIT seconds. On Git Bash a fork can fail so that
+# the child never exits, and bash then waits for it forever (#141, #143).
+# Returns CMD's exit code, 124 when it was stopped.
+#
+# Nothing here starts a process while CMD runs: `read -t` is the clock, so the
+# watch still works when forking is what is broken.
+watch_init() {
+  local limit="$1" fd pid line="" last="" rc=0 stalled=false i; shift
+  # Job control gives CMD its own process group, so all it started can be
+  # stopped with it. A background group may not touch the terminal: with the
+  # signals ignored a prompt there reads "no answer" instead of freezing.
+  trap '' TTIN TTOU
+  set -m
+  coproc INIT { exec "$@" </dev/null; }
+  pid=$INIT_PID
+  exec {fd}<&"${INIT[0]}"
+  set +m
+  # shellcheck disable=SC2064  # $pid is meant to expand now
+  trap "kill -KILL -- -$pid 2>/dev/null; exit 143" TERM INT HUP
+  while :; do
+    if IFS= read -r -t "$limit" -u "$fd" line; then
+      printf '%s\n' "$line"
+      [ -z "$line" ] || last="$line"
+      continue
+    else rc=$?; fi
+    printf '%s' "$line"            # an unfinished last line
+    [ "$rc" -le 128 ] || stalled=true
+    break
+  done
+  if $stalled && kill -0 "$pid" 2>/dev/null; then
+    kill -TERM -- "-$pid" 2>/dev/null
+    for ((i = 0; i < 3; i++)); do  # up to 3 s for its own clean-up
+      IFS= read -r -t 1 -u "$fd" line || [ $? -gt 128 ] || break
+    done
+    kill -KILL -- "-$pid" 2>/dev/null
+    trap - TERM INT HUP
+    printf '\n'
+    err "Update stopped: no output for ${limit}s, so a process it started is stuck."
+    [ -z "$last" ] || info "Last output: ${last#"${last%%[![:space:]]*}"}"
+    info "Run the same command again: what is already updated stays, the rest is done then."
+    info "Slow, not stuck? Raise TALAKA_UPDATE_TIMEOUT (seconds, 0 = no limit)."
+    return 124
+  fi
+  rc=0; wait "$pid" 2>/dev/null || rc=$?
+  trap - TERM INT HUP
+  return "$rc"
+}
+
 # Run the refresh last: init.sh ends with the next action for the agent (a
 # PROJECT.md template change to apply, a kit update to merge into a file you
 # edited), and that must be the last thing on screen.
-exec "$SCRIPT_DIR/shared/lifecycle/tools/init.sh" "${forward_args[@]}"
-
+_init="$SCRIPT_DIR/shared/lifecycle/tools/init.sh"
+kit_env_from_settings "$PROJECT_ROOT" TALAKA_UPDATE_TIMEOUT
+_limit="${TALAKA_UPDATE_TIMEOUT:-120}"
+case "$_limit" in *[!0-9]*) warn "TALAKA_UPDATE_TIMEOUT is not a number of seconds: $_limit — using 120"; _limit=120 ;; esac
+# At a terminal a person sees it hang and has Ctrl-C.
+if [ -t 0 ] || [ -t 1 ] || [ "$((10#$_limit))" -eq 0 ]; then
+  exec "$_init" "${forward_args[@]}"
+fi
+_rc=0
+watch_init "$((10#$_limit))" "$_init" ${forward_args[@]+"${forward_args[@]}"} || _rc=$?
+exit "$_rc"

@@ -12,6 +12,10 @@
 # identical file, rehashing the target would be redundant).
 # shellcheck shell=bash
 
+# A failed copy stops here, before the merge base moves on: with a base newer
+# than the copy, the next update would take the old text for the user's edit.
+_kit_copy_failed() { warn "$1 (could not be written — run the update again)"; }
+
 # Copy kit file into project; record SHA-256 in manifest for teardown.
 # Project-patch blocks (<!-- project-patch:start/end -->) are preserved across
 # overwrites: extracted before copy, re-appended after.
@@ -97,7 +101,7 @@ install_kit_copy_file() {
           manifest_set_hash "$rel_path" "$have"
           info "$label (up to date; local edits kept)"
         else
-          cp "$merged" "$target"
+          cp "$merged" "$target" || { _kit_copy_failed "$label"; return 1; }
           kit_base_write "$rel_path" "$src_file"
           manifest_set_hash "$rel_path" "$(kit_sha256_file "$target")"
           success "$label (merged: kit update + local edits)"
@@ -110,13 +114,13 @@ install_kit_copy_file() {
         fi
         case "$decision" in
           merged)
-            cp "$merged" "$target"
+            cp "$merged" "$target" || { _kit_copy_failed "$label"; return 1; }
             kit_base_write "$rel_path" "$src_file"
             manifest_set_hash "$rel_path" "$(kit_sha256_file "$target")"
             warn "$label (merged WITH CONFLICT MARKERS — resolve <<<<<<< in $rel_path)"
             return 0 ;;
           theirs)
-            rm -f "$target"; cp "$src_file" "$target"
+            rm -f "$target"; cp "$src_file" "$target" || { _kit_copy_failed "$label"; return 1; }
             kit_base_write "$rel_path" "$src_file"
             manifest_set_hash "$rel_path" "$want"
             success "$label (took kit version)"
@@ -148,7 +152,7 @@ install_kit_copy_file() {
   fi
 
   if $copy_now; then
-    cp "$src_file" "$target"
+    cp "$src_file" "$target" || { _kit_copy_failed "$label"; return 1; }
     kit_base_write "$rel_path" "$src_file"
     # Re-append project patches that were saved before overwrite
     if [ -n "$saved_patches" ]; then
@@ -213,7 +217,7 @@ install_kit_copy_tree() {
       trc=0
       kit_three_way_merge_tree "$target" "$base_dir" "$src_dir" "$merged_dir" || trc=$?
       if [ "$trc" -eq 0 ]; then
-        kit_replace_tree "$merged_dir" "$target"
+        kit_replace_tree "$merged_dir" "$target" || { _kit_copy_failed "$label"; return 1; }
         kit_base_write "$rel_path" "$src_dir"
         manifest_set_hash "$rel_path" "$(kit_sha256_tree "$target")"
         success "$label (merged: kit update + local edits)"
@@ -225,13 +229,13 @@ install_kit_copy_tree() {
         fi
         case "$decision" in
           merged)
-            kit_replace_tree "$merged_dir" "$target"
+            kit_replace_tree "$merged_dir" "$target" || { _kit_copy_failed "$label"; return 1; }
             kit_base_write "$rel_path" "$src_dir"
             manifest_set_hash "$rel_path" "$(kit_sha256_tree "$target")"
             warn "$label (merged WITH CONFLICT MARKERS — resolve <<<<<<< under $rel_path)"
             return 0 ;;
           theirs)
-            kit_replace_tree "$src_dir" "$target"
+            kit_replace_tree "$src_dir" "$target" || { _kit_copy_failed "$label"; return 1; }
             kit_base_write "$rel_path" "$src_dir"
             manifest_set_hash "$rel_path" "$want"
             success "$label (took kit version)"
@@ -277,7 +281,7 @@ install_kit_copy_tree() {
       done
     fi
 
-    kit_replace_tree "$src_dir" "$target"
+    kit_replace_tree "$src_dir" "$target" || { _kit_copy_failed "$label"; return 1; }
     kit_base_write "$rel_path" "$src_dir"
 
     # Re-append saved project patches

@@ -129,4 +129,79 @@ test_kit_refresh_leaves_no_staging_copy() {
   if [ -e "$proj/.claude/skills/requirements-eliciting/junk" ]; then fail "stale staging content installed"; fi
 }
 
+# _stick PROJ — the output-style installer never returns, like a child of a
+# failed Git Bash fork (#141, #143). It ignores SIGTERM
+# and writes a line to stuck.beat each second it lives.
+_stick() {
+  cat > "$1/talaka/shared/lifecycle/tools/install-output-style.sh" <<'EOF'
+#!/usr/bin/env bash
+trap '' TERM
+while :; do echo . >> stuck.beat; sleep 1; done
+EOF
+}
+# _assert_no_beat PROJ MSG — not kill -0: a killed orphan may stay a zombie.
+_assert_no_beat() {
+  local before; before=$(wc -l < "$1/stuck.beat")
+  sleep 3
+  assert_eq "$before" "$(wc -l < "$1/stuck.beat")" "$2"
+}
+
+test_stuck_update_stops_and_can_be_run_again() {
+  local proj rc=0 out start=$SECONDS; proj=$(_project)
+  _init "$proj" --non-interactive || fail "init failed"
+  cp "$proj/talaka/shared/lifecycle/tools/install-output-style.sh" "$proj/style.bak"
+  _stick "$proj"
+  _append "$proj/talaka/skills/requirements-eliciting/SKILL.md" "KIT_NEW_LINE"
+  out=$( cd "$proj" && TALAKA_UPDATE_TIMEOUT=5 bash talaka/shared/lifecycle/tools/update.sh --no-pull </dev/null 2>&1 ) || rc=$?
+  assert_eq "124" "$rc" "a stuck update exits 124"
+  assert_contains "$out" "Update stopped" "and says so"
+  assert_contains "$out" "Last output:" "and where it stopped"
+  [ $((SECONDS - start)) -lt 90 ] || fail "took $((SECONDS - start))s to stop"
+  assert_file_exists "$proj/stuck.beat" "it reached the stuck installer"
+  _assert_no_beat "$proj" "the stuck process was stopped"
+
+  cp "$proj/style.bak" "$proj/talaka/shared/lifecycle/tools/install-output-style.sh"
+  rc=0
+  out=$( cd "$proj" && bash talaka/shared/lifecycle/tools/update.sh --no-pull </dev/null 2>&1 ) || rc=$?
+  assert_eq "0" "$rc" "the next run finishes"
+  assert_contains "$out" "Next steps" "to the end"
+  assert_file_contains "$proj/$SKILL_REL" "KIT_NEW_LINE" "with the kit update applied"
+}
+
+test_stopping_the_update_stops_what_it_started() {
+  # init runs in its own process group, so a signal to update.sh must reach it.
+  local proj pid n=0; proj=$(_project)
+  _init "$proj" --non-interactive || fail "init failed"
+  _stick "$proj"
+  ( cd "$proj" && exec bash talaka/shared/lifecycle/tools/update.sh --no-pull </dev/null >out.log 2>&1 ) &
+  pid=$!
+  while [ ! -s "$proj/stuck.beat" ] && [ "$n" -lt 60 ]; do sleep 1; n=$((n + 1)); done
+  kill -TERM "$pid"; wait "$pid" 2>/dev/null
+  _assert_no_beat "$proj" "init's child was stopped with the update"
+}
+
+test_update_passes_on_the_exit_code() {
+  local proj rc=0; proj=$(_project)
+  ( cd "$proj" && bash talaka/shared/lifecycle/tools/update.sh --no-pull --strict </dev/null >/dev/null 2>&1 ) || rc=$?
+  assert_eq "4" "$rc" "--strict still exits 4"
+}
+
+test_failed_copy_does_not_advance_the_base() {
+  # A base newer than the copy turns the old text into "the user's edit" (#141).
+  local proj; proj=$(_project)
+  _init "$proj" --non-interactive || fail "init failed"
+  _append "$proj/talaka/skills/requirements-eliciting/SKILL.md" "KIT_NEW_LINE"
+  mkdir "$proj/bin"
+  cat > "$proj/bin/cp" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in *.staging*) exit 1 ;; esac
+PATH="${PATH#*:}" exec cp "$@"
+EOF
+  chmod +x "$proj/bin/cp"
+  PATH="$proj/bin:$PATH" _init "$proj" --non-interactive
+  assert_file_not_contains "$proj/.tlk/.base/$SKILL_REL" "KIT_NEW_LINE" "base stays with the copy"
+  _init "$proj" --non-interactive || fail "re-init failed"
+  assert_file_contains "$proj/$SKILL_REL" "KIT_NEW_LINE" "the next run applies the update"
+}
+
 run_tests "$@"

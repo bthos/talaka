@@ -79,6 +79,12 @@ tags yet — entries are dated and grouped by submodule HEAD).
 - Without a terminal it no longer waits on an open stdin.
 - A skill folder is copied aside and renamed into place, so an interrupted update leaves no
   half-copied skill.
+- **A stuck update ends.** Without a terminal, `tlk update` stops with exit code 124 when it prints
+  nothing for 120 s (`TALAKA_UPDATE_TIMEOUT`, 0 = no limit) and says to run it again. A Git Bash
+  process that failed to start could keep it waiting forever.
+- A copy or merge that fails no longer moves the merge base, so the next update does it again
+  instead of taking the old text for your edit. A file that cannot be merged (binary) is parked as
+  a conflict.
 
 ### Fixed — `wall_ms` shorter than the run (#142)
 
