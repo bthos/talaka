@@ -10,6 +10,113 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Changed — `.tlk/` work folders (#127, #128, #129)
+
+- **Research has its own folder.** `/research-briefing` opens `.tlk/research/<date>-<slug>/`, not
+  a feature folder. Migration `004-research-folder` moves existing `features/<date>-research-<slug>/`
+  folders that hold research only; one where a feature grew stays.
+- **CLI designs and adaptations stay features**, and status no longer asks them for a spec: the
+  next step it names is `/architecture-planning`.
+- **Closed goals are archived.** A bare `/loop` moves goals with `Status: done` to
+  `.tlk/archive/goals/`. The coordinator archives finished audits, maps and research.
+- `PIPELINE.md` → *Artefact folders* is the one table of folders. `status --waiting`, `watch`,
+  `replay`, `estimate.sh` and `record-metrics.sh` read every folder in it, archived ones too.
+
+### Added — checks before work starts (#94, #95)
+
+- **Workers check their input.** Each worker with a checklist in `PIPELINE.md` returns `blocked`,
+  naming the missing item, instead of guessing. Write `N/A: <reason>` for what does not apply.
+- **New specs are compared with other specs.** `spec-candidates.sh` finds open and recent specs
+  about the same things; the same entity under a different rule becomes an open question.
+
+### Fixed — `tlk update` in Git Bash and agent shells (#141, #143)
+
+- An update with nothing to change starts about a third fewer processes (955 → 604).
+- Without a terminal it no longer waits on an open stdin.
+- A skill folder is copied aside and renamed into place, so an interrupted update leaves no
+  half-copied skill.
+
+### Fixed — `wall_ms` shorter than the run (#142)
+
+- `record-metrics.sh` replaces a `--wall-ms` shorter than the time since the start mark.
+
+### Fixed — reports from Windows projects
+
+- **No endless loop from a subfolder (#145).** `session.sh`, `log.sh` and `tlk` stop at the
+  drive when `$PWD` is a Windows path. Run `tlk update` to refresh the installed `tlk`.
+- **Settings installers work where jq cannot open the shell's path (#144).** They read
+  `.claude/settings.local.json` on stdin. The init/update summary says `failed` for a
+  component whose installer failed.
+- **A version file without a version is reported (#138).** `validate-config.sh` warns about it
+  and `bump-version.sh` says how to fix the setting.
+- **`collect-deferred.sh` also reads archived features (#132)** and files with CRLF endings.
+  The first run after this update may list decisions deferred long ago.
+
+### Changed — the receipt reads like a receipt (#140)
+
+- `estimate.sh --receipt` prints one label and value per line in a 44-character column, with
+  rules between cost, estimate, time, quality, limits and row counts. `--json` is unchanged.
+
+### Added — `log.sh --supersedes mem_<id>` (#131)
+
+- Replaces a decision without editing `decisions.md` by hand: the id is carried into L3 and the
+  old entry is tagged.
+
+### Fixed — kit scripts that only worked with GNU tools
+
+- **`collect-deferred.sh` marks decisions as collected on macOS.** Its `sed -i` failed there.
+- **`bump-version.sh` bumps TOML files on macOS.** It reported the new version and left the
+  file unchanged.
+- **`fetch-pricing.sh --check` reads the price table's age on macOS** instead of always
+  calling it stale, and `analyze-metrics.sh` shows that age.
+- **`lean-claude.sh`** no longer needs `grep -P`, and no longer divides by zero without logs.
+
+### Changed — tests run in parallel
+
+- **`tests/run.sh`** runs one test file per CPU core at a time. Output keeps its order.
+  `-j N` sets the number; `-j 1` runs them one after another, as before.
+
+### Changed — one reader per thing (no change in use)
+
+- `PROJECT.md` settings are read by one function (`shared/project/tools/project-md.sh`) in
+  `tlk config`, the judge, the generator, side-tasks and pace. A `Generator command` or
+  `Judge command` written without backticks now works, as `tlk config` already showed it;
+  before, the whole line was run as the command.
+- Artefact paths, the "is this copy untouched" check and eval-entry parsing each live in one
+  file. Unused helpers in `lib.sh` and unused CSS in the dashboard are gone.
+
+### Fixed — memory promotion on Windows; archiving a folder that is held open
+
+- **A superseded decision stays superseded (#134).** `promote.sh` no longer curates an
+  entry again once its text carries the `[superseded by …]` tag or was edited in L3. The
+  next run removes the duplicates already written: two blocks with one id and the same
+  text become one. `MEMORY.md` no longer lists superseded entries as current, and its
+  high-confidence lists show each entry's id.
+- **`supersedes:` works without python (#133).** With the Windows Store `python3` stub the
+  step wrote nothing and still reported `Superseded: 2`. It now runs in awk, and the
+  number counts entries actually tagged.
+- **CRLF memory files are curated like LF ones (#135)**, and hashing ids no longer turns
+  LF files into CRLF on Windows.
+- **Closing work survives a folder that is held open (#136).** The new
+  `shared/project/tools/archive-move.sh` retries the rename, then copies, compares and
+  deletes. `side-task.sh` and Zlydni use it. A `close` that still cannot archive leaves
+  the status and log unchanged, so it can be run again.
+- **No vertical scrollbar on the dashboard drawer's tabs.**
+
+### Fixed — commits never discard work; field reports never leak a path
+
+- **Zlydni can no longer throw away uncommitted work (#130).** After an `index.lock`
+  error, a commit agent ran `git reset --hard` and destroyed files that had just passed
+  QA. Zlydni's prompt now says to stop and return `blocked` on a lock, a failed
+  `git add` or unexpected staged files, and `PIPELINE.md` sets the same rule for every
+  agent. A hook in Zlydni's frontmatter (`shared/project/tools/git-guard.sh`) blocks
+  `reset --hard`, `checkout`/`restore` of paths, `clean`, `stash drop` and deleting
+  `index.lock`. Claude Code runs agent hooks only in a trusted workspace.
+- **Filed kit issues no longer show the project's absolute path (#137).** On a Windows
+  bash whose `$PWD` has backslashes, `SUBMODULE_DIR` was the whole path instead of the
+  kit's folder name, in every tool. Without `cygpath`, `kit-issue.sh` now also redacts
+  all three spellings of a drive path (`D:\x`, `D:/x`, `/d/x`).
+
 ### Fixed — dashboard detail drawer: one view, flags that open their tab
 
 - **The drawer's tab bar no longer disappears.** On an item whose timeline, files or

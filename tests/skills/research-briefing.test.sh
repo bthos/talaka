@@ -15,7 +15,7 @@ test_new_research_creates_feature_folder() {
   install_kit_into "$proj"
   ( cd "$proj" && bash talaka/skills/research-briefing/new-research.sh matrix-scrape ) >/dev/null
 
-  local dir="$proj/.tlk/features/$(date +%Y-%m-%d)-research-matrix-scrape"
+  local dir="$proj/.tlk/research/$(date +%Y-%m-%d)-matrix-scrape"
   assert_dir_exists  "$dir"
   assert_file_exists "$dir/research-brief.md"
   assert_file_exists "$dir/handoff-log.md"
@@ -32,7 +32,7 @@ test_new_research_is_idempotent() {
   local proj; proj=$(make_tmp_project)
   install_kit_into "$proj"
   ( cd "$proj" && bash talaka/skills/research-briefing/new-research.sh matrix-scrape ) >/dev/null
-  local dir="$proj/.tlk/features/$(date +%Y-%m-%d)-research-matrix-scrape"
+  local dir="$proj/.tlk/research/$(date +%Y-%m-%d)-matrix-scrape"
   echo "USER-EDIT" >> "$dir/research-brief.md"
 
   local out
@@ -46,9 +46,9 @@ test_new_research_emits_feature_path() {
   install_kit_into "$proj"
   local out
   out=$( cd "$proj" && bash talaka/skills/research-briefing/new-research.sh offline-html-embed )
-  assert_contains "$out" "FEATURE_PATH=.tlk/features/$(date +%Y-%m-%d)-research-offline-html-embed" \
+  assert_contains "$out" "RESEARCH_PATH=.tlk/research/$(date +%Y-%m-%d)-offline-html-embed" \
     "prints machine-readable FEATURE_PATH"
-  assert_contains "$out" "RESEARCH_ID=$(date +%Y-%m-%d)-research-offline-html-embed" \
+  assert_contains "$out" "RESEARCH_ID=$(date +%Y-%m-%d)-offline-html-embed" \
     "prints machine-readable RESEARCH_ID"
 }
 

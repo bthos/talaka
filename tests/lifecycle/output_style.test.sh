@@ -105,4 +105,30 @@ test_is_idempotent() {
   assert_ok jq -e . .claude/settings.local.json
 }
 
+# _blind_jq DIR — a jq that cannot open a file given as an absolute path, like a
+# native Windows jq handed /d/proj/… (issue #144).
+_blind_jq() {
+  mkdir -p "$1"
+  cat > "$1/jq" <<SH
+#!/usr/bin/env bash
+for a in "\$@"; do
+  case "\$a" in /*|?:[/\\\\]*) [ -e "\$a" ] && { echo "jq: error: Could not open file \$a" >&2; exit 2; } ;; esac
+done
+exec "$(command -v jq)" "\$@"
+SH
+  chmod +x "$1/jq"
+}
+
+test_settings_installers_never_hand_jq_a_path() {
+  _need_jq || return
+  local p t bin; p=$(_project_with_kit); bin="$p/bin"; _blind_jq "$bin"
+  ln -s "$KIT_ROOT/statusline" "$p/talaka/statusline" 2>/dev/null || cp -R "$KIT_ROOT/statusline" "$p/talaka/statusline"
+  cd "$p" || return
+  for t in shared/lifecycle/tools/install-output-style.sh shared/lifecycle/tools/install-env.sh statusline/tools/install-statusline.sh; do
+    PATH="$bin:$PATH" bash "talaka/$t" >/dev/null 2>&1 || fail "$t failed with no settings file"
+    PATH="$bin:$PATH" bash "talaka/$t" >/dev/null 2>&1 || fail "$t failed on its own settings file"
+  done
+  assert_eq "Concise true true" "$(jq -r '"\(.outputStyle) \(has("statusLine")) \(has("env"))"' < .claude/settings.local.json)"
+}
+
 run_tests "$@"

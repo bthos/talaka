@@ -35,7 +35,12 @@
 # is empty, not an epoch, in the future or older than TALAKA_METRICS_MAX_RUN
 # (seconds, default 86400), and a --wall-ms that is not a whole number, exceeds that cap, or
 # exceeds the time elapsed since --since, is dropped with a warning and recorded
-# as null — never written as if it were measured.
+# as null — never written as if it were measured. A --wall-ms shorter than the
+# time since the start is replaced by that time (#142).
+#
+# One mark per agent name: when two runs of the same agent overlap, the later
+# --mark-start replaces the earlier one. The earlier run then passes the number
+# its own --mark-start printed as --since.
 #
 # TOKENS AND COST ARE MEASURED, NOT GUESSED.
 #
@@ -52,10 +57,9 @@
 # and cost are recorded as null ("source":"none") — never as a made-up number.
 #
 # --feature must name a directory that already exists. A bare slug
-# (2026-04-30-foo) is resolved against .tlk/features, .tlk/archive/features,
-# .tlk/side-tasks, .tlk/archive/side-tasks, .tlk/audits and .tlk/goals; a
-# .tlk/features/<slug> (or .tlk/side-tasks/<slug>) path already archived falls
-# back to its .tlk/archive/ counterpart. A side-task path is a --feature like any
+# (2026-04-30-foo) is resolved against every work folder of .tlk/ (WORK_ROOTS
+# below) and its .tlk/archive/ counterpart; a .tlk/<folder>/<slug> path already
+# archived falls back to .tlk/archive/<folder>/<slug>. A side-task path is a --feature like any
 # other, so its cost stays measured. An unresolvable --feature is an error — the
 # row is never written to a freshly created directory.
 #
@@ -242,6 +246,11 @@ elif [ "$wall_ms" != "null" ]; then
   elif [ -n "$since" ] && [ "$wall_ms" -gt $(( (now - since + 60) * 1000 )) ]; then
     echo "record-metrics: --wall-ms $wall_ms is longer than the time since --since $since — recording wall_ms as null." >&2
     wall_ms="null"
+  elif [ -n "$since" ] && [ "$wall_ms" -lt $(( (now - since - 1) * 1000 )) ]; then
+    # The run is at least as long as the time since its start (#142); the one
+    # second is for a caller that measured in ms.
+    echo "record-metrics: --wall-ms $wall_ms is shorter than the time since the run's start ($since) — recording the $(( now - since ))s since then." >&2
+    wall_ms=$(( (now - since) * 1000 ))
   fi
 fi
 
@@ -255,17 +264,25 @@ fi
 #
 #   1. the path as given, if it is a directory
 #   2. archive race: .tlk/features/<slug> already moved to .tlk/archive/features/<slug>
-#      (likewise .tlk/side-tasks/<slug> → .tlk/archive/side-tasks/<slug>)
+#      (likewise for every other work folder)
 #   3. bare slug: look it up under the known artefact roots
 # ---------------------------------------------------------------------------
+# Kept equal to KIT_WORK_ROOTS (shared/lifecycle/tools/artefacts-dir.sh): this
+# script is copied into projects and stands alone.
+WORK_ROOTS="features side-tasks goals debug audits maps research"
 resolved=""
 if [ -d "$feature" ]; then
   resolved="$feature"
 else
-  case "$feature" in
-    */side-tasks/*) archived="${feature/\/side-tasks\//\/archive\/side-tasks\/}" ;;
-    *)              archived="${feature/\/features\//\/archive\/features\/}" ;;
-  esac
+  feature="${feature%/}"; archived="$feature"
+  parent="${feature%/*}"                       # …/.tlk/<folder>
+  if [ "$parent" != "$feature" ]; then
+    case "$parent" in */archive/*) ;; */*)
+      case " $WORK_ROOTS " in
+        *" ${parent##*/} "*) archived="${parent%/*}/archive/${parent##*/}/${feature##*/}" ;;
+      esac ;;
+    esac
+  fi
   if [ "$archived" != "$feature" ] && [ -d "$archived" ]; then
     echo "record-metrics: '$feature' not found — feature already archived; appending to '$archived'" >&2
     resolved="$archived"
@@ -277,12 +294,12 @@ else
     case "$ARTEFACTS" in
       "$PROJECT_ROOT"/*) art_prefix="${ARTEFACTS#"$PROJECT_ROOT"/}" ;;
     esac
-    for candidate in "$art_prefix/features/$feature" "$art_prefix/archive/features/$feature" \
-                     "$art_prefix/side-tasks/$feature" "$art_prefix/archive/side-tasks/$feature" \
-                     "$art_prefix/audits/$feature" "$art_prefix/goals/$feature"; do
-      [ -d "$candidate" ] || continue
-      resolved="$candidate"
-      break
+    for root in $WORK_ROOTS; do
+      for candidate in "$art_prefix/$root/$feature" "$art_prefix/archive/$root/$feature"; do
+        [ -d "$candidate" ] || continue
+        resolved="$candidate"
+        break 2
+      done
     done
   fi
 fi
@@ -291,7 +308,7 @@ if [ -z "$resolved" ]; then
   {
     echo "record-metrics: --feature '$feature' does not resolve to an existing directory."
     echo "  Tried: '$feature', its /archive/ counterpart, and"
-    echo "         ${art_prefix:-$ARTEFACTS}/{features,archive/features,side-tasks,archive/side-tasks,audits,goals}/$feature"
+    echo "         ${art_prefix:-$ARTEFACTS}/{,archive/}{${WORK_ROOTS// /,}}/$feature"
     echo "  Pass a real feature path (e.g. .tlk/features/<slug>) — refusing to create it,"
     echo "  because an invented path orphans this row where nothing will ever read it."
   } >&2

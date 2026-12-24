@@ -10,8 +10,13 @@ discovers every `*.test.sh`.
 tests/run.sh                 # everything
 tests/run.sh memory          # only files whose path matches "memory"
 tests/run.sh promote ratchet # multiple filters
+tests/run.sh -j 1            # one file at a time, output as it happens (for a hanging test)
+tests/run.sh -j 4 memory     # four at a time
 bash tests/memory/promote.test.sh   # a single file directly
 ```
+
+Files run in parallel, one per CPU core, unless `-j N` says otherwise. Each
+file's output is printed whole and in the same order as a serial run.
 
 Exit status is non-zero if any file fails. Requires **bash ≥ 4** (macOS ships
 3.2 — use Homebrew bash; see `.github/workflows/tests.yml`).
@@ -25,7 +30,7 @@ Exit status is non-zero if any file fails. Requires **bash ≥ 4** (macOS ships
 | `tests/memory/` | `memory/tools/` — `init`, `promote` (2-strike, id hashing, supersedes, L4), `rollover`, `search`. |
 | `tests/autoresearch/` | `build-eval-set`, `judge`, `generate` (generator side: prompt, cost, cache), `ratchet` (generate → judge scoring, cost term, accept/revert, invariant guard), `mutate-agent` guards, `decay-variants` (age-gated prune + audit log). |
 | `tests/skills/` | Skill-bundled scripts — `knowledge-curating` (`new-wiki.sh`), `cli-designing` (`new-cli.sh`): tree bootstrap, idempotency, output contract. |
-| `tests/deferred/` | `shared/deferred/tools/defer.sh` — DD-NNN numbering across heading forms. |
+| `tests/deferred/` | `shared/deferred/tools/` — `defer.sh` (DD-NNN numbering across heading forms), `collect-deferred.sh` (report, mark collected, `--dry-run`, `--all`). |
 | `tests/side-tasks/` | `shared/side-tasks/tools/side-task.sh` — ST ids, close preconditions, archive, promotion, known gaps. |
 | `tests/config/` | `shared/config/tools/config.sh` (`tlk config`): value and source of each setting, `set`/`unset` writing one line or key where it is read, type checks, and terminal runs reading `settings.local.json` → `env`. |
 | `tests/lint/` | Structural guards: frontmatter, no-plugin-dependency, block markers, `bash -n` syntax; `parameters.test.sh` keeps `shared/config/parameters.tsv` in step with the code. |

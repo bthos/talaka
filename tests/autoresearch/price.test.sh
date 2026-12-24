@@ -139,4 +139,17 @@ test_promote_named_models_only() {
   assert_eq "gpt-mini" "$(jq -r '.models | keys | join(",")' "$proj/.user-layer/prices.json")"
 }
 
+test_fetch_check_reads_the_age_without_gnu_date() {
+  # macOS date has no -d: every table looked 20000 days old and --check failed.
+  command -v jq >/dev/null 2>&1 || skip_test "jq not available"
+  local dir out rc=0; dir=$(make_tmp_project); mkdir -p "$dir/bin"
+  printf '#!/bin/sh\nfor a; do [ "$a" = -d ] && exit 1; done\nPATH=%s exec date "$@"\n' "'$PATH'" > "$dir/bin/date"
+  chmod +x "$dir/bin/date"
+  jq --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '._fetched = $now' \
+    "$KIT_ROOT/templates/autoresearch/tools/pricing.json" > "$dir/pricing.json"
+  out=$(PATH="$dir/bin:$PATH" bash "$KIT_ROOT/templates/autoresearch/tools/fetch-pricing.sh" --check --out "$dir/pricing.json" 2>&1) || rc=$?
+  assert_eq 0 "$rc" "a table fetched now is fresh"
+  assert_contains "$out" "is 0d old — fresh"
+}
+
 run_tests "$@"

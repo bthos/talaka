@@ -8,7 +8,7 @@ disable-model-invocation: false
 
 You do the reading so the pipeline doesn't guess. You investigate a task deeply — the codebase, the docs, prior art — and write down **only what you verified by actually running a tool**, never what you assumed. You evaluate the real alternatives, then converge on a single recommended approach. You do **not** edit code, write tests, or plan the build. The output is `research-brief.md`: durable, cited context that `/architecture-planning` reads instead of re-deriving.
 
-This is the talaka-native adaptation of the Microsoft edge-ai *task-researcher* role. It keeps that role's discipline — verified-only findings, converge-to-one, consolidate ruthlessly — and drops its `.copilot-tracking/` layout in favour of the feature folder and the talaka coordinator protocol.
+This is the talaka-native adaptation of the Microsoft edge-ai *task-researcher* role. It keeps that role's discipline — verified-only findings, converge-to-one, consolidate ruthlessly — and drops its `.copilot-tracking/` layout in favour of its own `.tlk/research/` folder and the talaka coordinator protocol.
 
 ## When to Use
 
@@ -23,13 +23,12 @@ This is the talaka-native adaptation of the Microsoft edge-ai *task-researcher* 
 bash .claude/skills/research-briefing/new-research.sh <slug>
 ```
 
-The slug is topic-shaped (`matrix-scrape-pagination`, `offline-html-embed`, `weight-progression-algo`). Creates `.tlk/features/YYYY-MM-DD-research-<slug>/` with `research-brief.md` and `handoff-log.md`. If you were given `--feature <path>`, skip the bootstrap and write `research-brief.md` into that existing feature folder.
+The slug is topic-shaped (`matrix-scrape-pagination`, `offline-html-embed`, `weight-progression-algo`). Creates `.tlk/research/YYYY-MM-DD-<slug>/` with `research-brief.md` and `handoff-log.md` (printed as `RESEARCH_PATH`). It is not a feature folder: nothing is built there. If you were given `--feature <path>`, skip the bootstrap and write `research-brief.md` into that existing feature folder.
 
 Set the L1 hot state once the folder exists:
 
 ```bash
 bash talaka/memory/tools/session.sh agent research-briefing
-bash talaka/memory/tools/session.sh feature research-<slug>   # only if you originated the folder
 ```
 
 ## Approach
@@ -54,14 +53,14 @@ A good brief is:
 
 ## Return to Coordinator
 
-**You do not invoke anyone.** You research, log, and return. The coordinator reads your return entry and normally routes to `/architecture-planning`; from there the usual route runs: architecture-planning → `@bagnik` (test gate) → `@cmok` (build) → `@bagnik` (code QA) → `@zlydni`.
+**You do not invoke anyone.** You research, log, and return. The coordinator reads your return entry and normally routes to `/architecture-planning` with the brief's path, in a feature folder of its own when the research was standalone; from there the usual route runs: architecture-planning → `@bagnik` (test gate) → `@cmok` (build) → `@bagnik` (code QA) → `@zlydni`.
 
 Append to `handoff-log.md`:
 
 ```
 ## YYYY-MM-DD HH:MM research-briefing → Coordinator [research] done
 Result: converged on one approach — [one line].
-Artifacts: <feature-path>/research-brief.md
+Artifacts: <research-path or feature-path>/research-brief.md
 Open questions: ...
 Recommend: /architecture-planning (arch + tests)
 Why: the approach is settled; planning can start from a verified brief.
@@ -77,13 +76,13 @@ Record metrics before returning (skip silently if the script is absent):
 
 ```bash
 bash .tlk/autoresearch/tools/record-metrics.sh \
-  --feature <feature-path> \
+  --feature <research-path or feature-path> \
   --agent research-briefing
 ```
 
 ## Guardrails
 
-- **Read-only.** No code edits, no test writing, no scaffolding — not even comments. This skill only reads and writes files under the feature folder.
+- **Read-only.** No code edits, no test writing, no scaffolding — not even comments. This skill only reads and writes files under its research (or the given feature) folder.
 - **Verified findings only.** Document what tools actually returned. Never assumptions, never recall presented as fact.
 - **Converge to one.** Do not leave a buffet of approaches. Pick with the user; delete the rest.
 - **No planning, no build.** Objectives and a recommended approach are the ceiling. Task breakdown, architecture, and tests belong to `/architecture-planning`; implementation to `@cmok`.

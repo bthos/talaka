@@ -49,18 +49,6 @@ kit_banner() {
   printf   "${BOLD}${CYAN}  ╰─────────────────────────────╯${RESET}\n"
 }
 
-# Standard "yes / non-interactive" flag check. Returns 0 if any of the canonical
-# yes aliases is in "$@".
-kit_arg_is_yes() {
-  local a
-  for a in "$@"; do
-    case "$a" in
-      --yes|-y|--non-interactive|-n) return 0 ;;
-    esac
-  done
-  return 1
-}
-
 # ---------------------------------------------------------------------------
 # Brand identity — single source of truth. To rebrand the kit, change these two
 # (KIT_BRAND = display name, KIT_SLUG = lowercase token for markers/filenames);
@@ -106,6 +94,9 @@ _LIB_SELFDIR="$_KIT_ABS"
 _kit_abs_dir "$_LIB_SELFDIR/../../.."; SCRIPT_DIR="$_KIT_ABS"
 _kit_abs_dir "$SCRIPT_DIR/..";         PROJECT_ROOT="$_KIT_ABS"
 SUBMODULE_DIR="${SCRIPT_DIR##*/}"
+# Some Windows builds of bash report $PWD as D:\Repo\app\talaka: no "/" to cut at,
+# and the whole absolute path would pass for the kit's folder name (issue #137).
+SUBMODULE_DIR="${SUBMODULE_DIR##*\\}"
 
 # ---------------------------------------------------------------------------
 # Artefacts directory — where all per-developer kit state lives (default .tlk).
@@ -138,21 +129,7 @@ kit_resolve_artefacts_dir "$PROJECT_ROOT"
 ARTEFACTS_NAME="${ARTEFACTS_DIR:-$KIT_ARTEFACTS_DEFAULT}"
 ARTEFACTS_NAME="${ARTEFACTS_NAME%/}"
 
-# ARTEFACTS_DIR is normally a bare relative name (default ".tlk") that we resolve
-# against the project root. But several callers export it already resolved to an
-# absolute path (ARTEFACTS_DIR="$ARTEFACTS") so child tools land in the same place
-# regardless of cwd. Joining an absolute value onto PROJECT_ROOT would double it —
-# and on Windows/Git Bash (where pwd yields "D:/proj") the mid-path drive colon in
-# "D:/proj/D:/proj/.tlk" is illegal, so the OS silently drops it and creates a
-# stray "D/proj/.tlk" tree under the project root. Only join when it is relative.
-case "$ARTEFACTS_NAME" in
-  /*) ARTEFACTS="$ARTEFACTS_NAME" ;;                              # POSIX absolute
-  *)  if [ "${ARTEFACTS_NAME:1:1}" = ":" ]; then
-        ARTEFACTS="$ARTEFACTS_NAME"                               # Windows drive path (X:/… or X:\…)
-      else
-        ARTEFACTS="$PROJECT_ROOT/$ARTEFACTS_NAME"                 # relative name → join
-      fi ;;
-esac
+kit_join_artefacts "$PROJECT_ROOT" "$ARTEFACTS_NAME"; ARTEFACTS=$REPLY
 KIT_CFG="$ARTEFACTS/.${KIT_SLUG}.cfg"
 KIT_FILES_MANIFEST="$ARTEFACTS/.${KIT_SLUG}.files"
 # Merge-base snapshots (the last kit version each managed file was installed from —
@@ -314,7 +291,11 @@ kit_sha256_tree() {
     local -a files=()
     mapfile -t files < <(find . -type f | LC_ALL=C sort)
     [ "${#files[@]}" -gt 0 ] || exit 0
-    $_KIT_SHA_CMD "${files[@]}" | awk '{print $1}'
+    local out line
+    out=$($_KIT_SHA_CMD "${files[@]}") || exit 1
+    # An escaped name (a backslash in it) puts a "\" before its hash; keep it,
+    # as every recorded hash was made that way.
+    while IFS= read -r line; do printf '%s\n' "${line%% *}"; done <<< "$out"
   ) | kit_sha256_stream_aggregate
 }
 
@@ -352,7 +333,7 @@ kit_is_git_clean() {
 # otherwise register as an all-lines diff / spurious conflict.
 # ---------------------------------------------------------------------------
 kit_base_path()  { printf '%s/%s' "$KIT_BASE_DIR" "$1"; }
-kit_base_has()   { [ -e "$(kit_base_path "$1")" ]; }
+kit_base_has()   { [ -e "$KIT_BASE_DIR/$1" ]; }
 
 # Snapshot a kit SOURCE file/dir as the merge base for <rel>. Installer-only.
 kit_base_write() {
@@ -366,9 +347,26 @@ kit_base_write() {
   if [ -d "$src" ]; then cp -R "$src" "$dest"; else cp "$src" "$dest"; fi
 }
 
-kit_base_remove() {
-  [ "${DRY_RUN:-false}" = "true" ] && return 0
-  rm -rf "$(kit_base_path "$1")" 2>/dev/null || true
+# kit_copy_current SRC TARGET REL → 0 when both the installed copy and its merge
+# base already equal the kit source byte for byte, so there is nothing to write.
+# Two processes where hashing the copy and rewriting its base took about ten:
+# most of an update is this case, and on Git Bash each fork is slow and may fail
+# outright (#141).
+kit_copy_current() {
+  diff -rq "$1" "$2" >/dev/null 2>&1 && diff -rq "$1" "$KIT_BASE_DIR/$3" >/dev/null 2>&1
+}
+
+# kit_replace_tree SRC TARGET — put a copy of the SRC directory at TARGET. The
+# copy is finished beside the merge bases first and then renamed into place: an
+# update killed halfway through a plain rm + cp leaves a skill with files
+# missing, which the next merge reads as files the user deleted.
+kit_replace_tree() {
+  local src="$1" target="$2" stage="$KIT_BASE_DIR/.staging"
+  rm -rf "$stage"; mkdir -p "$KIT_BASE_DIR"
+  cp -R "$src" "$stage" || return 1
+  if [ -e "$target" ] || [ -L "$target" ]; then rm -rf "$target"; fi
+  # Windows refuses to rename a folder something holds open: copy then.
+  mv "$stage" "$target" 2>/dev/null || { cp -R "$src" "$target" && rm -rf "$stage"; }
 }
 
 # Copy a file with all CR bytes stripped into a tracked temp; echo the temp path.
@@ -480,17 +478,6 @@ kit_cfg_get() {
   local key="$1"
   [ -f "$KIT_CFG" ] || return 1
   awk -F= -v k="$key" 'BEGIN{found=0} $1 == k { sub(/^[^=]+=/, ""); print; found=1; exit } END{ exit !found }' "$KIT_CFG"
-}
-
-kit_cfg_set() {
-  local key="$1" value="$2"
-  mkdir -p "$(dirname "$KIT_CFG")"
-  touch "$KIT_CFG"
-  local tmp
-  tmp=$(kit_mktemp "tlk-cfg") || return 1
-  awk -F= -v k="$key" '$1 != k' "$KIT_CFG" > "$tmp"
-  printf '%s=%s\n' "$key" "$value" >> "$tmp"
-  mv "$tmp" "$KIT_CFG"
 }
 
 # Write multiple key=value pairs in one rewrite. Args: key1 val1 key2 val2 ...
@@ -634,6 +621,21 @@ _kit_block_present() {
   grep -qF "$begin" "$file" 2>/dev/null
 }
 
+# _kit_put_trimmed TMP FILE — FILE becomes TMP without its trailing blank lines.
+_kit_put_trimmed() {
+  local trimmed
+  trimmed=$(kit_mktemp "tlk-trim") || return 2
+  awk '
+    { lines[NR]=$0 }
+    END {
+      n=NR
+      while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--
+      for (i=1; i<=n; i++) print lines[i]
+    }
+  ' "$1" > "$trimmed" || return 2
+  mv "$trimmed" "$2" || return 2
+}
+
 # Strip a managed block bounded by begin/end markers (idempotent).
 # Returns 0 if a block was removed, 1 if no block was present, 2 on error.
 _kit_strip_block() {
@@ -641,7 +643,7 @@ _kit_strip_block() {
   [ -f "$file" ] || return 1
   _kit_block_present "$file" "$begin" || return 1
 
-  local tmp trimmed
+  local tmp
   tmp=$(kit_mktemp "tlk-strip") || return 2
 
   awk -v b="$begin" -v e="$end" '
@@ -657,17 +659,7 @@ _kit_strip_block() {
     }
   ' "$file" > "$tmp" || return 2
 
-  trimmed=$(kit_mktemp "tlk-strip") || return 2
-  awk '
-    { lines[NR]=$0 }
-    END {
-      n=NR
-      while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--
-      for (i=1; i<=n; i++) print lines[i]
-    }
-  ' "$tmp" > "$trimmed" || return 2
-  mv "$trimmed" "$file"
-  return 0
+  _kit_put_trimmed "$tmp" "$file"
 }
 
 # Print the first managed block bounded by begin/end markers, markers included.
@@ -901,18 +893,7 @@ project_patch_strip() {
     !skip { print }
     skip && index($0, e) > 0 { skip=0 }
   ' "$file" > "$tmp" || return 2
-  # Trim trailing blank lines
-  local trimmed
-  trimmed=$(kit_mktemp "tlk-ppstrip") || return 2
-  awk '
-    { lines[NR]=$0 }
-    END {
-      n=NR
-      while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--
-      for (i=1; i<=n; i++) print lines[i]
-    }
-  ' "$tmp" > "$trimmed" || return 2
-  mv "$trimmed" "$file"
+  _kit_put_trimmed "$tmp" "$file"
 }
 
 # ---------------------------------------------------------------------------
@@ -941,10 +922,13 @@ kit_rm_rf() {
 # ---------------------------------------------------------------------------
 # kit_settings_jq FILE [jq args…] FILTER — rewrite FILE through jq. A file left
 # as {} carried only kit entries and is removed.
+#
+# jq reads settings on stdin, never by path: a native Windows jq cannot open
+# /d/proj/… when the shell does not translate the argument (issue #144).
 kit_settings_jq() {
   local file="$1"; shift
-  jq "$@" "$file" > "$file.tmp" && mv "$file.tmp" "$file" || { rm -f "$file.tmp"; return 1; }
-  [ "$(jq -c . "$file" 2>/dev/null)" = "{}" ] && rm -f "$file"
+  jq "$@" < "$file" > "$file.tmp" && mv "$file.tmp" "$file" || { rm -f "$file.tmp"; return 1; }
+  [ "$(jq -c . < "$file" 2>/dev/null)" = "{}" ] && rm -f "$file"
   return 0
 }
 
@@ -996,7 +980,7 @@ kit_artefacts_dir_forget() {
 # file is missing or unreadable).
 kit_settings_get() {
   [ -f "$1" ] || return 0
-  jq -r "$2" "$1" 2>/dev/null || true
+  jq -r "$2" < "$1" 2>/dev/null || true
 }
 
 _manifest_drop() {

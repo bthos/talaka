@@ -10,6 +10,7 @@
 #      `tool`/`library` → system, `project` → projects, `decision` → decisions).
 #   3) Resolve `supersedes:` chains: when an L3 entry is referenced by `supersedes:`
 #      from a newer entry, append `[superseded by mem_xxxxxxxx]` to the older `text:`.
+#      Also drops entries an older kit version appended twice.
 #   4) Rebuild `.tlk/MEMORY.md` (L4 root summary) deterministically.
 #   5) (--propose-hardening) For high-confidence L3 entries referenced ≥3 times in
 #      archived features, write proposed agent patches to
@@ -52,7 +53,7 @@
 #   - Per-entry helpers (`norm_key`, `l3_target_for_type`) return through a
 #     global, never through command substitution.
 #   - Probes are batched: one `grep -l` for all files, one `python3` for all
-#     rewrites, one `awk` per L3 file.
+#     id rewrites, one `awk` per L3 file.
 # Cost is now flat in the number of daily files, and per-promotion spawns are
 # paid only when something is actually promoted.
 # ---------------------------------------------------------------------------
@@ -73,7 +74,7 @@ while [ $# -gt 0 ]; do
     --propose-hardening)  PROPOSE_HARDENING=true ;;
     --single-shot=*)      SINGLE_SHOT_FILE="${1#--single-shot=}" ;;
     --single-shot)        SINGLE_SHOT_FILE="${2:-}"; shift ;;
-    -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   esac
   shift
 done
@@ -134,6 +135,9 @@ list_entries() {
   awk '
     BEGIN { in_entry = 0 }
 
+    # CRLF files parse like LF ones: a kept CR would make "high" not "high" (#135).
+    { sub(/\r$/, "") }
+
     # New file — flush an entry still open from the previous one.
     FNR == 1 && in_entry == 1 { emit(last_fnr); in_entry = 0 }
 
@@ -144,7 +148,7 @@ list_entries() {
       if (in_entry) emit(FNR - 1)
       in_entry = 1; entry_file = FILENAME; start = FNR
       id = $0; sub(/^- id:[[:space:]]*/, "", id)
-      etype = ""; payload = ""; in_text = 0; conf = ""; ents = ""; src = ""; dec = ""
+      etype = ""; payload = ""; in_text = 0; conf = ""; ents = ""; src = ""; dec = ""; sup = ""
       next
     }
     in_entry == 1 && /^[[:space:]]+entities:/ {
@@ -158,6 +162,10 @@ list_entries() {
     }
     in_entry == 1 && /^[[:space:]]+decided:/ {
       dec = $0; sub(/^[[:space:]]+decided:[[:space:]]*/, "", dec)
+      next
+    }
+    in_entry == 1 && !in_text && /^[[:space:]]+supersedes:[[:space:]]*mem_[0-9a-f]+/ {
+      sup = $0; sub(/^[[:space:]]+supersedes:[[:space:]]*/, "", sup); sub(/[[:space:]].*$/, "", sup)
       next
     }
     in_entry == 1 && /^[[:space:]]+entity_type:/ {
@@ -184,8 +192,8 @@ list_entries() {
 
     function d(v) { return v == "" ? "-" : v }
     function emit(end_line) {
-      printf "%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", \
-        entry_file, start, end_line, d(payload), d(etype), d(id), d(conf), d(ents), d(src), d(dec)
+      printf "%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", \
+        entry_file, start, end_line, d(payload), d(etype), d(id), d(conf), d(ents), d(src), d(dec), d(sup)
     }
   ' "$@"
 }
@@ -224,43 +232,53 @@ norm_key() {
 # spawns. Loading each target once amortises this to O(L3 entries) total,
 # regardless of how many candidates are checked.
 declare -A L3_KEYS_LOADED   # target path -> 1 once its existing keys are cached
-declare -A L3_KEYS          # "target|normalised-key" -> 1
+declare -A L3_KEYS          # "target|normalised-key" and "target|id" -> 1
 
 load_l3_keys() {
-  local target="$1" f s e payload etype id conf ents src dec
+  local target="$1" f s e payload etype id conf ents src dec sup
   [ -n "${L3_KEYS_LOADED[$target]:-}" ] && return
   L3_KEYS_LOADED[$target]=1
   [ -f "$target" ] || return
-  while IFS=$'\t' read -r f s e payload etype id conf ents src dec; do
+  while IFS=$'\t' read -r f s e payload etype id conf ents src dec sup; do
     [ "$payload" = "-" ] && continue
-    [ "$etype" = "-" ] && etype=""
+    # The resolver appends its tag to the text; the fact is still the same (#134).
+    while [[ $payload =~ [[:space:]]*\[superseded\ by\ [^]]*\] ]]; do
+      payload="${payload/"${BASH_REMATCH[0]}"/}"
+    done
     norm_key "$payload"
     L3_KEYS["$target|$NKEY"]=1
+    L3_KEYS["$target|$id"]=1
   done < <(list_entries "$target")
 }
 
-# l3_has_key TARGET KEY → 0 if an L3 entry in TARGET already carries this key.
+# l3_has_key TARGET KEY → 0 if an L3 entry in TARGET already carries this key,
+# or the id made from it (its text was edited in L3 since). Leaves that id in
+# $KEY_ID for append_l3; hashing costs forks, so only when the key is not there.
+KEY_ID=""
 l3_has_key() {
   local target="$1" key="$2"
   load_l3_keys "$target"
-  [ -n "${L3_KEYS["$target|$key"]:-}" ]
+  [ -n "${L3_KEYS["$target|$key"]:-}" ] && return 0
+  KEY_ID="mem_$(sha8 "$key")"
+  [ -n "${L3_KEYS["$target|$KEY_ID"]:-}" ]
 }
 
-# append_l3 TARGET ETYPE TEXT IDKEY CONFIDENCE CURATED_FROM ENTITIES SOURCE DECIDED
+# append_l3 TARGET ETYPE TEXT IDKEY CONFIDENCE CURATED_FROM ENTITIES SOURCE DECIDED SUPERSEDES
 # — append a curated L3 entry. TEXT is stored verbatim; IDKEY (the normalised key)
-# is used for the stable id, left in $L3_LAST_ID. ENTITIES, SOURCE and DECIDED
+# is what l3_has_key was just asked about: the stable id is its $KEY_ID, also left
+# in $L3_LAST_ID. ENTITIES, SOURCE, DECIDED and SUPERSEDES
 # come from the L2 entry ("-" or empty when it had none): the curated fact keeps
 # what the agent logged. `source:` falls back to CURATED_FROM — the daily file
 # and lines it was curated from — which is also kept as `curated_from:`.
 L3_LAST_ID=""
 append_l3() {
   local target="$1" etype="$2" text="$3" idkey="$4" conf="$5" from="$6"
-  local ents="${7:-}" source="${8:-}" decided="${9:-}"
+  local ents="${7:-}" source="${8:-}" decided="${9:-}" sup="${10:-}"
   local shared_id folded line
   [ "$ents" = "-" ] && ents=""
   case "$source" in -|log.sh|"") source="$from" ;; esac
   [[ $decided =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || decided="$TODAY"
-  shared_id="mem_$(sha8 "$idkey")"
+  shared_id="$KEY_ID"
   folded=$(fold -s -w 100 <<< "$text")   # indented below by a loop, not `| sed`
   {
     echo ""
@@ -269,6 +287,7 @@ append_l3() {
     echo "  entity_type: $etype"
     echo "  entities: [$ents]"
     echo "  confidence: $conf"
+    case "$sup" in mem_*) echo "  supersedes: $sup" ;; esac
     echo "  source: $source"
     echo "  curated_from: $from"
     echo "  text: |"
@@ -276,6 +295,7 @@ append_l3() {
   } >> "$target"
   L3_KEYS_LOADED[$target]=1
   L3_KEYS["$target|$idkey"]=1
+  L3_KEYS["$target|$shared_id"]=1
   L3_LAST_ID="$shared_id"
 }
 
@@ -314,26 +334,29 @@ if [ "${#PENDING_FILES[@]}" -gt 0 ]; then
     done
   elif python3 -c '' >/dev/null 2>&1; then
     python3 - "${PENDING_FILES[@]}" <<'PY' 2>/dev/null || true
-import re, sys, hashlib, pathlib
+import re, sys, hashlib
 
 def rewrite(match):
     body = match.group(0)
     text_match = re.search(r"text:\s*\|\s*\n((?:[ \t]+.*\n?)+)", body)
     if not text_match:
         return body
-    text = text_match.group(1).strip()
+    text = text_match.group(1).replace("\r\n", "\n").strip()
     sha = hashlib.sha1(text.encode("utf-8")).hexdigest()[:8]
     return body.replace("- id: pending", f"- id: mem_{sha}", 1)
 
 for arg in sys.argv[1:]:
-    p = pathlib.Path(arg)
+    # newline="": keep each file's line endings. Text mode on Windows rewrites
+    # the whole file to CRLF (#135).
     try:
-        src = p.read_text(encoding="utf-8")
+        with open(arg, encoding="utf-8", newline="") as fh:
+            src = fh.read()
     except OSError:
         continue
     new = re.sub(r"- id: pending[\s\S]+?(?=^- id: |\Z)", rewrite, src, flags=re.MULTILINE)
     if new != src:
-        p.write_text(new, encoding="utf-8")
+        with open(arg, "w", encoding="utf-8", newline="") as fh:
+            fh.write(new)
 PY
   fi
   # No python3 → ids stay pending; memory-search still works. Nothing to do.
@@ -368,7 +391,7 @@ fi
 # agent that knows a fact matters can land it immediately via log.sh.
 # ---------------------------------------------------------------------------
 if [ -n "$DAILY_TSV" ]; then
-  while IFS=$'\t' read -r f s e payload etype id conf ents src dec; do
+  while IFS=$'\t' read -r f s e payload etype id conf ents src dec sup; do
     [ "$payload" = "-" ] && continue
     [ "$etype" = "-" ] && etype=""
     [ "$conf" = "high" ] || continue
@@ -382,7 +405,7 @@ if [ -n "$DAILY_TSV" ]; then
     fi
     # Store the original payload verbatim; dedupe/id on the normalised key.
     append_l3 "$target" "$etype" "$payload" "$key" "high" "$f:$s-$e (single-shot, high-confidence)" \
-      "$ents" "$src" "$dec"
+      "$ents" "$src" "$dec" "$sup"
     SINGLE=$((SINGLE+1))
     if [ -n "$SINGLE_SHOT_FILE" ]; then echo "Curated to L3 ($L3_LAST_ID) → $target"; fi
   done <<< "$DAILY_TSV"
@@ -405,6 +428,7 @@ declare -A TEXT_SAMPLE_PAYLOAD   # first sighting, verbatim — the key is lower
 declare -A TEXT_ENTS             # union over sightings, ", "-joined
 declare -A TEXT_SRC              # first sighting that names a real source
 declare -A TEXT_DEC              # earliest decided:
+declare -A TEXT_SUP              # last sighting that supersedes something
 
 # merge_entities "a, b" "b, c" → REPLY="a, b, c" (order kept, no forks)
 merge_entities() {
@@ -420,7 +444,7 @@ merge_entities() {
 }
 
 if [ -n "$DAILY_TSV" ]; then
-  while IFS=$'\t' read -r f s e payload etype id conf ents src dec; do
+  while IFS=$'\t' read -r f s e payload etype id conf ents src dec sup; do
     [ "$payload" = "-" ] && continue
     [ "$etype" = "-" ] && etype=""
     norm_key "$payload"; key="$NKEY"
@@ -431,6 +455,7 @@ if [ -n "$DAILY_TSV" ]; then
     [ -n "${TEXT_SAMPLE_PAYLOAD["$key"]:-}" ] || TEXT_SAMPLE_PAYLOAD["$key"]="$payload"
     merge_entities "${TEXT_ENTS["$key"]:-}" "$ents"; TEXT_ENTS["$key"]="$REPLY"
     case "$src" in -|log.sh) ;; *) [ -n "${TEXT_SRC["$key"]:-}" ] || TEXT_SRC["$key"]="$src" ;; esac
+    case "$sup" in mem_*) TEXT_SUP["$key"]="$sup" ;; esac
     if [[ $dec =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && { [ -z "${TEXT_DEC["$key"]:-}" ] || [[ $dec < ${TEXT_DEC["$key"]} ]]; }; then
       TEXT_DEC["$key"]="$dec"
     fi
@@ -454,52 +479,98 @@ for key in "${!TEXT_COUNT[@]}"; do
 
   append_l3 "$target" "$etype" "${TEXT_SAMPLE_PAYLOAD["$key"]}" "$key" "medium" \
     "${TEXT_SAMPLE_FILE["$key"]} (×$count, 2-strike)" \
-    "${TEXT_ENTS["$key"]:-}" "${TEXT_SRC["$key"]:-}" "${TEXT_DEC["$key"]:-}"
+    "${TEXT_ENTS["$key"]:-}" "${TEXT_SRC["$key"]:-}" "${TEXT_DEC["$key"]:-}" "${TEXT_SUP["$key"]:-}"
   PROMOTED=$((PROMOTED+1))
 done
 
 # ---------------------------------------------------------------------------
-# Step 3: supersedes resolver
+# Step 3: supersedes resolver, and repair of duplicated entries
 #
-# One awk per L3 file emits the (older, newer) pairs that still need annotating.
-# This replaced a grep|sed|grep|grep|awk chain per `supersedes:` line.
+# One awk per L3 file does both and writes the file only when something changed.
+# No python: on Windows `python3` is often the Store stub, and the step used to
+# do nothing there while counting every entry as superseded (#133).
+#
+# Duplicates: older kit versions re-appended an entry once its text carried the
+# "[superseded by …]" tag (#134). Two blocks with one id and the same text become
+# one; the copy with the tag or a `supersedes:` line stays. If both have one, or
+# the texts differ, someone edited them: both are left alone.
 # ---------------------------------------------------------------------------
 SUPERSEDED=0
+DEDUPED=0
 for f in "$MEM_DIR"/preferences.md "$MEM_DIR"/system.md "$MEM_DIR"/projects.md "$MEM_DIR"/decisions.md; do
   [ -f "$f" ] || continue
-  while IFS=$'\t' read -r older new_id; do
-    [ -n "$older" ] && [ -n "$new_id" ] || continue
-    $DRY_RUN && { echo "  supersede $older  ←  $new_id  in $f"; continue; }
-    python3 - "$f" "$older" "$new_id" <<'PY' 2>/dev/null || true
-import sys, re, pathlib
-fp, old_id, new_id = sys.argv[1:4]
-p = pathlib.Path(fp); src = p.read_text(encoding="utf-8")
-pat = re.compile(rf"(- id:\s*{re.escape(old_id)}[\s\S]+?text:\s*\|\s*\n((?:[ \t]+.*\n?)+))", re.MULTILINE)
-def repl(m):
-    block = m.group(1)
-    if "[superseded by" in block: return block
-    return block.rstrip("\n") + f"    [superseded by {new_id}]\n"
-src2 = pat.sub(repl, src, count=1)
-if src2 != src: p.write_text(src2, encoding="utf-8")
-PY
-    SUPERSEDED=$((SUPERSEDED+1))
-  done < <(awk '
-    /^- id:[[:space:]]/ { cur = $3; seen[cur] = 1; next }
-    /^[[:space:]]+supersedes:[[:space:]]*mem_[0-9a-f]+/ {
-      v = $0
-      sub(/^[[:space:]]+supersedes:[[:space:]]*/, "", v)
-      sub(/[[:space:]].*$/, "", v)
-      if (cur != "") sup[cur] = v
+  l3_tmp="$f.tmp.$$"
+  # BINMODE: awk on Git Bash may read in text mode and lose the CRs this keeps.
+  l3_changes=$(L3_OUT="$($DRY_RUN || printf '%s' "$l3_tmp")" awk -v BINMODE=3 '
+    { raw[NR] = $0; line = $0; sub(/\r$/, "", line) }
+
+    line ~ /^- id:[[:space:]]/ {
+      b = ++n; first[b] = NR; last[b] = NR; in_text = 0
+      id[b] = line; sub(/^- id:[[:space:]]*/, "", id[b]); sub(/[[:space:]].*$/, "", id[b])
       next
     }
-    /\[superseded by/ { if (cur != "") annotated[cur] = 1; next }
-    END {
-      for (n in sup) {
-        o = sup[n]
-        if ((o in seen) && !(o in annotated)) printf "%s\t%s\n", o, n
-      }
+    b && line ~ /^[^[:space:]]/ { b = 0 }   # a heading or a list ends the entry
+    !b { next }
+    { last[b] = NR }
+    line ~ /^[[:space:]]*$/ { next }
+    line ~ /^[[:space:]]+supersedes:[[:space:]]*mem_[0-9a-f]+/ {
+      v = line; sub(/^[[:space:]]+supersedes:[[:space:]]*/, "", v); sub(/[[:space:]].*$/, "", v)
+      sup[b] = v
     }
-  ' "$f")
+    line ~ /\[superseded by/ { tagged[b] = 1 }
+    line ~ /^[[:space:]]+text:[[:space:]]*\|[[:space:]]*$/ { in_text = 1; text_end[b] = NR; next }
+    in_text {
+      text_end[b] = NR
+      v = line; gsub(/\[superseded by [^]]*\]/, "", v); gsub(/[[:space:]]+/, " ", v)
+      sub(/^ /, "", v); sub(/ $/, "", v)
+      if (v != "") text[b] = text[b] " " tolower(v)
+    }
+
+    END {
+      for (b = 1; b <= n; b++) {
+        if (id[b] !~ /^mem_/) continue
+        k = id[b] SUBSEP text[b]
+        if (!(k in kept)) { kept[k] = b; continue }
+        o = kept[k]
+        if (!tagged[b] && sup[b] == "") gone = b
+        else if (!tagged[o] && sup[o] == "") { gone = o; kept[k] = b }
+        else continue
+        drop[gone] = 1; changed = 1
+        print "dup\t" id[gone] "\t-"
+        for (i = first[gone]; i <= last[gone]; i++) skip[i] = 1
+      }
+      for (b = 1; b <= n; b++)
+        if (!drop[b] && sup[b] != "" && sup[b] != id[b] && !(sup[b] in newer)) newer[sup[b]] = id[b]
+      for (b = 1; b <= n; b++)
+        if (!drop[b] && !tagged[b] && text_end[b] && (id[b] in newer)) {
+          tag[text_end[b]] = newer[id[b]]; changed = 1
+          print "tag\t" id[b] "\t" newer[id[b]]
+        }
+      if (!changed) exit
+      out = ENVIRON["L3_OUT"]
+      if (out == "") exit
+      for (i = 1; i <= NR; i++) {
+        if (i in skip) continue
+        print raw[i] > out
+        if (i in tag) print "    [superseded by " tag[i] "]" (raw[i] ~ /\r$/ ? "\r" : "") > out
+      }
+      close(out)
+    }
+  ' "$f") || { echo "promote.sh: could not resolve supersedes in $f" >&2; rm -f "$l3_tmp"; continue; }
+  [ -n "$l3_changes" ] || continue
+  if $DRY_RUN; then
+    rm -f "$l3_tmp"
+  elif ! mv "$l3_tmp" "$f"; then
+    echo "promote.sh: could not rewrite $f — nothing in it was superseded" >&2
+    rm -f "$l3_tmp"; continue
+  fi
+  while IFS=$'\t' read -r what older new_id; do
+    if [ "$what" = tag ]; then
+      if $DRY_RUN; then echo "  supersede $older  ←  $new_id  in $f"; else SUPERSEDED=$((SUPERSEDED+1)); fi
+    else
+      if $DRY_RUN; then echo "  drop duplicate $older  in $f"; else DEDUPED=$((DEDUPED+1)); fi
+    fi
+  done <<< "$l3_changes"
 done
 
 # ---------------------------------------------------------------------------
@@ -528,25 +599,44 @@ regen_root() {
   count_pair "$MEM_DIR/projects.md";                      proj_t=$CNT_TOTAL
   count_pair "$MEM_DIR/decisions.md";                     dec_t=$CNT_TOTAL
 
+  # l4_list FILE ORDER → up to 10 live entries; a superseded one is not a current
+  # fact. ORDER: high (high confidence only, file order) or newest (last first).
+  l4_list() {
+    [ -f "$1" ] || { echo "_(none yet)_"; return 0; }
+    awk -v order="$2" '
+      function flush() {
+        if (id != "" && txt != "" && !dead && (order == "newest" || conf == "high"))
+          out[n++] = "- " id (order == "newest" ? " (" d ")" : "") " — " txt
+        id = ""
+      }
+      { sub(/\r$/, "") }
+      /^- id:/ { flush(); id = $3; d = conf = txt = ""; dead = in_text = 0; next }
+      /^[^[:space:]]/ { flush(); next }
+      /\[superseded by/ { dead = 1 }
+      !in_text && /^[[:space:]]+decided:/ { d = $2 }
+      !in_text && /^[[:space:]]+confidence:/ { conf = $2 }
+      /^[[:space:]]+text:/ { in_text = 1; next }
+      in_text && txt == "" && /[^[:space:]]/ { txt = $0; sub(/^[[:space:]]+/, "", txt) }
+      END {
+        flush()
+        if (!n) print "_(none yet)_"
+        for (i = 0; i < n && i < 10; i++) print out[order == "newest" ? n - 1 - i : i]
+      }' "$1"
+  }
+
   {
     echo "# Memory Index (L4)"
     echo
     echo "_Generated by \`memory/tools/promote.sh\` on $(date -u +%Y-%m-%dT%H:%M:%SZ). Do not hand-edit._"
     echo
     echo "## High-confidence preferences ($pref_h high / $pref_t total)"
-    grep -B1 -A6 '^[[:space:]]*confidence:[[:space:]]*high' "$MEM_DIR/preferences.md" 2>/dev/null \
-      | awk '/^- id:/ {id=$3} /^[[:space:]]+text:/ {gettext=1; next} gettext && /^[[:space:]]+/ {gsub(/^[[:space:]]+/,""); printf "- %s — %s\n", id, $0; gettext=0}' \
-      | head -n 10 || echo "_(none yet)_"
+    l4_list "$MEM_DIR/preferences.md" high
     echo
     echo "## High-confidence system facts ($syst_h high / $syst_t total)"
-    grep -B1 -A6 '^[[:space:]]*confidence:[[:space:]]*high' "$MEM_DIR/system.md" 2>/dev/null \
-      | awk '/^- id:/ {id=$3} /^[[:space:]]+text:/ {gettext=1; next} gettext && /^[[:space:]]+/ {gsub(/^[[:space:]]+/,""); printf "- %s — %s\n", id, $0; gettext=0}' \
-      | head -n 10 || echo "_(none yet)_"
+    l4_list "$MEM_DIR/system.md" high
     echo
     echo "## Recent decisions ($dec_t total — newest first)"
-    # Reversed in awk: macOS has no `tac`.
-    awk '/^- id:/ {id=$3} /^[[:space:]]+decided:/ {d=$2} /^[[:space:]]+text:/ {gettext=1; next} gettext && /^[[:space:]]+/ {gsub(/^[[:space:]]+/,""); out[n++] = sprintf("- %s (%s) — %s", id, d, $0); gettext=0} END {for (i = n - 1; i >= 0; i--) print out[i]}' \
-      "$MEM_DIR/decisions.md" 2>/dev/null | head -n 10 || echo "_(none yet)_"
+    l4_list "$MEM_DIR/decisions.md" newest
     echo
     echo "## Recent supersessions"
     grep -RnE '\[superseded by mem_' "$MEM_DIR/" 2>/dev/null | head -n 10 \
@@ -599,4 +689,4 @@ if ! $DRY_RUN; then
 fi
 
 echo
-echo "Done. Promoted: $PROMOTED (2-strike) + $SINGLE (high-confidence). Superseded: $SUPERSEDED. Index: $ROOT"
+echo "Done. Promoted: $PROMOTED (2-strike) + $SINGLE (high-confidence). Superseded: $SUPERSEDED. Duplicates removed: $DEDUPED. Index: $ROOT"

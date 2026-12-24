@@ -107,6 +107,7 @@ It is on by default, `--non-interactive` included; `--no-cli` skips it. It finds
 │   ├── archive/debug/<slug>/                 ← closed investigations (moved by Yaga)
 │   ├── side-tasks/<date>-<slug>/             ← small tracked work outside any feature (brief, log, outcome)
 │   ├── archive/side-tasks/<date>-<slug>/     ← closed and promoted side-tasks
+│   ├── goals/ debug/ audits/ maps/ research/ ← other work, one <date>-<slug>/ each; archived the same way
 │   ├── dashboard/                            ← (on first use) snapshot + page for the dashboard
 │   ├── .talaka.cfg                      ← saved IDE + pipeline template SHA (gitignored)
 │   ├── .talaka.files                    ← SHA manifest for teardown (gitignored)
@@ -254,7 +255,7 @@ talaka/shared/lifecycle/tools/teardown.sh --dry-run
 - **Agent / skill copies** under `.claude/` — deleted only when the on-disk SHA-256 still matches the value recorded in `.tlk/.talaka.files`. Files you edited by hand are left alone (the script reports them as "modified locally").
 - **`.tlk/PIPELINE.md`** — same SHA-256 check.
 - **`.tlk/PROJECT.md`** — kept by default (it has your project config); removed only with `--full-clean` (and only after a y/N prompt unless `--yes` is passed).
-- **`.tlk/{memory,features,archive,proposed-patches}/`** — never touched by teardown. They are your project's runtime state.
+- **`.tlk/{memory,archive,proposed-patches}/` and the work folders** (`features`, `side-tasks`, `goals`, `debug`, `audits`, `maps`, `research`) — never touched by teardown. They are your project's runtime state.
 - **`.tlk/scratch/`** — swept by `--full-clean`. Pure ephemera (commit messages, PR bodies, large request payloads) with no user state.
 - **`.tlk/dashboard/`** — swept by `--full-clean`. A snapshot of the rest of the tree, rebuilt by one command.
 - **Synced `.tlk/`** — the sync hooks are removed; `.tlk/.git` (your synced history) and its `.git/info/exclude` line stay, and so does `PROJECT.md` even with `--full-clean` — deleting it here would delete it on your other devices at the next sync. `tlk sync disable --purge` stops syncing for good.

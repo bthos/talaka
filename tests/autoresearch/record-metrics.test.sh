@@ -158,7 +158,8 @@ test_mark_start_writes_a_file_and_no_row() {
 test_record_reads_the_mark_and_derives_wall_ms() {
   local proj; proj=$(_proj_with_feature)
   mkdir -p "$proj/.tlk/autoresearch/runs"
-  echo $(( $(date +%s) - 90 )) > "$proj/.tlk/autoresearch/runs/.start-cmok"
+  local start=$(( $(date +%s) - 90 ))
+  echo "$start" > "$proj/.tlk/autoresearch/runs/.start-cmok"
   _run "$proj" --feature 2026-08-10-club-invite-link --agent cmok >/dev/null 2>&1
   local row wall; row=$(_row "$proj")
   wall=${row#*\"wall_ms\":}; wall=${wall%%,*}
@@ -167,7 +168,7 @@ test_record_reads_the_mark_and_derives_wall_ms() {
   fi
   local mark; mark=$(cat "$proj/.tlk/autoresearch/runs/.start-cmok")
   case "$mark" in
-    *" continued $(( $(date +%s) - 90 ))"|*" continued $(( $(date +%s) - 91 ))") ;;
+    *" continued $start") ;;   # not "now - 90" again: a slow runner is seconds later by here
     *) fail "mark moves on to the row's end, keeping the run's start; got '$mark'" ;;
   esac
 }
@@ -227,6 +228,18 @@ test_wall_ms_longer_than_since_is_null() {
   _run "$proj" --feature 2026-08-10-club-invite-link --agent cmok \
        --since $(( $(date +%s) - 60 )) --wall-ms 3600000 >/dev/null 2>&1
   assert_contains "$(_row "$proj")" '"wall_ms":null' "wall_ms beyond the elapsed time is null"
+}
+
+test_wall_ms_shorter_than_the_mark_is_the_time_since_the_mark() {
+  # #142: a 151 s run was recorded as 35 s.
+  local proj; proj=$(_proj_with_feature)
+  mkdir -p "$proj/.tlk/autoresearch/runs"
+  echo $(( $(date +%s) - 151 )) > "$proj/.tlk/autoresearch/runs/.start-bagnik"
+  local err wall
+  err=$(_run "$proj" --feature 2026-08-10-club-invite-link --agent bagnik --wall-ms 35000 2>&1 >/dev/null)
+  wall=$(_row "$proj" | sed -n 's/.*"wall_ms":\([0-9]*\).*/\1/p')
+  if [ "${wall:-0}" -lt 151000 ]; then fail "wall_ms is the time since the mark, got '$wall'"; fi
+  assert_contains "$err" "shorter than" "the replaced value is reported"
 }
 
 test_stale_or_future_since_is_ignored() {
@@ -332,6 +345,17 @@ test_a_window_that_reset_mid_run_is_not_recorded() {
   local r=$(( $(date +%s) + 9000 ))
   local row; row=$(_measured_run "$proj" 80 3 "$r" "$(( r + 18000 ))")
   assert_eq '{"7d":[20,21]}' "$(printf '%s' "$row" | jq -c '.limits')" "the 5h window reset, so only 7d is kept"
+}
+
+test_every_work_folder_and_its_archive_resolve() {
+  local proj r; proj=$(make_tmp_project)
+  for r in features side-tasks goals debug audits maps research; do
+    mkdir -p "$proj/.tlk/$r/2026-08-10-live-$r" "$proj/.tlk/archive/$r/2026-08-10-old-$r"
+    _run "$proj" --feature "2026-08-10-live-$r" --agent cmok >/dev/null 2>&1 || fail "$r: slug not resolved"
+    assert_file_exists "$proj/.tlk/$r/2026-08-10-live-$r/metrics.jsonl" "$r: bare slug"
+    _run "$proj" --feature ".tlk/$r/2026-08-10-old-$r" --agent cmok >/dev/null 2>&1 || fail "$r: archived path not resolved"
+    assert_file_exists "$proj/.tlk/archive/$r/2026-08-10-old-$r/metrics.jsonl" "$r: live path of an archived folder"
+  done
 }
 
 run_tests "$@"

@@ -87,7 +87,7 @@ if [ -f "$PRICE_FILE" ]; then
   if [ -z "$_fetched" ] || [ "$_fetched" = "null" ]; then
     price_note="prices: seed values, never fetched — run fetch-pricing.sh"
   else
-    _fs=$(date -d "$_fetched" +%s 2>/dev/null || echo 0)
+    _fs=$(jq -r '(._fetched // "") | try fromdateiso8601 catch 0' "$PRICE_FILE" 2>/dev/null || echo 0)
     if [ "$_fs" -gt 0 ]; then
       price_note="prices: fetched $(( ( $(date +%s) - _fs ) / 86400 ))d ago"
     fi

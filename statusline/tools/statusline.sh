@@ -110,7 +110,10 @@ if [ -d "$AKT" ]; then
   # Determine pipeline stage from file presence
   if [ -n "$FEAT_PATH" ] && [ -d "$FEAT_PATH" ]; then
     SLUG=$(basename "$FEAT_PATH" | sed 's/^[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}-//')
-    if [ ! -f "$FEAT_PATH/spec.md" ]; then STAGE="SPEC"
+    if [ ! -f "$FEAT_PATH/spec.md" ] && { [ -f "$FEAT_PATH/adaptation.md" ] || [ -f "$FEAT_PATH/scorecard.md" ]; }; then
+      # Designed by /patterns-adapting or /cli-designing: that design is the spec.
+      if [ -f "$FEAT_PATH/tech-plan.md" ]; then STAGE="BUILD/QA"; else STAGE="ARCH"; fi
+    elif [ ! -f "$FEAT_PATH/spec.md" ]; then STAGE="SPEC"
     elif [ ! -f "$FEAT_PATH/ux-design.md" ]; then STAGE="UX"
     elif [ ! -f "$FEAT_PATH/tech-plan.md" ]; then STAGE="ARCH"
     else STAGE="BUILD/QA"

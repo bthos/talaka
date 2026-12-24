@@ -25,6 +25,8 @@ bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent ux-designing
 bash talaka/memory/tools/session.sh agent ux-designing
 ```
 
+**Check your input first.** Compare the prompt with your line under *Per-Worker Invocation Checklists* in `.tlk/PIPELINE.md` (`grep -E '^\*\*→ [^:]*ux-designing' .tlk/PIPELINE.md`). If an item is missing, not marked `N/A: <reason>` and not in the feature folder either, do not guess and do not start: return `blocked` and name the item in `Blockers:`. If the user called you directly, ask them instead.
+
 1. **Understand the goal** — What problem does this UI solve?
 2. **Sketch options** — ASCII wireframes, layout diagrams, flow charts
 3. **Consider states** — Empty, loading, error, success, retry

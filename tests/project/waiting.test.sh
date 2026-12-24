@@ -46,4 +46,18 @@ LOG
   assert_not_contains "$(_fs "$art" --waiting --tsv)" "2026-11-03-pace" "other coordinator notes are not stops"
 }
 
+test_research_waits_and_a_design_needs_no_spec() {
+  local proj art out; proj=$(make_tmp_project); art="$proj/.tlk"
+  mkdir -p "$art/research/2026-11-01-pager" "$art/features/2026-11-02-adapt-wiki" "$art/features/2026-11-03-plain"
+  printf '## 2026-11-01 10:00 research-briefing → Coordinator [research] done\nRecommend: STOP — pick an approach\n' \
+    > "$art/research/2026-11-01-pager/handoff-log.md"
+  : > "$art/features/2026-11-02-adapt-wiki/adaptation.md"
+  out=$(ARTEFACTS_DIR="$art" bash "$KIT_ROOT/shared/project/tools/feature-status.sh" --waiting)
+  assert_contains "$out" "2026-11-01-pager waits for you" "research that stops is listed"
+  out=$(ARTEFACTS_DIR="$art" bash "$KIT_ROOT/shared/project/tools/feature-status.sh")
+  assert_not_contains "$out" "2026-11-01-pager" "research is not a feature"
+  assert_contains "$out" "Next: /architecture-planning" "an adaptation goes to planning"
+  assert_contains "$out" "Next: /requirements-eliciting" "a folder with nothing still needs a spec"
+}
+
 run_tests "$@"

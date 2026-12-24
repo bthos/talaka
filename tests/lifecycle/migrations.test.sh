@@ -267,4 +267,34 @@ test_price_tools_no_autoresearch_is_a_no_op() {
   assert_file_contains "$proj/.tlk/.migrations" "003-price-tool-names"
 }
 
+test_research_folder_moves_research_only_folders() {
+  local proj; proj=$(_proj)
+  mkdir -p "$proj/talaka/shared/project/tools"
+  cp "$KIT_ROOT/shared/project/tools/archive-move.sh" "$proj/talaka/shared/project/tools/"
+  local f="$proj/.tlk/features" d
+  for d in 2026-10-01-research-pager 2026-10-02-research-grown 2026-10-03-research-built \
+           2026-10-04-research-taken 2026-10-05-billing; do
+    mkdir -p "$f/$d"; echo "brief" > "$f/$d/research-brief.md"
+  done
+  printf '## 2026-10-01 10:00 research-briefing → Coordinator [research] done\nResult: x\n' > "$f/2026-10-01-research-pager/handoff-log.md"
+  echo '{}' > "$f/2026-10-01-research-pager/metrics.jsonl"
+  echo "spec" > "$f/2026-10-02-research-grown/spec.md"
+  printf '## 2026-10-03 10:00 cmok → Coordinator [build] done\n' > "$f/2026-10-03-research-built/handoff-log.md"
+  mkdir -p "$proj/.tlk/research/2026-10-04-research-taken"
+  local out; out=$(_migrate "$proj" 2>&1) || fail "migration failed: $out"
+  assert_file_exists "$proj/.tlk/research/2026-10-01-research-pager/metrics.jsonl" "research-only folder moved whole"
+  if [ -e "$f/2026-10-01-research-pager" ]; then fail "the old folder is still there"; fi
+  assert_file_exists "$f/2026-10-02-research-grown/spec.md" "a folder with a spec stays a feature"
+  assert_file_exists "$f/2026-10-03-research-built/research-brief.md" "a folder another worker returned from stays"
+  assert_file_exists "$f/2026-10-04-research-taken/research-brief.md" "a name clash is left in place"
+  assert_contains "$out" "research/2026-10-04-research-taken already exists" "the clash is reported"
+  assert_file_exists "$f/2026-10-05-billing/research-brief.md" "a feature with a brief stays"
+}
+
+test_research_folder_on_a_fresh_install_is_a_no_op() {
+  local proj; proj=$(_proj)
+  _migrate "$proj" >/dev/null 2>&1 || fail "migration failed"
+  if [ -e "$proj/.tlk/research" ]; then fail "created research/ out of nothing"; fi
+}
+
 run_tests "$@"

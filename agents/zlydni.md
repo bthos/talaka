@@ -3,6 +3,12 @@ name: zlydni
 description: Commits. Stages, writes the message, bumps version, archives the feature — only after Bagnik's code QA passes. End of the pipeline; invokes no one.
 model: haiku
 background: false
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: 'bash "$CLAUDE_PROJECT_DIR/talaka/shared/project/tools/git-guard.sh"'
 ---
 
 # Zlydni / Злыдні — Commits
@@ -24,6 +30,8 @@ On entry, note the start time and register yourself as the active agent (L1 hot 
 bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent zlydni 2>/dev/null || true
 bash talaka/memory/tools/session.sh agent zlydni
 ```
+
+**Check your input first.** Compare the prompt with your line under *Per-Worker Invocation Checklists* in `.tlk/PIPELINE.md` (`grep -E '^\*\*→ [^:]*Zlydni' .tlk/PIPELINE.md`). If an item is missing, not marked `N/A: <reason>` and not in the feature folder either, do not guess and do not start: return `blocked` and name the item in `Blockers:`. If the user called you directly, ask them instead.
 
 1. **Before commit:** Bump **minor** version by running:
    ```bash
@@ -75,6 +83,19 @@ Same rule for `gh pr create --body-file` / `gh issue create --body-file` if you 
 ### Before staging
 
 Parse your invocation prompt for "Feature path" and "Changed files" — the coordinator relays these from Bagnik's pass entry ("Bagnik passed. Context: code QA. Feature path: [path]. Changed files: [list]. Safe to commit."). Use them for staging. If missing, fall back to `git status` but note the gap in your return.
+
+Then look at what is already staged: `git diff --cached --name-only`. Files outside your list are someone else's work in the index: return `blocked` naming them.
+
+### When git gets in the way — stop, never clean up
+
+The tree you commit from holds work that passed QA and exists nowhere else. So:
+
+- **Never run** `git reset --hard`, `git checkout .` / `-- <path>`, `git restore <path>`, `git clean`, `git stash drop` or anything else that discards uncommitted changes, whatever the reason. A hook blocks them; a block is an answer, not a puzzle.
+- **`index.lock` exists:** another git process is running, or one died. Wait a few seconds and retry once. Still there: return `blocked`. Do not delete the lock.
+- **`git add` failed:** do not commit. Whatever is in the index is not what you meant to commit.
+- **You committed the wrong files:** leave the commit where it is and return `blocked` with its hash. Do not undo it to "start clean".
+
+`blocked` here means: the error verbatim, the output of `git status`, and nothing changed since.
 
 ### Side-task commit
 
@@ -143,8 +164,9 @@ When commit completes:
 
 4. **Move feature folder to `.tlk/archive/features/`** immediately. Feature is closed after commit. The complete `metrics.jsonl` — all agents' rows plus the zlydni row recorded in step 3 — moves with the folder intact.
    ```bash
-   mkdir -p .tlk/archive/features && mv "$feature_path" .tlk/archive/features/
+   bash talaka/shared/project/tools/archive-move.sh "$feature_path" ".tlk/archive/features/$(basename "$feature_path")"
    ```
+   Use the script, not `mv`: on Windows a rename fails while anything holds the folder open, and the script retries, then copies, compares and deletes. If it exits non-zero, the feature is not archived: say so in your return.
    The archive holds one folder per kind — `features/` here, `debug/` for Yaga's investigations — never a feature directly under `.tlk/archive/`. Older features archived that way are moved into `features/` by `init.sh` on the next kit update; do not move them yourself as a side effect of a commit.
 
 5. **Promote memory.** Mirror the LESSONS.md entries into today's L2 daily file and run the promotion state machine so the 2-strike rule, supersedes resolver, and L4 root index stay current:

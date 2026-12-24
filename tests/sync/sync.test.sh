@@ -177,7 +177,7 @@ test_secrets_hold_the_push_back() {
 }
 
 # Git for Windows installs with core.autocrlf=true; git honours it on Linux too.
-_has_cr() { grep -q $'\r' "$1"; }
+_has_cr() { [ "$(count_cr "$1")" -gt 0 ]; }
 
 test_text_stays_lf_on_an_autocrlf_device() {
   _world; local a b; a=$(_device A); b=$(_device B)

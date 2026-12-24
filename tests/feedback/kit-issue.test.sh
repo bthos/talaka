@@ -105,6 +105,28 @@ test_windows_forms_of_the_project_root_are_redacted() {
   assert_file_contains "$f" "failed in <project>/a and in <project>\\b"
 }
 
+test_drive_letter_home_is_redacted_without_cygpath() {
+  command -v cygpath >/dev/null 2>&1 && { skip_test "cygpath present"; return; }
+  local proj; proj=$(_proj)
+  HOME='D:\Users\me' _ki "$proj" add --kind error --title "win home" \
+    --what 'failed in D:\Users\me\a, D:/Users/me/b and /d/Users/me/c' --expected e >/dev/null 2>&1
+  assert_file_contains "$proj/.tlk/kit-issues.md" 'failed in ~\a, ~/b and ~/c'
+}
+
+# Issue #137: a bash whose $PWD has backslashes put the whole project path into the
+# public issue body. A folder with backslashes in its name gives the same $PWD here.
+test_body_names_the_kit_folder_not_its_absolute_path() {
+  command -v cygpath >/dev/null 2>&1 && { skip_test "backslash is a separator here"; return; }
+  local proj; proj=$(_proj)
+  local kit='D:\Repo\_client_\talaka'
+  mv "$proj/talaka" "$proj/$kit"
+  ( cd "$proj" && bash "$kit/shared/feedback/tools/kit-issue.sh" add --kind error \
+      --title t --what w --expected e ) >/dev/null 2>&1
+  local out; out=$( cd "$proj" && bash "$kit/shared/feedback/tools/kit-issue.sh" show KI-001 2>&1 )
+  assert_contains "$out" "kit (talaka/shared/feedback/tools/kit-issue.sh KI-001)"
+  assert_not_contains "$out" "_client_"
+}
+
 test_evidence_file_lands_in_a_fenced_block() {
   local proj; proj=$(_proj)
   printf 'line one\nfailed at %s/src/a.sh\n' "$proj" > "$proj/err.log"

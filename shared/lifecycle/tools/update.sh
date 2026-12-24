@@ -101,14 +101,14 @@ header "Merge base (3-way merge on refresh)"
 _seeded=0
 for _f in "$SCRIPT_DIR"/agents/*.md; do
   [ -e "$_f" ] || continue
-  _rel=".claude/agents/$(basename "$_f")"
+  _rel=".claude/agents/${_f##*/}"
   if [ -e "$PROJECT_ROOT/$_rel" ] && ! kit_base_has "$_rel"; then
     kit_base_write "$_rel" "$_f"; _seeded=$((_seeded + 1))
   fi
 done
 for _d in "$SCRIPT_DIR"/skills/*/; do
   [ -d "$_d" ] || continue
-  _rel=".claude/skills/$(basename "$_d")"
+  _d="${_d%/}"; _rel=".claude/skills/${_d##*/}"
   if [ -e "$PROJECT_ROOT/$_rel" ] && ! kit_base_has "$_rel"; then
     kit_base_write "$_rel" "${_d%/}"; _seeded=$((_seeded + 1))
   fi
@@ -154,6 +154,9 @@ done
 # only prints its help — the refresh would silently not happen. Agent / CI mode,
 # unless the flags already say how to behave (-n, or a --skip/--force choice).
 if [ ! -t 0 ]; then
+  # An agent's shell may leave stdin open on a pipe nobody writes to: a child
+  # that reads it would wait forever (#143).
+  exec </dev/null
   _ni=false
   for _a in ${forward_args[@]+"${forward_args[@]}"}; do
     case "$_a" in --non-interactive|-n|--yes|-y|--skip|--skip-all|--force|--overwrite-all) _ni=true ;; esac

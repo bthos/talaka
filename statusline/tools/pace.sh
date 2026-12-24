@@ -42,6 +42,10 @@
 #   slowW  surplus at or below which window W means slow-down (points, ≤ 0)
 #   pushW  surplus at or above which window W means speed-up
 #   stopW  used % at or above which window W means stop cleanly
+case "${BASH_SOURCE[0]}" in */*) _pace_dir=${BASH_SOURCE[0]%/*} ;; *) _pace_dir=. ;; esac
+# shellcheck source=../../shared/project/tools/project-md.sh
+source "$_pace_dir/../../shared/project/tools/project-md.sh"
+
 pace_thresholds_default() {
   PACE_SLOW_5H=-15; PACE_SLOW_7D=-10
   PACE_PUSH_5H=20;  PACE_PUSH_7D=10
@@ -50,13 +54,9 @@ pace_thresholds_default() {
 
 pace_load_thresholds() {  # pace_load_thresholds PROJECT_MD
   pace_thresholds_default
-  local file="$1" line spec kv key val
-  [ -f "$file" ] || return 0
-  line=$(grep -E '^[[:space:]]*-[[:space:]]+\*\*Pace thresholds:\*\*' "$file" 2>/dev/null | head -n1 || true)
-  [ -n "$line" ] || return 0
-  spec=${line#*\`}; spec=${spec%%\`*}
-  case "$spec" in '<'*) return 0 ;; esac   # template placeholder, not a value
-  for kv in $spec; do
+  local kv key val
+  pm_value "Pace thresholds" "$1" || return 0
+  for kv in $REPLY; do
     key=${kv%%=*}; val=${kv#*=}
     [[ $val =~ ^-?[0-9]+$ ]] || continue
     case "$key" in

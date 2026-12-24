@@ -100,6 +100,10 @@ Exit codes: `0` ok · `1` a required (or, with `--strict`, recommended) tool is 
 | `hook start\|stop\|end` | What the hooks run (quiet, never fail). |
 | `auto [INIT FLAGS]` | What `init.sh` runs: connect or refresh, no questions unless `--first-install` on a TTY. |
 
+### `spec-candidates.sh`
+
+`shared/project/tools/spec-candidates.sh <feature> [--last N] [--tsv]` lists up to five open or recently archived specs that share code spans, paths or words with this one. `/requirements-eliciting` runs it when a spec is ready and reads those specs for the same entity under a different rule; collisions become open questions in the spec. It only gathers candidates and never blocks.
+
 ### `trace.sh` (`tlk trace`)
 
 `shared/project/tools/trace.sh <feature> [--tsv]` checks a feature's acceptance criteria against its tests. `<feature>` is the feature's folder, its slug, or the end of its slug.
@@ -213,7 +217,7 @@ Each skill bundles its own script. Shared scripts live under `talaka/shared/<cat
 | `.claude/skills/patterns-adapting/new-adaptation.sh <slug>` | patterns-adapting | Creates `.tlk/features/YYYY-MM-DD-adapt-<slug>/` with `research-brief.md`, `adaptation.md`, `handoff-log.md` skeletons |
 | `.claude/skills/contradictions-resolving/new-session.sh <slug> [feature-path]` | contradictions-resolving | Writes the TRIZ worksheet `triz-<slug>.md` into the feature folder given, or — standalone — creates `.tlk/features/YYYY-MM-DD-triz-<slug>/` with the worksheet and `handoff-log.md`. Never overwrites |
 | `.claude/skills/contradictions-resolving/run-evals.sh [--skill-file F] [case…]` | maintainers | Runs the skill's hand-written evals (`evals/*.md`) through the kit's `generate.sh` and `judge.sh`: `[1]`/`[0]` per case, then `SCORE=`. Exit 1 on a failed case, 3 on a broken judge or generator |
-| `.claude/skills/research-briefing/new-research.sh <slug>` | research-briefing | Creates `.tlk/features/YYYY-MM-DD-research-<slug>/` with `research-brief.md` (verified findings + single recommended approach) and `handoff-log.md` |
+| `.claude/skills/research-briefing/new-research.sh <slug>` | research-briefing | Creates `.tlk/research/YYYY-MM-DD-<slug>/` with `research-brief.md` (verified findings + single recommended approach) and `handoff-log.md` |
 
 ### Shared tools
 
@@ -225,6 +229,7 @@ Each skill bundles its own script. Shared scripts live under `talaka/shared/<cat
 | `talaka/shared/project/tools/diet.sh [--features N] [--json]` | Context diet (`tlk diet`): skills in `.claude/skills/` and agents in `.claude/agents/` with no run in the last N features (default 10) — no `cost.jsonl` row and no call in the project's Claude Code transcripts — and curated (L3) memory entries no search returned, from `.tlk/memory/search-hits.tsv`. Without transcripts, a skill that records no metrics is listed as *unknown*, not unused. Removes nothing. |
 | `talaka/shared/project/tools/feature-status.sh` | Shows pipeline status for active features in `.tlk/features/` |
 | `talaka/shared/project/tools/uat.sh accept\|reject\|reject-scope\|status <feature> ["why"] [--back ux\|mockups\|spec]` | Records the user's UAT verdict: a handoff entry, a `uat.jsonl` row with file hashes, `uat/round-N/` copies of spec and UX, and the files changed since the last round. |
+| `talaka/shared/project/tools/archive-move.sh SRC DEST` | Moves a finished folder into the archive. Retries when Windows denies the rename, then copies, compares and deletes. On failure nothing changes. |
 | `talaka/shared/side-tasks/tools/side-task.sh new\|status\|set\|scope\|close\|promote\|path\|index` | Side-tasks — small tracked work outside any feature in `.tlk/side-tasks/`. `new --triage "files=N areas=N contract=yes\|no ux=yes\|no designs=N"` refuses work that is really a feature (exit 3; `--force` overrides). See *Side-tasks* above. |
 | `talaka/dashboard/tools/snapshot.sh [--open] [--full] [--quiet]` | Writes the dashboard snapshot to `.tlk/dashboard/` (incremental; `--full` rewrites every chunk) and optionally opens it. See *Dashboard* above. |
 | `talaka/statusline/tools/pace.sh [--delay]` | Usage-limit pace for the coordinator: `mode=speed-up\|normal\|slow-down\|stop` from the snapshot the statusline writes (`.tlk/usage.env`); `--delay` prints a `/loop` wake delay for that mode. Exit 4 = not measured, run at normal. See `PIPELINE.md` → *Pace*. |

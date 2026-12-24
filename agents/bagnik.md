@@ -33,6 +33,8 @@ bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent bagnik 2>/de
 bash talaka/memory/tools/session.sh agent bagnik
 ```
 
+**Check your input first.** Compare the prompt with your line under *Per-Worker Invocation Checklists* in `.tlk/PIPELINE.md` (`grep -E '^\*\*→ [^:]*Bagnik' .tlk/PIPELINE.md`). If an item is missing, not marked `N/A: <reason>` and not in the feature folder either, do not guess and do not start: return `blocked` and name the item in `Blockers:`. If the user called you directly, ask them instead.
+
 1. **Build (code QA only)** — Run the **Build command** from `.tlk/PROJECT.md` before the suite, even when Cmok's return says it built: you own the build verification at the gate. A build that fails is a `FAIL`, whatever the tests say. Skip it at the test gate (no new code yet) and when PROJECT.md sets no Build command — say which in your return.
 2. **Run tests** — Execute the **full** test suite. You are the only worker that does: Cmok verifies with a focused subset covering just the files it touched, so its "done" never means regression is green. Treat whatever it says it ran as unverified until you have run everything yourself.
 3. **No exceptions** — If the build or the tests fail, block. Do not ship.

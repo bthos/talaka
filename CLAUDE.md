@@ -52,6 +52,8 @@ Put a new setting where its reader looks. Don't invent a new place for it:
 
 - Read by **agents** → a `- **Label:** \`value\`` line in
   `templates/PROJECT.md.template` (under *Project-Specific Configuration*).
+  A kit script that needs it too reads it with `pm_value`
+  (`shared/project/tools/project-md.sh`), never with its own grep.
 - Read by **scripts or hooks** → a `TALAKA_*` variable, set in
   `.claude/settings.local.json` → `env` (Claude Code passes it to every tool
   call). A script that also runs from a terminal calls
@@ -66,10 +68,21 @@ Every setting also gets a row in `shared/config/parameters.tsv`.
 dashboard read that row, so the unit column has to be exact: for a mode, list
 its values as `a|b|c`, which is what `tlk config set` checks against.
 
+## Sharing code between scripts
+
+- Scripts that run from the kit (`shared/`, `memory/`, `autoresearch/`,
+  `statusline/`) source a shared file: `lib.sh`, `artefacts-dir.sh` (paths and
+  saved env), `project-md.sh` (`PROJECT.md` values), `kit-blobs.sh` (is an
+  installed copy untouched).
+- `skills/` and `templates/autoresearch/tools/` are copied into projects, so
+  their scripts stand alone. A copied helper is kept identical by a lint test.
+- Helpers called on every start answer in `REPLY`, not on stdout: a `$(…)` is a
+  fork, and forks are slow on Git Bash (#8).
+
 ## Tests
 
 - `bash tests/run.sh` runs everything; `bash tests/run.sh <pattern>` filters.
-  Requires bash ≥ 4. See `tests/README.md`.
+  Files run in parallel; `-j 1` runs them one at a time. Requires bash ≥ 4. See `tests/README.md`.
 - CI runs ubuntu, macOS (Homebrew bash, BSD userland), Windows (Git Bash) and a
   debian-slim image with no python and no jq. Local green on Windows is not
   enough — keep these in mind:
@@ -77,7 +90,8 @@ its values as `a|b|c`, which is what `tlk config set` checks against.
     `skip_test` when it is absent, not `fail`.
   - **BSD vs GNU:** macOS awk rejects multi-line `-v` values, and `gsub`
     rewrites `&` in the replacement everywhere — prefer bash parameter expansion
-    for text substitution.
+    for text substitution. BSD sed has no bare `-i` and no `\s`, BSD grep no
+    `-P`, BSD date no `-d`; a lint test catches the first three.
   - **Paths:** macOS `TMPDIR` ends in `/`. Compare paths only in the normalised
     form `pwd` prints (no `//`, no trailing `/`).
 - Reproduce the macOS path shape locally with `TMPDIR=/tmp/ bash tests/run.sh`.

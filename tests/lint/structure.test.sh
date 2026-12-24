@@ -401,6 +401,37 @@ test_no_shell_function_named_resolve() {
   [ -z "$hits" ] || fail "shell function named resolve (shadowed in some harnesses): $hits"
 }
 
+test_installed_copies_match_the_shared_reader() {
+  # check-coverage.sh is copied into .claude/skills/ and cannot source the kit,
+  # so it carries md_field itself. Change one, change both.
+  local want have
+  want=$(sed -n '/^md_field() {/,/^}/p' "$KIT_ROOT/shared/project/tools/project-md.sh")
+  have=$(sed -n '/^md_field() {/,/^}/p' "$KIT_ROOT/skills/architecture-planning/check-coverage.sh")
+  assert_contains "$want" "md_field() {"
+  assert_eq "$want" "$have" "md_field differs from shared/project/tools/project-md.sh"
+}
+
+test_tests_count_cr_bytes_instead_of_grepping() {
+  local hits
+  hits=$(cd "$KIT_ROOT" && git ls-files -- 'tests/*.sh' | xargs grep -nE "grep [^|]*[$]'[^']*\\\\r" | grep -v 'structure.test.sh\|tests/lib.sh' || true)
+  assert_eq "" "$hits" "use count_cr (tests/lib.sh): grep cannot see a CR on Git Bash"
+}
+
+test_no_gnu_only_text_tools_in_scripts() {
+  # BSD sed (macOS) takes the word after a bare -i as the backup suffix and
+  # does not know \s, \w or \b; BSD grep has no -P. Each one passes on Linux
+  # and Git Bash and then fails, or silently does nothing, on a Mac.
+  local f hits=""
+  while IFS= read -r f; do
+    case "$f" in tests/*) continue ;; esac
+    hits+=$(awk -v f="$f" '
+      /^[[:space:]]*#/ { next }
+      /sed -i[[:space:]]/ || /grep -[a-zA-Z]*P/ || /sed [^|]*\\[swbSWB]/ { print f ":" FNR ": " $0 }
+    ' "$KIT_ROOT/$f")
+  done < <(git -C "$KIT_ROOT" ls-files -- '*.sh')
+  assert_eq "" "$hits" "use sed -i.bak + rm, [[:space:]], grep -E"
+}
+
 test_tracked_shell_scripts_are_executable() {
   # The mode git records is what every clone gets. On Windows (core.fileMode=false)
   # a new script is added as 100644 no matter what, and CI then fails far from
@@ -420,6 +451,60 @@ test_tlk_action_texts_have_no_field_separator() {
   local bad
   bad=$(grep -nE '^[[:space:]]*c?add [a-z-]+ .*"[^"]*\|[^"]*"' "$KIT_ROOT/kit.sh" || true)
   [ -z "$bad" ] || fail "kit.sh registry text contains '|': $bad"
+}
+
+test_work_folder_lists_agree() {
+  # KIT_WORK_ROOTS (artefacts-dir.sh) is the list; the standalone copies, the
+  # PIPELINE.md table and the dashboard must name the same folders.
+  local want f got r
+  want=$(sed -n 's/^KIT_WORK_ROOTS="\(.*\)"$/\1/p' "$KIT_ROOT/shared/lifecycle/tools/artefacts-dir.sh")
+  [ -n "$want" ] || { fail "KIT_WORK_ROOTS not found"; return; }
+  for f in record-metrics.sh estimate.sh; do
+    got=$(sed -n 's/^WORK_ROOTS="\(.*\)"$/\1/p' "$KIT_ROOT/templates/autoresearch/tools/$f")
+    assert_eq "$want" "$got" "WORK_ROOTS in $f"
+  done
+  got=$(awk '/^### Artefact folders/ { on = 1; next } on && /^###? / { exit }
+             on && /^\| `/ { split($0, c, "`"); sub("/", "", c[2]); printf "%s%s", sep, c[2]; sep = " " }' \
+        "$KIT_ROOT/templates/PIPELINE.md.template")
+  assert_eq "$want" "$got" "PIPELINE.md → Artefact folders"
+  for r in $want; do
+    grep -E '^for d in ' "$KIT_ROOT/dashboard/tools/snapshot.sh" | grep -qw -- "$r" || fail "snapshot.sh does not collect $r/"
+  done
+}
+
+test_loop_archives_closed_goals_and_lists_open_ones() {
+  # The snippet a bare /loop runs, straight out of loop.md.
+  local proj out; proj=$(make_tmp_project)
+  mkdir -p "$proj/talaka/shared/project/tools"
+  cp "$KIT_ROOT/shared/project/tools/archive-move.sh" "$proj/talaka/shared/project/tools/"
+  local g="$proj/.tlk/goals" n
+  for n in "done" paused running; do mkdir -p "$g/2026-01-01-$n"; echo "# Goal: $n" > "$g/2026-01-01-$n/goal.md"; done
+  echo "Status: done" > "$g/2026-01-01-done/summary.md"
+  printf 'Status: paused\nReason: budget spent\n' > "$g/2026-01-01-paused/summary.md"
+  awk '/^for d in \.tlk\/goals/ { on = 1 } on && /^```/ { exit } on' "$KIT_ROOT/templates/loop.md.template" > "$proj/snippet.sh"
+  out=$(cd "$proj" && bash snippet.sh 2>&1)
+  assert_file_exists "$proj/.tlk/archive/goals/2026-01-01-done/summary.md" "a closed goal is archived"
+  if [ -e "$g/2026-01-01-done" ]; then fail "a closed goal is still in goals/"; fi
+  assert_contains "$out" "goals/2026-01-01-paused/" "a paused goal stays open"
+  assert_contains "$out" "budget spent" "with its reason"
+  assert_contains "$out" "goals/2026-01-01-running/" "a goal with no summary stays open"
+  assert_not_contains "$out" "2026-01-01-done" "a closed goal is not offered"
+}
+
+test_every_worker_with_a_checklist_checks_its_input() {
+  # Each "**→ Name" line in PIPELINE.md is a contract; its worker's prompt must
+  # carry the step that checks it, with a grep that finds the line (#94).
+  local pipe="$KIT_ROOT/templates/PIPELINE.md.template" name lower f n=0 line
+  while IFS= read -r name; do
+    lower=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
+    f="$KIT_ROOT/agents/$lower.md"; [ -f "$f" ] || f="$KIT_ROOT/skills/$lower/SKILL.md"
+    [ -f "$f" ] || { fail "checklist for '$name', but no such agent or skill"; continue; }
+    n=$((n + 1))
+    line=$(grep -F '**Check your input first.**' "$f" || true)
+    [ -n "$line" ] || { fail "${f#"$KIT_ROOT"/} has no input check"; continue; }
+    assert_contains "$line" "grep -E '^\*\*→ [^:]*$name'" "${f#"$KIT_ROOT"/} greps its own line"
+  done < <(grep -oE '^\*\*→ [A-Za-z/ -]+' "$pipe" | sed 's/^\*\*→ //; s/ *$//' | tr '/' '\n' | sed 's/^ *//; s/ *$//' | sort -u)
+  [ "$n" -ge 8 ] || fail "only $n checklists found — update this test with the format"
 }
 
 run_tests "$@"

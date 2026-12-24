@@ -107,4 +107,45 @@ test_relocation_without_jq_is_refused() {
   assert_file_absent "$proj/.ai/kit" "nothing installed"
 }
 
+# Issue #145: a Windows $PWD (D:\proj\src, or D:/proj/src) never reaches "/", so
+# the walk up looped forever at the drive. The CPU limit turns a hang into a
+# failure where the shell supports it.
+_nearest_from() {   # _nearest_from CWD PWD-VALUE → REPLY of kit_nearest_artefacts
+  ( cd "$1" || exit 1
+    ulimit -t 2 2>/dev/null || true
+    # shellcheck source=/dev/null
+    . "$KIT_ROOT/shared/lifecycle/tools/artefacts-dir.sh"
+    PWD="$2"
+    kit_nearest_artefacts .tlk-145
+    printf '%s' "$REPLY" )
+}
+
+test_walk_up_stops_at_a_windows_drive() {
+  local tmp p out rc; tmp=$(make_tmp_project)
+  for p in 'Q:\no\such\dir' 'Q:/no/such/dir' 'Q:\' 'Q:/' 'Q:' '\\server\share\dir'; do
+    rc=0; out=$(_nearest_from "$tmp" "$p" 2>/dev/null) || rc=$?
+    assert_eq 0 "$rc" "the walk from $p ends"
+    assert_eq ".tlk-145" "$out" "nothing above $p: the name stays relative"
+  done
+}
+
+test_walk_up_finds_the_project_from_a_windows_path() {
+  local tmp root cwd; tmp=$(make_tmp_project)
+  if root=$(cd "$tmp" && pwd -W 2>/dev/null); then cwd="$tmp/src/deep"   # Git Bash: the real path
+  else root="Q:/proj"; cwd="$tmp"; tmp="$tmp/Q:/proj"; fi                # elsewhere: a folder called Q:
+  mkdir -p "$tmp/.tlk-145" "$tmp/src/deep"
+  assert_eq "$root/.tlk-145" "$(_nearest_from "$cwd" "$root/src/deep")" "forward slashes"
+  local win="$root/src/deep"; win="${win//\//\\}"
+  assert_eq "$root/.tlk-145" "$(_nearest_from "$cwd" "$win")" "backslashes"
+}
+
+test_summary_says_failed_when_a_settings_installer_failed() {
+  # Issue #144: it said "on" for components whose installer had just failed.
+  _have_jq || { skip_test "jq not installed (the installers stop earlier)"; return; }
+  local proj out; proj=$(_proj)
+  mkdir -p "$proj/bin"; printf '#!/bin/sh\necho "jq: broken" >&2\nexit 2\n' > "$proj/bin/jq"; chmod +x "$proj/bin/jq"
+  out=$(PATH="$proj/bin:$PATH" _init "$proj" 2>&1)
+  assert_eq 3 "$(printf '%s\n' "$out" | grep -cE '^ .*(Statusline|Concise output style|Kit settings \(env\)):.*failed')" "three components failed"
+}
+
 run_tests "$@"

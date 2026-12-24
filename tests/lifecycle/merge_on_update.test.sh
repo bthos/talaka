@@ -81,4 +81,52 @@ test_force_takes_kit_on_conflict() {
   assert_file_not_contains "$proj/$AGENT_REL" "OURS_TAIL"   "--force discards local"
 }
 
+test_update_does_not_wait_on_an_open_stdin() {
+  # #143: an agent's shell can leave stdin open on a pipe nobody writes to.
+  local proj n=0 pid; proj=$(_project)
+  _init "$proj" --non-interactive || fail "init failed"
+  mkfifo "$proj/in" 2>/dev/null || { skip_test "no mkfifo"; return; }
+  exec 7<>"$proj/in"
+  ( cd "$proj" && bash talaka/shared/lifecycle/tools/update.sh --no-pull <&7 >out.log 2>&1; echo $? > rc ) &
+  pid=$!
+  while [ ! -s "$proj/rc" ] && [ "$n" -lt 120 ]; do sleep 1; n=$((n + 1)); done
+  exec 7>&-
+  if [ ! -s "$proj/rc" ]; then kill "$pid" 2>/dev/null; fail "update still running after ${n}s"; return; fi
+  assert_eq "0" "$(cat "$proj/rc")" "update finished"
+  assert_file_contains "$proj/out.log" "Next steps" "it got past the component list"
+}
+
+test_unchanged_copy_and_base_are_not_rewritten() {
+  local proj; proj=$(_project)
+  _init "$proj" --non-interactive || fail "init failed"
+  local before; before=$(grep requirements-eliciting "$proj/.tlk/.talaka.files")
+  touch -t 202001010000 "$proj/.tlk/.base/$SKILL_REL"
+  : > "$proj/ref"; touch -t 202101010000 "$proj/ref"
+  _init "$proj" --non-interactive || fail "re-init failed"
+  if [ "$proj/.tlk/.base/$SKILL_REL" -nt "$proj/ref" ]; then fail "merge base rewritten although nothing changed"; fi
+  assert_eq "$before" "$(grep requirements-eliciting "$proj/.tlk/.talaka.files")" "manifest hash unchanged"
+}
+
+test_stale_manifest_hash_after_a_killed_update_is_repaired() {
+  # Copies and bases are written at once, the manifest only at the end (#141).
+  local proj want; proj=$(_project)
+  _init "$proj" --non-interactive || fail "init failed"
+  want=$(grep requirements-eliciting "$proj/.tlk/.talaka.files")
+  sed 's/\(requirements-eliciting[[:space:]]\).*/\1deadbeef/' "$proj/.tlk/.talaka.files" > "$proj/m"
+  cp "$proj/m" "$proj/.tlk/.talaka.files"
+  _init "$proj" --non-interactive || fail "re-init failed"
+  assert_eq "$want" "$(grep requirements-eliciting "$proj/.tlk/.talaka.files")" "the hash is the installed copy's again"
+}
+
+test_kit_refresh_leaves_no_staging_copy() {
+  local proj; proj=$(_project)
+  _init "$proj" --non-interactive || fail "init failed"
+  mkdir -p "$proj/.tlk/.base/.staging/junk"   # what a killed update leaves
+  _append "$proj/talaka/skills/requirements-eliciting/SKILL.md" "KIT_NEW_LINE"
+  _init "$proj" --non-interactive || fail "re-init failed"
+  assert_file_contains "$proj/$SKILL_REL" "KIT_NEW_LINE" "kit update applied"
+  if [ -e "$proj/.tlk/.base/.staging" ]; then fail "staging copy left behind"; fi
+  if [ -e "$proj/.claude/skills/requirements-eliciting/junk" ]; then fail "stale staging content installed"; fi
+}
+
 run_tests "$@"

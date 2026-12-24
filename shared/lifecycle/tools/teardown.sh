@@ -229,6 +229,11 @@ fi
 # ---------------------------------------------------------------------------
 if $FULL_CLEAN; then
   header "Full clean — $ARTEFACTS_NAME/PROJECT.md and friends"
+  # "features/ goals/ memory/ " — the folders still there, by name.
+  _left_in_artefacts() {
+    local d
+    for d in "$ARTEFACTS"/*/; do [ -d "$d" ] && { d="${d%/}"; printf '%s/ ' "${d##*/}"; }; done
+  }
   _confirm_remove() {
     local rel="$1"
     local abs="$PROJECT_ROOT/$rel"
@@ -274,7 +279,7 @@ if $FULL_CLEAN; then
 
   # scratch/ holds only ephemeral kit runtime files (commit messages, PR
   # bodies, request payloads written to dodge the Windows command-line cap).
-  # Unlike memory/features/archive it carries no user state, so --full-clean
+  # Unlike memory/, archive/ and the work folders it carries no user state, so --full-clean
   # always sweeps it away.
   if [ -d "$ARTEFACTS/scratch" ]; then
     kit_rm_rf "$ARTEFACTS/scratch"
@@ -289,13 +294,13 @@ if $FULL_CLEAN; then
   fi
 
   # Try to remove the artefacts directory if empty (it usually still has
-  # memory/, features/, archive/ — those are user state, not kit-managed).
+  # memory/, archive/ and the work folders — user state, not kit-managed).
   # Its .gitignore alone does not keep the dir: it only exists to hide the rest.
   if [ -d "$ARTEFACTS" ] && ! $DRY_RUN; then
     [ "$(ls -A "$ARTEFACTS" 2>/dev/null)" = ".gitignore" ] && rm -f "$ARTEFACTS/.gitignore"
     rmdir "$ARTEFACTS" 2>/dev/null \
       && removed "$ARTEFACTS_NAME/ (empty dir)" \
-      || info "$ARTEFACTS_NAME/ kept (still contains memory/features/archive — delete manually if desired)"
+      || info "$ARTEFACTS_NAME/ kept (your work is still in it: $(_left_in_artefacts)— delete manually if desired)"
   elif $DRY_RUN; then
     info "would attempt rmdir $ARTEFACTS_NAME/ (kept if non-empty)"
   fi

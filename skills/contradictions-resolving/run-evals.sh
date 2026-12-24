@@ -61,14 +61,9 @@ ARTEFACTS="${ARTEFACTS_DIR:-.tlk}"
 OUT="$ARTEFACTS/scratch/evals/contradictions-resolving/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 
-# Same section rules as ratchet.sh: requirements run from "## Requirements" to
-# "## Reference output"; the input sits between the tlk:input markers.
-entry_requirements() {
-  awk '/^## Requirements/,/^## Reference output/' "$1" | sed '/^## Requirements/d;/^## Reference output/d'
-}
-entry_input() {
-  awk '/^<!-- tlk:input:end -->/ {cap=0} cap {print} /^<!-- tlk:input:begin -->/ {cap=1}' "$1"
-}
+# entry_requirements, entry_input — the same section rules as ratchet.sh.
+# shellcheck source=../../autoresearch/tools/eval-entry.sh
+source "$TOOLS/eval-entry.sh"
 
 hits=0 total=0
 for c in "${cases[@]}"; do

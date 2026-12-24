@@ -121,6 +121,11 @@ assert_dir_exists() {
   [ -d "$1" ] || _fail_line "${2:-dir exists: $1}"
 }
 
+# count_cr FILE — how many CR bytes it holds. Never grep for one: on Git Bash a
+# $'\r' inside $(…) reaches grep as an empty pattern, which matches every line,
+# and grep drops the CR at a line's end before it matches.
+count_cr() { tr -cd '\r' < "$1" | wc -c | tr -dc '0-9'; }
+
 assert_file_contains() {  # assert_file_contains FILE PATTERN [msg]  (grep -F)
   local f="$1" pat="$2" msg="${3:-file $1 contains: $2}"
   if [ ! -f "$f" ]; then _fail_line "$msg (file missing)"; return; fi

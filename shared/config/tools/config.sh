@@ -44,6 +44,8 @@ set -euo pipefail
 _TOOLS_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../../lifecycle/tools/lib.sh
 source "$_TOOLS_DIR/../../lifecycle/tools/lib.sh"
+# shellcheck source=../../project/tools/project-md.sh
+source "$_TOOLS_DIR/../../project/tools/project-md.sh"
 
 REG="$SCRIPT_DIR/shared/config/parameters.tsv"
 TEMPLATE="$SCRIPT_DIR/templates/PROJECT.md.template"
@@ -110,17 +112,6 @@ find_row() {
 # A label as a bash ERE, literally.
 ere() { local s="$1" out="" c i; for ((i = 0; i < ${#s}; i++)); do c=${s:i:1}; case "$c" in [][.*+?^\$\{\}\(\)\|\\]) out+="\\$c" ;; *) out+="$c" ;; esac; done; printf '%s' "$out"; }
 
-# pm_line LABEL → REPLY = the PROJECT.md line for LABEL (status 1 when absent).
-pm_line() {
-  local re l
-  re="^[[:space:]]*-[[:space:]]+\*\*$(ere "$1"):\*\*"
-  [ -f "$PROJECT_MD" ] || return 1
-  while IFS= read -r l || [ -n "$l" ]; do
-    [[ ${l%$'\r'} =~ $re ]] && { REPLY=${l%$'\r'}; return 0; }
-  done < "$PROJECT_MD"
-  return 1
-}
-
 # file_of IDX → the file a "file" row lives in, under this project's artefacts.
 file_of() { local s="${R_SETIN[$1]}"; s=${s#.tlk/}; printf '%s/%s' "$ARTEFACTS" "$s"; }
 # The registry's match column is written for JavaScript; \s is the only escape it uses.
@@ -149,12 +140,9 @@ value_of() {
       fi ;;
     project)
       if [ ! -f "$PROJECT_MD" ]; then SRC="default (no PROJECT.md)"
-      elif ! pm_line "$name"; then SRC="default (no line in PROJECT.md)"
-      else
-        l=$REPLY
-        if [[ $l =~ \`([^\`]*)\` ]]; then fv=${BASH_REMATCH[1]}; else fv=${l#*:\*\*}; fv=${fv# }; fi
-        if [ -z "$fv" ] || [ "${fv:0:1}" = "<" ]; then SRC="default (placeholder in PROJECT.md)"
-        else V=$fv SRC="$(rel "$PROJECT_MD")"; fi
+      elif pm_value "$name" "$PROJECT_MD"; then V=$REPLY SRC="$(rel "$PROJECT_MD")"
+      elif pm_line "$name" "$PROJECT_MD"; then SRC="default (placeholder in PROJECT.md)"
+      else SRC="default (no line in PROJECT.md)"
       fi ;;
     file)
       f=$(file_of "$i"); re=$(match_re "$i")
@@ -283,7 +271,7 @@ pm_write() {
   else
     new="- **$label:** \`$v\`"
     # Keep what follows the value on the line (a note in the user's words).
-    if pm_line "$label"; then
+    if pm_line "$label" "$PROJECT_MD"; then
       old=$REPLY
       new="${old%%"- **"*}$new"     # its indent
       if [[ $old =~ \`[^\`]*\`(.*)$ ]]; then rest=${BASH_REMATCH[1]}; new+="$rest"; fi

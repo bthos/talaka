@@ -17,21 +17,14 @@
 tools="$ARTEFACTS/autoresearch/tools"
 [ -d "$tools" ] || exit 0
 
-_blob() { tr -d '\r' < "$1" | git hash-object --stdin 2>/dev/null || true; }
-# _shipped NAME FILE — was FILE's content ever the kit's NAME?
-_shipped() {
-  local b; b=$(_blob "$2")
-  [ -n "$b" ] || return 1
-  [ -f "$tools/.kit-blobs" ] && grep -qx "$b $1" "$tools/.kit-blobs" && return 0
-  grep -qx -- "$b" < <(git -C "$SCRIPT_DIR" log --format= --raw --no-abbrev \
-      -- "templates/autoresearch/tools/$1" 2>/dev/null | awk '{print $3; print $4}')
-}
+# shellcheck source=../tools/kit-blobs.sh
+source "$SCRIPT_DIR/shared/lifecycle/tools/kit-blobs.sh"
 
 for old in prices.sh prices.jq; do
   f="$tools/$old"
   [ -f "$f" ] || continue
   new="price.${old##*.}"
-  if _shipped "$old" "$f"; then
+  if kit_blob_shipped "$SCRIPT_DIR" "$tools/.kit-blobs" "$old" "$(kit_blob_of "$f")"; then
     rm -f "$f"
     if [ -f "$tools/.kit-blobs" ]; then
       grep -v " $old\$" "$tools/.kit-blobs" > "$tools/.kit-blobs.tmp.$$" || true

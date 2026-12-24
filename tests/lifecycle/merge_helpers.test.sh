@@ -14,8 +14,7 @@ test_strip_cr_removes_carriage_returns() {
   local d; d=$(_wd)
   printf 'A\r\nB\r\n' > "$d/crlf.txt"
   local out; out=$(kit_strip_cr "$d/crlf.txt")
-  # Count CR *bytes* (git-bash `grep -c $'\r'` spuriously matches every line-end).
-  assert_eq "0" "$(tr -cd '\r' < "$out" | wc -c | tr -dc '0-9')" "no CR left after strip"
+  assert_eq "0" "$(count_cr "$out")" "no CR left after strip"
   assert_eq "A" "$(sed -n '1p' "$out")" "content line 1 preserved"
   assert_eq "B" "$(sed -n '2p' "$out")" "content line 2 preserved"
 }

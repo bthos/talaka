@@ -28,7 +28,11 @@ A goal is **closed** only when its `summary.md` says `Status: done`. A goal with
 for d in .tlk/goals/*/; do
   [ -f "$d/goal.md" ] || continue
   s="$d/summary.md"
-  if [ -f "$s" ] && { grep -q '^Status: done' "$s" || ! grep -q '^Status:' "$s"; }; then continue; fi
+  if [ -f "$s" ] && { grep -q '^Status: done' "$s" || ! grep -q '^Status:' "$s"; }; then
+    # closed: out of the way, so the next /loop does not read it again
+    bash talaka/shared/project/tools/archive-move.sh "$d" ".tlk/archive/goals/$(basename "$d")" || true
+    continue
+  fi
   echo "open: $d$(grep -s '^Reason:' "$s" | sed 's/^/ — /')"
 done
 ```
@@ -138,7 +142,11 @@ Reason: <which stop condition — e.g. "definition of done met", "two iterations
 Resume point: <the next concrete step — paused only>
 ```
 
-- `Status: done` — only when the definition of done in `goal.md` is met. The goal is closed.
+- `Status: done` — only when the definition of done in `goal.md` is met. The goal is closed: once `summary.md` and the metrics row are written, move the folder to the archive.
+  ```bash
+  bash talaka/shared/project/tools/archive-move.sh .tlk/goals/<date>-<slug> .tlk/archive/goals/<date>-<slug>
+  ```
+  Audits, maps and research this goal used up go the same way; PIPELINE.md → *Artefact folders* says when each is finished.
 - `Status: paused` — every other stop condition. The goal stays open; the next `/loop` resumes it (see *Which goal*) and, when it stops again, rewrites `summary.md` in place.
 
 ---
@@ -200,5 +208,6 @@ Then hand `suggested_target` to `@veles` for one round. A `cheaper` verdict in t
 | `.tlk/goals/<date>-<slug>/handoff-log.md` | Every iteration, in pipeline entry format |
 | `.tlk/goals/<date>-<slug>/summary.md` | Written on stop; `Status: done` closes the goal, `Status: paused` keeps it open |
 | `.tlk/goals/<date>-<slug>/metrics.jsonl` | Measured tokens/cost per iteration (`record-metrics.sh`) |
+| `.tlk/archive/goals/<date>-<slug>/` | A goal with `Status: done`, moved whole by the coordinator |
 
 All of `.tlk/` is git-ignored by the kit's managed block — a goal loop commits nothing of its own.

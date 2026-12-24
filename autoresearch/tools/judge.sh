@@ -109,6 +109,8 @@ else
 fi
 
 PKG_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=../../shared/project/tools/project-md.sh
+source "$PKG_DIR/../shared/project/tools/project-md.sh"
 JUDGE_TEMPLATE="$PKG_DIR/judge.md"
 
 if [ ! -f "$JUDGE_TEMPLATE" ]; then
@@ -207,20 +209,14 @@ PROJECT_ROOT="$(pwd)"
 ARTEFACTS="${ARTEFACTS_DIR:-$PROJECT_ROOT/.tlk}"
 JUDGE_CMD=""
 PROJECT_MD="$ARTEFACTS/PROJECT.md"
-if [ -f "$PROJECT_MD" ]; then
-  JUDGE_CMD=$(grep -E '^\s*-\s+\*\*Judge command:\*\*' "$PROJECT_MD" 2>/dev/null \
-              | sed -E 's/^[^`]*`([^`]+)`.*/\1/' | head -n1 || true)
-  case "$JUDGE_CMD" in '<'*) JUDGE_CMD="" ;; esac   # unfilled template placeholder
-fi
+if pm_value "Judge command" "$PROJECT_MD"; then JUDGE_CMD=$REPLY; fi
 
 # Samples: --samples, else PROJECT.md → Judge samples, else 3. Kept next to the
 # judge command rather than in settings.json "env": that env reaches only
 # Claude's tool calls, so a ratchet run from a terminal would score with a
 # different N than the same run from an agent.
-if [ -z "$samples" ] && [ -f "$PROJECT_MD" ]; then
-  samples=$(grep -E '^\s*-\s+\*\*Judge samples:\*\*' "$PROJECT_MD" 2>/dev/null \
-            | sed -E 's/^[^`]*`([^`]+)`.*/\1/' | head -n1 || true)
-  [[ $samples =~ ^[0-9]+$ ]] || samples=""
+if [ -z "$samples" ] && pm_value "Judge samples" "$PROJECT_MD" && [[ $REPLY =~ ^[0-9]+$ ]]; then
+  samples=$REPLY
 fi
 samples="${samples:-3}"
 if ! [[ $samples =~ ^[0-9]+$ ]] || [ "$samples" -lt 1 ] || [ "$samples" -gt 15 ]; then

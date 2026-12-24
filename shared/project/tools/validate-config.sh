@@ -13,6 +13,8 @@ set -euo pipefail
 
 # shellcheck source=../../lifecycle/tools/artefacts-dir.sh
 source "$(cd "$(dirname "$0")/../../lifecycle/tools" && pwd)/artefacts-dir.sh"
+# shellcheck source=project-md.sh
+source "$(dirname "$0")/project-md.sh"
 kit_resolve_artefacts_dir "$PWD"   # run from the project root
 PROJECT_MD="${PROJECT_MD:-${ARTEFACTS_DIR:-.tlk}/PROJECT.md}"
 QUIET=false
@@ -32,17 +34,6 @@ fi
 
 errors=0
 
-# md_field LABEL FILE → the value after "LABEL" on its first line in FILE:
-# CR, backticks and the label's closing ** removed, outer blanks trimmed.
-# Everything else verbatim — a * in a glob, a quote in prose.
-md_field() {
-  local line v
-  line=$(grep -m1 -F -- "$1" "$2" 2>/dev/null) || return 0
-  v=${line#*"$1"}; v=${v//$'\r'/}; v=${v//\`/}
-  v="${v#"${v%%[![:space:]]*}"}"; v=${v#\*\*}
-  v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
-  printf '%s' "$v"
-}
 # field_value LABEL → the field's value, or empty when the line is absent.
 field_value() { md_field "$1" "$PROJECT_MD"; }
 
@@ -71,12 +62,29 @@ warn_field() {
   fi
 }
 
+# A listed file bump-version.sh would skip is a setting that does nothing (#138).
+warn_version_files() {
+  local value f files
+  value=$(field_value "Version files:")
+  case "$value" in ''|*"<"*|none) return 0 ;; esac
+  IFS=',' read -ra files <<< "$value"
+  for f in "${files[@]}"; do
+    f="${f// /}"
+    [ -n "$f" ] || continue
+    if [ ! -f "$f" ]; then echo "  WARN     Version files: $f not found — it will never be bumped"
+    elif ! version_in "$f"; then
+      echo "  WARN     Version files: $f holds no version (X.Y.Z) — add one, or take it out (\`none\` when no file has one)"
+    fi
+  done
+}
+
 echo "Validating $PROJECT_MD..."
 echo ""
 echo "Required fields:"
 check_field "Test command:"
 check_field "Build command:"
 check_field "Version files:"
+warn_version_files
 echo ""
 echo "Optional fields (warn only):"
 warn_field "Focused test command:"

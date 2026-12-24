@@ -38,6 +38,8 @@ set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KIT_DIR="$(cd "$SELF_DIR/../../.." && pwd)"
 ARTEFACTS="${ARTEFACTS_DIR:-.tlk}"
+# shellcheck source=../../lifecycle/tools/artefacts-dir.sh
+source "$KIT_DIR/shared/lifecycle/tools/artefacts-dir.sh"
 
 TABLE="" TSV=false ALL=false FEATURE="" DUMP=""
 while [ $# -gt 0 ]; do
@@ -257,9 +259,12 @@ replay_log() {
 
 # A feature path or slug → its folder (active first, then archived).
 feature_dir() {
-  local f="$1" d
-  for d in "$f" "$ARTEFACTS/features/$f" "$ARTEFACTS/archive/features/$f" "$ARTEFACTS/side-tasks/$f" "$ARTEFACTS/goals/$f"; do
-    [ -f "$d/handoff-log.md" ] && { printf '%s' "${d%/}"; return 0; }
+  local f="$1" d r
+  [ -f "$f/handoff-log.md" ] && { printf '%s' "${f%/}"; return 0; }
+  for r in $KIT_WORK_ROOTS; do
+    for d in "$ARTEFACTS/$r/$f" "$ARTEFACTS/archive/$r/$f"; do
+      [ -f "$d/handoff-log.md" ] && { printf '%s' "${d%/}"; return 0; }
+    done
   done
   return 1
 }

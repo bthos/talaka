@@ -5,7 +5,8 @@
 #        talaka/shared/project/tools/feature-status.sh --waiting --tsv
 #        talaka/shared/project/tools/feature-status.sh --watch [--interval N] [--once]
 #
-# --waiting lists every active feature, side-task and goal whose last routing
+# --waiting lists every active feature, side-task, goal, investigation, audit,
+# map and research folder whose last routing
 # event is a STOP: a return entry with `Recommend: STOP …`, or a note the
 # coordinator wrote for a stop of its own (`## <date> <time> [Coordinator] STOP — why`).
 # Progress entries do not count either way. It is the same rule as the
@@ -26,6 +27,10 @@ set -euo pipefail
 ARTEFACTS="${ARTEFACTS_DIR:-.tlk}"
 FEATURES_DIR="$ARTEFACTS/features"
 ARCHIVE_DIR="$ARTEFACTS/archive"
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+KIT_DIR="$(cd "$SELF_DIR/../../.." && pwd)"
+# shellcheck source=../../lifecycle/tools/artefacts-dir.sh
+source "$KIT_DIR/shared/lifecycle/tools/artefacts-dir.sh"
 
 # One line per log whose last routing event is a STOP: when, who, why.
 waiting_in() {  # waiting_in LOG
@@ -62,8 +67,6 @@ waiting_in() {  # waiting_in LOG
 }
 
 # --- --watch ----------------------------------------------------------------
-SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KIT_DIR="$(cd "$SELF_DIR/../../.." && pwd)"
 
 # epoch_of "YYYY-MM-DD HH:MM" — GNU date, then BSD date; empty when neither reads it.
 epoch_of() {
@@ -81,17 +84,17 @@ file_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || ech
 
 # One frame of the live view.
 watch_frame() {
-  local now logs=() log best="" best_m=0 m
+  local now logs=() log root best="" best_m=0 m
   now=$(date +%s)
-  for log in "$ARTEFACTS"/features/*/handoff-log.md "$ARTEFACTS"/side-tasks/*/handoff-log.md "$ARTEFACTS"/goals/*/handoff-log.md; do
+  for root in $KIT_WORK_ROOTS; do for log in "$ARTEFACTS/$root"/*/handoff-log.md; do
     [ -f "$log" ] || continue
     logs+=( "$log" )
     m=$(file_mtime "$log")
     if [ "$m" -gt "$best_m" ]; then best_m=$m; best=$log; fi
-  done
+  done; done
   printf 'talaka · %s · %s\n\n' "${PWD##*/}" "$(date '+%H:%M:%S')"
   if [ -z "$best" ]; then
-    echo "Nothing in flight: no handoff-log.md under $ARTEFACTS/features, side-tasks or goals."
+    echo "Nothing in flight: no handoff-log.md under $ARTEFACTS/."
     return 0
   fi
   local dir=${best%/handoff-log.md} rel entries
@@ -183,8 +186,6 @@ if [ "${1:-}" = "--watch" ]; then
   shift
   # TALAKA_WATCH_INTERVAL from .claude/settings.local.json → env when this
   # shell does not export it (#120): tlk config set keeps it there.
-  # shellcheck source=../../lifecycle/tools/artefacts-dir.sh
-  source "$(dirname "$0")/../../lifecycle/tools/artefacts-dir.sh"
   kit_env_from_settings "$(cd "$(dirname "$0")/../../../.." && pwd)" TALAKA_WATCH_INTERVAL
   interval="${TALAKA_WATCH_INTERVAL:-3}" once=false
   while [ $# -gt 0 ]; do
@@ -217,7 +218,7 @@ fi
 if [ "${1:-}" = "--waiting" ]; then
   tsv=false; [ "${2:-}" = "--tsv" ] && tsv=true
   n=0
-  for log in "$ARTEFACTS"/features/*/handoff-log.md "$ARTEFACTS"/side-tasks/*/handoff-log.md "$ARTEFACTS"/goals/*/handoff-log.md; do
+  for root in $KIT_WORK_ROOTS; do for log in "$ARTEFACTS/$root"/*/handoff-log.md; do
     [ -f "$log" ] || continue
     line=$(waiting_in "$log")
     [ -n "$line" ] || continue
@@ -228,7 +229,7 @@ if [ "${1:-}" = "--waiting" ]; then
       IFS=$'\t' read -r when who why <<< "$line"
       printf '■ %s waits for you (since %s, %s): %s\n' "${rel##*/}" "${when:-?}" "$who" "$why"
     fi
-  done
+  done; done
   $tsv || [ "$n" -gt 0 ] || echo "Nothing waits for you."
   exit 0
 fi
@@ -247,6 +248,12 @@ check() {
 
 suggest_next() {
   local dir="$1"
+  # A CLI design or an adaptation is the spec of its feature: planning is next.
+  if [ ! -f "$dir/spec.md" ] && { [ -f "$dir/adaptation.md" ] || [ -f "$dir/scorecard.md" ]; }; then
+    if [ ! -f "$dir/tech-plan.md" ]; then echo "  → Next: /architecture-planning (arch + tests)"
+    else echo "  → Check handoff-log.md for current state"; fi
+    return
+  fi
   if [ ! -f "$dir/spec.md" ];        then echo "  → Next: /requirements-eliciting (write spec)"; return; fi
   if [ ! -f "$dir/ux-design.md" ];   then echo "  → Next: /ux-designing (UX design)"; return; fi
   if [ ! -f "$dir/tech-plan.md" ];   then echo "  → Next: /architecture-planning (arch + tests)"; return; fi

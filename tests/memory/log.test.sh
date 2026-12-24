@@ -218,4 +218,32 @@ test_from_a_subfolder_logs_into_the_project_root() {
   assert_file_absent "$root/src/.tlk" "no stray .tlk/ under cwd"
 }
 
+test_supersedes_marks_the_old_decision() {
+  # Issue #131: superseding used to need a hand edit of decisions.md.
+  local art id err; art=$(_art)
+  _log "$art" --type decision --confidence high --promote "Use sessions." >/dev/null 2>&1
+  id=$(sed -n 's/^- id: //p' "$art/memory/decisions.md")
+  err=$(_log "$art" --type decision --confidence high --promote --supersedes "$id" "Use JWT." 2>&1 >/dev/null)
+  assert_eq "" "$err" "no warning for a known id"
+  assert_file_contains "$art/memory/decisions.md" "  supersedes: $id" "carried into L3"
+  assert_eq 1 "$(grep -c '\[superseded by mem_' "$art/memory/decisions.md")" "the old one is tagged"
+}
+
+test_supersedes_survives_the_two_strike_rule() {
+  local art id; art=$(_art)
+  _log "$art" --type decision --confidence high --promote "Use sessions." >/dev/null 2>&1
+  id=$(sed -n 's/^- id: //p' "$art/memory/decisions.md")
+  _log "$art" --type decision --no-promote --supersedes "$id" "Use JWT." >/dev/null 2>&1
+  _log "$art" --type decision --promote "Use JWT." >/dev/null 2>&1
+  assert_file_contains "$art/memory/decisions.md" "  supersedes: $id"
+}
+
+test_supersedes_refuses_a_bad_id_and_warns_about_an_unknown_one() {
+  local art out rc=0; art=$(_art)
+  _log "$art" --type decision --supersedes "sessions" "Use JWT." >/dev/null 2>&1 || rc=$?
+  assert_eq 2 "$rc" "not an id"
+  out=$(_log "$art" --type decision --no-promote --supersedes mem_deadbeef "Use JWT." 2>&1) || fail "an unknown id must still log"
+  assert_contains "$out" "no mem_deadbeef in"
+}
+
 run_tests "$@"

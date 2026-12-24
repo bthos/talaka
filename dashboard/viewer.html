@@ -283,8 +283,10 @@ svg.hl .lk.on{stroke:var(--accent);stroke-width:2}
 /* The drawer body scrolls; its children must not shrink to fit it. A child with overflow set (the tab bar)
    otherwise has a min-height of 0 and collapses as soon as the tab's content is taller than the drawer. */
 .db>*{flex-shrink:0}
-.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 -18px;padding:0 18px;overflow-x:auto}
-.tabs button{padding:8px 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+/* The baseline is an inset shadow, not a border the buttons overlap by a negative margin: overflow-x:auto makes
+   the bar scroll vertically too, so even 1px of overhang shows a vertical scrollbar. */
+.tabs{display:flex;gap:2px;box-shadow:inset 0 -1px var(--line);margin:0 -18px;padding:0 18px;overflow-x:auto}
+.tabs button{padding:8px 10px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
 .tabs button.on{color:var(--ink);border-color:var(--accent);font-weight:600}
 .kv{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 12px;font-size:13px}
 .kv dt{color:var(--muted)} .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
@@ -353,7 +355,6 @@ pre.raw{font-family:var(--mono);font-size:12px;line-height:1.55;white-space:pre-
 #tip{position:fixed;z-index:80;pointer-events:none;max-width:320px;background:var(--ink);color:var(--bg);font-size:12px;line-height:1.45;padding:7px 9px;border-radius:7px;box-shadow:var(--shadow)}
 #tip i{opacity:.8}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;z-index:90}
-.demo{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--warn-ink);border:1px solid color-mix(in srgb,var(--warn) 50%,transparent);border-radius:5px;padding:1px 6px}
 
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.goals{grid-template-columns:1fr}}
 @media (max-width:860px){
@@ -389,8 +390,6 @@ pre.raw{font-family:var(--mono);font-size:12px;line-height:1.55;white-space:pre-
 .approx{border-bottom:1px dotted var(--muted);cursor:help}
 .tm.approx{border-bottom:1px dotted var(--muted)}
 .mono a,.lnk{color:var(--accent);text-decoration:none}.lnk:hover{text-decoration:underline}
-.hits{display:flex;flex-direction:column;gap:2px;padding:0 6px 6px}
-.hits .hl2{font-family:var(--mono);font-size:11.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:10px}
 mark{background:color-mix(in srgb,var(--warn) 45%,transparent);color:inherit;border-radius:2px}
 .note{font-size:12.5px;color:var(--muted)}
 </style>
@@ -470,7 +469,7 @@ const SKILL_STAGE={"requirements-eliciting":"spec","ux-designing":"ux","mockups-
 window.TLK={_m:null,_p:null,_w:new Map(),manifest(m){TLK._m=m},params(p){TLK._p=p},chunk(p,t){const w=TLK._w.get(p);if(w){TLK._w.delete(p);w(t)}}};
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.charset="utf-8";
   s.onload=()=>{s.remove();res()};s.onerror=()=>{s.remove();rej(new Error("could not load "+src))};document.head.append(s)})}
-const ART_DIRS=["features","archive","goals","audits","maps","debug","memory","proposed-patches",".conflicts","autoresearch/runs"];
+const ART_DIRS=["features","archive","goals","audits","maps","debug","research","side-tasks","memory","proposed-patches",".conflicts","autoresearch/runs"];
 const ART_TOPS=["MEMORY.md","SESSION-STATE.md","usage.env","kit-issues.md","kit-issues-remote.tsv","PROJECT.md","PROJECT_PROFILE.md","autoresearch/program.md","autoresearch/tools/pricing.json","autoresearch/prices.json"];
 function isText(p){const b=p.split("/").pop();if(!b.includes("."))return true;
   return /\.(md|jsonl|json|env|tsv|txt|log|ya?ml|compact|cfg|csv|sh|html|css|js|ts|tsx|py|diff|patch|xml|svg|toml|ini)$/i.test(b)}
@@ -532,7 +531,7 @@ const cacheKey=f=>(META.root||META.project||META.art)+"|"+f.path;
 const txt=p=>{const t=TEXT.get(p);return t&&t.sig===sig(FILES.get(p)||{})?t.text:null};
 function areaOf(path){const a=META.art+"/",w=META.wiki+"/";if(path.startsWith(a))return["A",path.slice(a.length)];if(path.startsWith(w))return["W",path.slice(w.length)];return["?",path]}
 function isHot(f){if(!f.text)return false;const [ar,rel]=areaOf(f.path);if(ar==="W")return rel.endsWith(".md");if(ar!=="A")return false;
-  if(/^(features|archive|goals|audits|maps|debug|side-tasks)\/.+\/(handoff-log\.md|deferred\.md|summary\.md|goal\.md|metrics\.jsonl|estimate\.json|uat\.jsonl|LESSONS\.md|brief\.md|outcome\.md)$/.test(rel))return true;
+  if(/^(features|archive|goals|audits|maps|debug|research|side-tasks)\/.+\/(handoff-log\.md|deferred\.md|summary\.md|goal\.md|metrics\.jsonl|estimate\.json|uat\.jsonl|LESSONS\.md|brief\.md|outcome\.md)$/.test(rel))return true;
   if(rel.startsWith("memory/"))return!/^memory\/(index\.jsonl|search-hits\.tsv)$/.test(rel);
   return rel.startsWith("autoresearch/runs/")||rel.startsWith("proposed-patches/")||ART_TOPS.includes(rel)}
 async function ensure(list,onProgress){
@@ -596,17 +595,17 @@ function build(){NOW=new Date();
   const files=[...FILES.values()];const A=[],W=[];files.forEach(f=>{const [ar,rel]=areaOf(f.path);if(ar==="A")A.push([rel,f]);else if(ar==="W")W.push([rel,f])});
   const artFile=rel=>FILES.get(META.art+"/"+rel);const artText=rel=>{const f=artFile(rel);return f?txt(f.path):null};
 
-  /* items: features, archive, goals, audits, maps, debug */
+  /* items: features, archive, goals, audits, maps, debug, research */
   const items=new Map();
   // Live work: <kind>/<slug>/. The archive keeps one folder per kind: archive/features/<slug>,
   // archive/debug/<slug>, … (init.sh moves the older flat layout into archive/features/).
   // A kind not listed here is not shown (tests/dashboard/coverage.test.sh keeps the list honest).
-  const KIND={features:"feature",goals:"goal",audits:"audit",maps:"map",debug:"debug","side-tasks":"side"};
+  const KIND={features:"feature",goals:"goal",audits:"audit",maps:"map",debug:"debug",research:"research","side-tasks":"side"};
   for(const [rel,f] of A){let dir,slug,name,kind,inArchive=false;
     const a=rel.match(/^archive\/([^/]+)\/([^/]+)\/(.+)$/);
     if(a&&/^\d{4}-\d{2}-\d{2}-/.test(a[1]))continue;   // flat layout, not migrated yet: Files view only
     if(a){inArchive=true;slug=a[2];name=a[3];dir=`archive/${a[1]}/${slug}`;kind=a[1]==="features"?"archived":KIND[a[1]];if(!kind)continue}
-    else{const m=rel.match(/^(features|goals|audits|maps|debug|side-tasks)\/([^/]+)\/(.+)$/);if(!m)continue;
+    else{const m=rel.match(/^(features|goals|audits|maps|debug|research|side-tasks)\/([^/]+)\/(.+)$/);if(!m)continue;
       slug=m[2];name=m[3];dir=`${m[1]}/${slug}`;kind=KIND[m[1]]}
     if(!items.has(dir))items.set(dir,{dir,slug,kind,inArchive,files:new Map(),mtime:0});
     const it=items.get(dir);it.files.set(name,f);it.mtime=Math.max(it.mtime,f.mtime)}
@@ -643,7 +642,7 @@ function build(){NOW=new Date();
     it.lastT=it.last?it.last.t:new Date(it.mtime*1000)}
   // runs that only reached the fleet log (eval variants, rows whose folder is gone)
   const cj=artText("autoresearch/runs/cost.jsonl");if(cj)parseJsonl(cj).forEach(r=>{const k=(r.run_id||"")+"|"+r.ts+"|"+r.agent;if(seenRun.has(k))return;seenRun.add(k);rows.push(rowOf(r,null))});
-  function rowOf(r,dir){let d=dir;if(!d&&r.feature){const m=String(r.feature).match(/(features|archive|goals|audits|maps|debug|side-tasks)\/([^/]+)\/?$/);
+  function rowOf(r,dir){let d=dir;if(!d&&r.feature){const m=String(r.feature).match(/(features|archive|goals|audits|maps|debug|research|side-tasks)\/([^/]+)\/?$/);
     if(m)d=[`${m[1]}/${m[2]}`,`archive/features/${m[2]}`,`archive/${m[1]}/${m[2]}`].find(k=>items.has(k))||`${m[1]}/${m[2]}`}
     const src=r.source||(r.cost_usd!=null?"estimated":"none");
     return{ts:new Date(r.ts),dir:d,agent:rowWho(r.agent),cost:typeof r.cost_usd==="number"?r.cost_usd:null,tokens:typeof r.tokens==="number"?r.tokens:null,wall:typeof r.wall_ms==="number"?r.wall_ms:null,acc:typeof r.accuracy==="number"?r.accuracy:null,source:src,variant:r.variant||null,models:Array.isArray(r.models)?r.models:null,limits:r.limits&&typeof r.limits==="object"?r.limits:null}}
@@ -716,7 +715,7 @@ function build(){NOW=new Date();
 
   const all=[...items.values()].sort((a,b)=>(b.start||0)-(a.start||0)||a.slug.localeCompare(b.slug));
   M={items:all,byDir:items,rows:rows.filter(r=>r.ts),facts,fby,l2,l2Days,patches,hot,limits,rounds,runLogs,targets,lambda,pricingAge,userPrices,pricedNames,wiki,wby,wikiIndex,orphans,broken,issues,conflicts,estimates};
-  M.features=all.filter(i=>i.kind==="feature");M.archived=all.filter(i=>i.kind==="archived");M.goals=all.filter(i=>i.kind==="goal");M.other=all.filter(i=>["audit","map","debug"].includes(i.kind));M.sides=all.filter(i=>i.kind==="side");
+  M.features=all.filter(i=>i.kind==="feature");M.archived=all.filter(i=>i.kind==="archived");M.goals=all.filter(i=>i.kind==="goal");M.other=all.filter(i=>["audit","map","debug","research"].includes(i.kind));M.sides=all.filter(i=>i.kind==="side");
   M.inbox=buildInbox();return M}
 
 function buildInbox(){const K=META.kit||"talaka",out=[];const art=META.art;
@@ -1032,7 +1031,7 @@ const fmtLeft=s=>s==null?"?":s>=86400?Math.floor(s/86400)+"d "+Math.floor(s%8640
 /* ---------- Work */
 let workMode=store.get("work","board");
 function vWork(){
-  main.innerHTML=`<div class="wrap"><div class="head"><div><h1>Work</h1><p>${M.features.length} features in flight, ${M.archived.length} archived, ${M.goals.length} goals${M.other.length?`, ${M.other.length} audits, maps and investigations`:""}.</p></div><span class="spacer"></span>
+  main.innerHTML=`<div class="wrap"><div class="head"><div><h1>Work</h1><p>${M.features.length} features in flight, ${M.archived.length} archived, ${M.goals.length} goals${M.other.length?`, ${M.other.length} audits, maps, research and investigations`:""}.</p></div><span class="spacer"></span>
     <div class="seg" role="tablist"><button class="${workMode==="board"?"on":""}" data-m="board">Board</button><button class="${workMode==="timeline"?"on":""}" data-m="timeline">Timeline</button></div></div>
     <div id="wbody"></div>
     ${goals()}
@@ -1042,8 +1041,8 @@ function vWork(){
   workMode==="board"?board():gantt();
   $$("[data-more]",main).forEach(b=>b.onclick=()=>{const k=b.dataset.more;store.set(k,store.get(k,"0")==="1"?"0":"1");vWork()});}
 /* Lists below the board: live work always shows, finished work sits behind one toggle per list.
-   Finished means archived (the folder moved under archive/), except for goals: the loop never moves a
-   goal, it ends one with Status: done in summary.md, so a done goal counts as finished where it is. */
+   Finished means archived (the folder moved under archive/), except for goals: one with
+   Status: done in summary.md counts as finished where it is, until the loop archives it. */
 function finishedToggle(title,key,live,old,word,note){const show=store.get(key,"0")==="1";
   return [`<div class="head" style="margin-top:26px"><h2>${title}</h2><span class="muted" style="font-size:12.5px">${live.length} open · ${old.length} ${word}${note?" "+note:""}</span><span class="spacer"></span>${old.length?`<button class="chip link" data-more="${key}">${show?"Hide "+word:"Show "+old.length+" "+word}</button>`:""}</div>`,live.concat(show?old:[])]}
 function goals(){const all=M.goals;if(!all.length)return `<div class="head" style="margin-top:26px"><h2>Goals</h2></div><section class="panel">${empty("No goals yet","A bare /loop asks for an objective and works it in iterations under "+esc(META.art)+"/goals/.","/loop")}</section>`;
@@ -1056,9 +1055,9 @@ function sideTasks(){const all=M.sides;if(!all.length)return "";
   const done=s=>s.inArchive||["closed","promoted"].includes(s.status);
   const [head,rows]=finishedToggle("Side-tasks","st-archived",all.filter(s=>!done(s)),all.filter(done),"archived","(closed or promoted)");
   return head+`<section class="panel tw">${rows.length?`<table class="tbl"><thead><tr><th>Id</th><th>Title</th><th>Kind</th><th>Status</th><th>Last entry</th><th class="r">Spend</th></tr></thead><tbody>${rows.map(s=>`<tr class="c" ${oa("item",s.dir)}><td class="mono">${esc(s.stId||"—")}</td><td>${esc(s.title)} ${flagBadges(s)}</td><td>${esc(s.stKind||"—")}</td><td><span class="badge ${ST_BADGE[s.status]||"b-info"}">${esc(s.status)}</span></td><td>${s.last?esc(s.last.result||""):"—"}</td><td class="r num">${usd(s.cost)}</td></tr>`).join("")}</tbody></table>`:`<p class="muted" style="margin:0;font-size:12.5px">No open side-tasks.</p>`}</section>`}
-// Audits, maps and investigations: Yaga moves a closed investigation to archive/debug/.
+// Yaga archives a closed investigation, the coordinator the rest (PIPELINE.md → Artefact folders).
 function others(){const all=M.other;if(!all.length)return "";
-  const [head,rows]=finishedToggle("Audits, maps and investigations","other-archived",all.filter(o=>!o.inArchive),all.filter(o=>o.inArchive),"archived");
+  const [head,rows]=finishedToggle("Audits, maps, research and investigations","other-archived",all.filter(o=>!o.inArchive),all.filter(o=>o.inArchive),"archived");
   return head+`<section class="panel tw">${rows.length?`<table class="tbl"><thead><tr><th>Name</th><th>Kind</th><th>Last entry</th><th class="r">Spend</th></tr></thead><tbody>${rows.map(o=>`<tr class="c" ${oa("item",o.dir)}><td>${esc(o.title)}${o.inArchive?' <span class="chip">archived</span>':""} ${flagBadges(o)}</td><td>${o.kind}</td><td>${o.last?esc(o.last.result):"—"}</td><td class="r num">${usd(o.cost)}</td></tr>`).join("")}</tbody></table>`:`<p class="muted" style="margin:0;font-size:12.5px">Nothing open.</p>`}</section>`}
 // The Archived column shows the latest few; the rest stay one click away so a
 // long history does not stretch the board.
@@ -1386,11 +1385,11 @@ function vMap(){main.className="main full";
   const feats=M.features.slice(0,24),goals=M.goals.filter(g=>g.status!=="done").concat(M.goals.filter(g=>g.status==="done").slice(0,3)).slice(0,9),arch=M.archived.slice(0,15);
   const agentKeys=AGENT_NAMES;
   // facts worth placing: those that connect to something else on the canvas
-  const placed=new Set([...feats,...goals,...arch].map(i=>i.slug));const srcSlug=f=>{const fs=fsrc(f);if(!fs)return null;const m=fs.match(/(?:features|archive|goals|audits)\/([^/\s]+)/);return m?m[1]:null};
+  const placed=new Set([...feats,...goals,...arch].map(i=>i.slug));const srcSlug=f=>{const fs=fsrc(f);if(!fs)return null;const m=fs.match(/(?:features|archive|goals|audits|research)\/([^/\s]+)/);return m?m[1]:null};
   let facts=M.facts.filter(f=>(srcSlug(f)&&placed.has(srcSlug(f)))||f.hardened||f.patch||f.supersedes||f.supersededBy||M.wiki.some(w=>w.mems.includes(f.id)));
   facts=facts.sort((a,b)=>b.decided.localeCompare(a.decided)).slice(0,40);
   const wikiCards=M.wiki.filter(w=>w.mems.some(m=>facts.some(f=>f.id===m))||w.type==="synthesis").slice(0,12);
-  const colW=340;let y=0;
+  let y=0;
   const fh=rowsOf(feats.length,2)*150+50;fr("Work in flight",0,y,720,Math.max(fh,200));feats.forEach((f,i)=>cards.push({id:f.dir,slug:f.slug,kind:"item",x:24+(i%2)*348,y:y+30+Math.floor(i/2)*150,w:324,k:"Feature · "+stageLabel(f.stage),t:f.title,b:`${flagBadges(f)} <span class="num">${usd(f.cost)}</span><br>${esc(f.last?f.last.result:"")}`}));
   y+=Math.max(fh,200)+80;const gh=rowsOf(goals.length,3)*170+50;if(goals.length){fr("Goals",0,y,720,gh);goals.forEach((g,i)=>cards.push({id:g.dir,slug:g.slug,kind:"item",x:24+(i%3)*230,y:y+30+Math.floor(i/3)*170,w:212,k:"Goal · "+g.status,t:g.title,b:esc(g.status==="paused"?g.reason||"":g.last?g.last.result:"")}));y+=gh+80}
   if(arch.length){const ah=rowsOf(arch.length,3)*90+50;fr("Archive (latest)",0,y,720,ah);arch.forEach((a,i)=>cards.push({id:a.dir,slug:a.slug,kind:"item",x:24+(i%3)*230,y:y+30+Math.floor(i/3)*90,w:212,k:"Archived",t:a.title,b:usd(a.cost)}));y+=ah+80}
@@ -1460,7 +1459,7 @@ function open(kind,id,tab){if(!M)return;
   if(kind==="fact"){const f=M.fby.get(id);if(!f){head("Not found",esc(id));return}
     head(`Memory fact · ${esc(f.type)}`,esc(f.text),`<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip mono">${f.id}</span><span class="chip">${esc(f.conf)} confidence</span>${f.supersededBy?'<span class="badge b-info">superseded</span>':""}${f.hardened?'<span class="badge b-good">✓ hardened</span>':""}${f.patch?'<span class="badge b-warn">patch pending</span>':""}</div>`);
     const chainUp=[];let c=f,g=0;while(c.supersedes&&M.fby.has(c.supersedes)&&g++<50){c=M.fby.get(c.supersedes);chainUp.unshift(c)}const chainDn=[];c=f;g=0;while(c.supersededBy&&M.fby.has(c.supersededBy)&&g++<50){c=M.fby.get(c.supersededBy);chainDn.push(c)}
-    const sm=fsrc(f)&&fsrc(f).match(/(features|archive|goals|audits|maps|debug)\/([^/\s]+)/);const src=sm?(M.byDir.get(`${sm[1]}/${sm[2]}`)||M.items.find(i=>i.slug===sm[2])):null;
+    const sm=fsrc(f)&&fsrc(f).match(/(features|archive|goals|audits|maps|debug|research)\/([^/\s]+)/);const src=sm?(M.byDir.get(`${sm[1]}/${sm[2]}`)||M.items.find(i=>i.slug===sm[2])):null;
     const wikis=M.wiki.filter(w=>w.mems.includes(f.id));
     B.innerHTML=`<dl class="kv"><dt>Decided</dt><dd class="num">${esc(f.decided||"—")}</dd><dt>Entities</dt><dd>${f.entities.map(e=>`<a class="chip link" ${oa("entity",e)}>${esc(e)}</a>`).join(" ")||"—"}</dd>
       <dt>Source</dt><dd>${src?`<a class="chip link" ${oa("item",src.dir)}>${esc(src.title)}</a> `:""}<span class="mono muted">${esc(fsrc(f)||"—")}</span></dd><dt>Stored in</dt><dd class="mono">${esc(META.art+"/"+f.file)}</dd>
@@ -1481,7 +1480,7 @@ function open(kind,id,tab){if(!M)return;
   if(kind==="target"){const rs=M.rounds.filter(r=>r.target===id);head("AutoResearch target",`<span class="mono" style="font-size:15px">${esc(id)}</span>`);
     B.innerHTML=smallMult(id)+`<div class="tw"><table class="tbl"><thead><tr><th>Round</th><th>When</th><th class="r">Base</th><th class="r">Prop.</th><th class="r">Δ</th><th>Verdict</th></tr></thead><tbody>${rs.slice().reverse().map(r=>`<tr><td class="mono">${esc(r.round)}</td><td class="num">${dsh(r.ts)}</td><td class="r num">${r.base!=null?r.base.toFixed(3):"—"}</td><td class="r num">${r.prop!=null?r.prop.toFixed(3):"—"}</td><td class="r num">${r.delta!=null?r.delta.toFixed(3):"—"}</td><td>${r.accepted?'<span class="badge b-good">✓</span>':`<span class="badge b-crit" data-tip="${esc(r.reason)}">✗</span>`} <span class="note">${esc(r.reason)}</span></td></tr>`).join("")}</tbody></table></div>`;return}}
 function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.length:STAGES.findIndex(s=>s.id===it.stage);
-  const kindLabel={feature:"Feature",archived:"Archived feature",goal:"Goal · "+(it.status||""),audit:"Audit",map:"Codebase map",debug:"Investigation",side:"Side-task"+(it.stId?" "+it.stId:"")+" · "+(it.status||"")}[it.kind]+(it.inArchive&&it.kind!=="archived"?" · archived":"");
+  const kindLabel={feature:"Feature",archived:"Archived feature",goal:"Goal · "+(it.status||""),audit:"Audit",map:"Codebase map",debug:"Investigation",research:"Research",side:"Side-task"+(it.stId?" "+it.stId:"")+" · "+(it.status||"")}[it.kind]+(it.inArchive&&it.kind!=="archived"?" · archived":"");
   head(kindLabel,esc(it.title),`<span class="mono muted">${esc(META.art)}/${esc(it.dir)}/ ${editorLink(META.art+"/"+it.dir)}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${flagBadges(it)}</div>`+
     (it.kind==="feature"||it.kind==="archived"?`<div class="stepper">${STAGES.map((s,i)=>`<div class="st ${i<idx?"done":i===idx?"cur":""}"><i></i>${s.label}</div>`).join("")}</div>`:""));
   const by={};it.rows.filter(r=>r.source==="measured"&&r.cost!=null).forEach(r=>by[r.agent]=(by[r.agent]||0)+r.cost);const bmax=Math.max(...Object.values(by),0.01);

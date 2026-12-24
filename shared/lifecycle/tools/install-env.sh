@@ -67,7 +67,7 @@ _DROP_KIT='.env |= with_entries(select(.key as $n | $k | has($n) | not)) | if .e
 # Kit keys present in FILE, space-separated.
 _kit_keys_in() {
   [ -f "$1" ] || return 0
-  jq -r --argjson k "$KIT_ENV" '[(.env // {}) | keys[] | select(. as $n | $k | has($n))] | join(" ")' "$1"
+  jq -r --argjson k "$KIT_ENV" '[(.env // {}) | keys[] | select(. as $n | $k | has($n))] | join(" ")' < "$1"
 }
 
 if $REMOVE; then
@@ -93,7 +93,7 @@ if [ -n "$moving" ]; then
   if [ "$DRY_RUN" = "true" ]; then
     info "would move env: $moving from $KIT_SETTINGS_SHARED_REL to $KIT_SETTINGS_REL"
   else
-    _moved=$(jq -c --argjson k "$KIT_ENV" '(.env // {}) | with_entries(select(.key as $n | $k | has($n)))' "$KIT_SETTINGS_SHARED")
+    _moved=$(jq -c --argjson k "$KIT_ENV" '(.env // {}) | with_entries(select(.key as $n | $k | has($n)))' < "$KIT_SETTINGS_SHARED")
     kit_settings_update --argjson m "$_moved" '.env = ($m + (.env // {}))'
     kit_settings_jq "$KIT_SETTINGS_SHARED" --argjson k "$KIT_ENV" "$_DROP_KIT"
     success "env: $moving moved from $KIT_SETTINGS_SHARED_REL to $KIT_SETTINGS_REL"
@@ -102,7 +102,7 @@ fi
 
 missing="$KIT_ENV"
 if [ -f "$KIT_SETTINGS_FILE" ]; then
-  missing=$(jq -c --argjson k "$KIT_ENV" '(.env // {}) as $e | $k | with_entries(select(.key as $n | $e | has($n) | not))' "$KIT_SETTINGS_FILE")
+  missing=$(jq -c --argjson k "$KIT_ENV" '(.env // {}) as $e | $k | with_entries(select(.key as $n | $e | has($n) | not))' < "$KIT_SETTINGS_FILE")
 fi
 if [ "$DRY_RUN" = "true" ] && [ -n "$moving" ]; then
   missing=$(jq -c --arg mv "$moving" '($mv | split(" ")) as $g | with_entries(select(.key as $n | $g | index($n) | not))' <<< "$missing")
