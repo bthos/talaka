@@ -99,11 +99,17 @@ echo "  Total: $TOTAL open decision(s) across $FEATURE_COUNT feature(s)"
 if [ "$DRY_RUN" = true ]; then
   warn "(dry-run: decisions NOT marked as collected)"
 else
-  cr=$'\r'
   for f in "${COLLECTED_FILES[@]}"; do
-    # -i.bak + rm: a bare -i takes the script as its suffix on macOS
-    sed -i.bak "s/^\(- \*\*Status:\*\*\) open\($cr*\)\$/\1 collected\2/" "$f"
-    rm -f "$f.bak"
+    # Not sed: on Git Bash it drops the CRs of a CRLF file, and a bare -i takes
+    # the script as its suffix on macOS.
+    while IFS= read -r line || { eof=true; [ -n "$line" ]; }; do
+      [ "${line%$'\r'}" != "- **Status:** open" ] || line="${line/open/collected}"
+      printf '%s' "$line"
+      ${eof:-false} || printf '\n'
+    done < "$f" > "$f.tmp"
+    unset eof
+    cat "$f.tmp" > "$f"
+    rm -f "$f.tmp"
   done
   success "Marked as 'collected' — will not appear in next run"
 fi
