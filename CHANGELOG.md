@@ -10,6 +10,29 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — settle update conflicts in the terminal (#106)
+
+- `tlk update --resolve` shows, for each kit update that met a local edit, what you changed and
+  what the kit changed, and takes *ours*, *theirs* or a merge edited in `$EDITOR`. `--list`,
+  `--diff`, `--ours` and `--theirs <path>` work without a terminal.
+- **A settled conflict stays settled.** Deleting the parked `.newkit` left the merge base behind, so
+  the next update could raise the same conflict again. `--resolve` moves the base, and the `tlk next`
+  prompt now ends with `--resolve --ours <path>` instead of a delete.
+- Conflict markers name their sides: *your copy*, *kit, before*, *kit, now*.
+
+### Added — lessons for every project (#98)
+
+- `tlk lessons` carries patterns, anti-patterns, tools and libraries between your own projects,
+  through `~/.config/talaka/lessons.md`, which `tlk sync` syncs with your prices. You name each one.
+- A lesson arrives with `confidence: low` and never replaces what a project learned itself.
+  `promote.sh` raises it once the project sees the same thing.
+
+### Added — spend on the timeline, worker colours (#107, #113)
+
+- An item's Timeline in the dashboard draws its measured spend over the log and shows the total at
+  each return; tooltips in Work → Timeline say what was spent by then.
+- `tlk status` and `tlk watch` show worker names in their dashboard colours on a terminal.
+
 ### Changed — `.tlk/` work folders (#127, #128, #129)
 
 - **Research has its own folder.** `/research-briefing` opens `.tlk/research/<date>-<slug>/`, not

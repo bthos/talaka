@@ -96,6 +96,8 @@ observed → logged (L2) → curated (L3, 2-strike rule) → hardened (L0 patch)
 - **Mandatory write checklists** in every skill prompt close OpenClaw's "agent forgets to remember" gap — agents now have explicit triggers for when to append to L2.
 - **Hardening:** `memory/tools/promote.sh --propose-hardening` writes proposed agent patches to `.tlk/proposed-patches/<agent>.md`; `shared/learning/tools/apply-patches.sh` lands them with manifest hash refresh.
 
+**Lessons between your projects.** `tlk lessons` keeps the facts you pick in `~/.config/talaka/lessons.md`, and `tlk sync` takes them to your other devices. `tlk lessons candidates` lists what this project could give; only `share <id>` copies anything. In another project, `take <id>` (or `--stack`, `--all`) adds lessons to curated memory with `confidence: low`: agents find them by search and treat them as reference, not as rules. A lesson never replaces a fact the project learned itself. When the project sees the same thing on its own, `promote.sh` raises the entry to `medium` or `high`.
+
 **Common operations:**
 
 ```bash

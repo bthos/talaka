@@ -44,6 +44,7 @@ Every flag of the kit's scripts. Run any of them with `--help` for the same text
 | Flag | Effect |
 |------|--------|
 | `--no-pull` | Skip `git submodule update --remote`; only re-run `init.sh` (the submodule is already updated). |
+| `--resolve` | Update nothing: settle the kit updates that met your local edits, one by one. `--list`, `--diff PATH`, `--ours PATH`, `--theirs PATH` do it without questions. Exits 1 while something still waits. |
 | anything else | Passed to `init.sh` unchanged (`--skip`, `--non-interactive`, `--with-hook`, …). |
 
 ### `teardown.sh`
@@ -115,6 +116,20 @@ Exit codes: `0` ok · `1` a required (or, with `--strict`, recommended) tool is 
 A criterion counts as covered when at least one of its rows checks out. It counts as manual when its rows say `manual (UAT)`. Otherwise it is uncovered: missing from the map, still `pending`, or pointing at a test that does not exist. Map rows that name no criterion in the spec get a warning.
 
 Exit codes: `0` when every criterion is covered or manual; `1` when any is uncovered or there is no map; `2` for bad arguments or a spec with no criteria. architecture-planning runs this before it returns. Bagnik's test gate fails on a non-zero exit.
+
+### `lessons.sh` (`tlk lessons`)
+
+`shared/learning/tools/lessons.sh` carries lessons between your own projects, through `~/.config/talaka/lessons.md`.
+
+| Command | Effect |
+|------|--------|
+| *(none)*, `list` | Your lessons, which of them this project has, and which fit its stack. |
+| `candidates` | This project's curated patterns, anti-patterns, tools and libraries you have not shared. |
+| `share <mem_id>…` | Copy these into your lessons. One that supersedes a lesson of yours replaces it. |
+| `take <mem_id>… \| --stack \| --all` | Bring lessons into this project's curated memory with `confidence: low`. `--stack` takes those about something named in `PROJECT_PROFILE.md` or in *Tech stack* in `PROJECT.md`. |
+| `drop <mem_id>…` | Remove from your lessons. Projects keep what they took. |
+
+Exit codes: `0` ok; `1` an id was not found, or could not be shared or taken; `2` bad arguments.
 
 ### `config.sh` (`tlk config`)
 
@@ -227,7 +242,7 @@ Each skill bundles its own script. Shared scripts live under `talaka/shared/<cat
 | `talaka/shared/lifecycle/tools/next.sh` | What is left to set up, as one `[AGENT ACTION REQUIRED]` prompt worked out from disk (`tlk next`). `--count`: the number only; `--strict`: exit 4 while anything is left |
 | `talaka/shared/project/tools/validate-config.sh` | Checks `.tlk/PROJECT.md` for unfilled `<placeholder>` values — run after `init.sh` |
 | `talaka/shared/project/tools/diet.sh [--features N] [--json]` | Context diet (`tlk diet`): skills in `.claude/skills/` and agents in `.claude/agents/` with no run in the last N features (default 10) — no `cost.jsonl` row and no call in the project's Claude Code transcripts — and curated (L3) memory entries no search returned, from `.tlk/memory/search-hits.tsv`. Without transcripts, a skill that records no metrics is listed as *unknown*, not unused. Removes nothing. |
-| `talaka/shared/project/tools/feature-status.sh` | Shows pipeline status for active features in `.tlk/features/` |
+| `talaka/shared/project/tools/feature-status.sh` | Shows pipeline status for active features in `.tlk/features/`. On a terminal, worker names have their dashboard colours (`NO_COLOR` turns that off) |
 | `talaka/shared/project/tools/uat.sh accept\|reject\|reject-scope\|status <feature> ["why"] [--back ux\|mockups\|spec]` | Records the user's UAT verdict: a handoff entry, a `uat.jsonl` row with file hashes, `uat/round-N/` copies of spec and UX, and the files changed since the last round. |
 | `talaka/shared/project/tools/archive-move.sh SRC DEST` | Moves a finished folder into the archive. Retries when Windows denies the rename, then copies, compares and deletes. On failure nothing changes. |
 | `talaka/shared/side-tasks/tools/side-task.sh new\|status\|set\|scope\|close\|promote\|path\|index` | Side-tasks — small tracked work outside any feature in `.tlk/side-tasks/`. `new --triage "files=N areas=N contract=yes\|no ux=yes\|no designs=N"` refuses work that is really a feature (exit 3; `--force` overrides). See *Side-tasks* above. |
