@@ -499,10 +499,10 @@ link_claude_skills() {
   local skill_dir name skill_file src_dir rel
   for skill_dir in "$SCRIPT_DIR/skills/"*/; do
     [ -d "$skill_dir" ] || continue
-    name=$(basename "$skill_dir")
-    skill_file="${skill_dir}SKILL.md"
-    [ -f "$skill_file" ] || continue
     src_dir="${skill_dir%/}"
+    name="${src_dir##*/}"
+    skill_file="$src_dir/SKILL.md"
+    [ -f "$skill_file" ] || continue
     rel=".claude/skills/$name"
     install_kit_copy_tree ".claude/skills/$name" "$rel" "$src_dir" || true
   done
@@ -539,7 +539,7 @@ setup_kit() {
   local agent name rel
   for agent in "$SCRIPT_DIR/agents/"*.md; do
     [ -e "$agent" ] || continue
-    name=$(basename "$agent")
+    name="${agent##*/}"
     rel=".claude/agents/$name"
     install_kit_copy_file ".claude/agents/$name" "$rel" "$agent" || true
   done

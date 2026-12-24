@@ -144,12 +144,20 @@ fi
 
 # --- 4. Conflict markers left in installed kit files (keep-merged) ----------
 if [ -f "$KIT_FILES_MANIFEST" ]; then
-  _marked=()
+  _marked=() _installed=()
   while IFS=$'\t' read -r _p _h; do
     [ -n "$_p" ] && [ -e "$PROJECT_ROOT/$_p" ] || continue
     [ "$_p" = "$PROJECT_REL" ] && continue   # yours; validate-config covers it
-    if grep -rqE '^<{7}( |$)' "$PROJECT_ROOT/$_p" 2>/dev/null; then _marked+=("$_p"); fi
+    _installed+=("$_p")
   done < "$KIT_FILES_MANIFEST"
+  # One grep over everything first: with no marker anywhere, the usual case,
+  # that is one process instead of one per installed file.
+  if [ ${#_installed[@]} -gt 0 ] \
+     && (cd "$PROJECT_ROOT" && grep -rqE '^<{7}( |$)' -- "${_installed[@]}" 2>/dev/null); then
+    for _p in "${_installed[@]}"; do
+      if grep -rqE '^<{7}( |$)' "$PROJECT_ROOT/$_p" 2>/dev/null; then _marked+=("$_p"); fi
+    done
+  fi
   for _p in ${_marked[@]+"${_marked[@]}"}; do
     add "Resolve the merge conflict markers (<<<<<<< … >>>>>>>) in $_p:
    a kit update and your local edits changed the same lines. Keep both intents."

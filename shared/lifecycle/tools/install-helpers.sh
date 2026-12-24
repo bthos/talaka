@@ -40,6 +40,11 @@ install_kit_copy_file() {
     rm -rf "$target"
     copy_now=true
   else
+    if kit_copy_current "$src_file" "$target" "$rel_path"; then
+      manifest_set_hash "$rel_path" "$want"
+      info "$label (matches kit)"
+      return 0
+    fi
     # Before comparing hashes, check if the diff is only project-patch blocks.
     # Strip them to get the "kit-only" content for comparison.
     have=$(kit_sha256_file "$target")
@@ -185,6 +190,11 @@ install_kit_copy_tree() {
     rm -rf "$target"
     copy_now=true
   else
+    if kit_copy_current "$src_dir" "$target" "$rel_path"; then
+      manifest_set_hash "$rel_path" "$want"
+      info "$label (matches kit)"
+      return 0
+    fi
     have=$(kit_sha256_tree "$target")
     if [ "$have" = "$want" ]; then
       manifest_set_hash "$rel_path" "$want"
@@ -203,7 +213,7 @@ install_kit_copy_tree() {
       trc=0
       kit_three_way_merge_tree "$target" "$base_dir" "$src_dir" "$merged_dir" || trc=$?
       if [ "$trc" -eq 0 ]; then
-        rm -rf "$target"; cp -R "$merged_dir" "$target"
+        kit_replace_tree "$merged_dir" "$target"
         kit_base_write "$rel_path" "$src_dir"
         manifest_set_hash "$rel_path" "$(kit_sha256_tree "$target")"
         success "$label (merged: kit update + local edits)"
@@ -215,13 +225,13 @@ install_kit_copy_tree() {
         fi
         case "$decision" in
           merged)
-            rm -rf "$target"; cp -R "$merged_dir" "$target"
+            kit_replace_tree "$merged_dir" "$target"
             kit_base_write "$rel_path" "$src_dir"
             manifest_set_hash "$rel_path" "$(kit_sha256_tree "$target")"
             warn "$label (merged WITH CONFLICT MARKERS — resolve <<<<<<< under $rel_path)"
             return 0 ;;
           theirs)
-            rm -rf "$target"; cp -R "$src_dir" "$target"
+            kit_replace_tree "$src_dir" "$target"
             kit_base_write "$rel_path" "$src_dir"
             manifest_set_hash "$rel_path" "$want"
             success "$label (took kit version)"
@@ -266,8 +276,7 @@ install_kit_copy_tree() {
       done
     fi
 
-    if [ -e "$target" ] || [ -L "$target" ]; then rm -rf "$target"; fi
-    cp -R "$src_dir" "$target"
+    kit_replace_tree "$src_dir" "$target"
     kit_base_write "$rel_path" "$src_dir"
 
     # Re-append saved project patches

@@ -291,7 +291,11 @@ kit_sha256_tree() {
     local -a files=()
     mapfile -t files < <(find . -type f | LC_ALL=C sort)
     [ "${#files[@]}" -gt 0 ] || exit 0
-    $_KIT_SHA_CMD "${files[@]}" | awk '{print $1}'
+    local out line
+    out=$($_KIT_SHA_CMD "${files[@]}") || exit 1
+    # An escaped name (a backslash in it) puts a "\" before its hash; keep it,
+    # as every recorded hash was made that way.
+    while IFS= read -r line; do printf '%s\n' "${line%% *}"; done <<< "$out"
   ) | kit_sha256_stream_aggregate
 }
 
@@ -329,7 +333,7 @@ kit_is_git_clean() {
 # otherwise register as an all-lines diff / spurious conflict.
 # ---------------------------------------------------------------------------
 kit_base_path()  { printf '%s/%s' "$KIT_BASE_DIR" "$1"; }
-kit_base_has()   { [ -e "$(kit_base_path "$1")" ]; }
+kit_base_has()   { [ -e "$KIT_BASE_DIR/$1" ]; }
 
 # Snapshot a kit SOURCE file/dir as the merge base for <rel>. Installer-only.
 kit_base_write() {
@@ -341,6 +345,28 @@ kit_base_write() {
   [ -d "${dest%/*}" ] || mkdir -p "${dest%/*}" 2>/dev/null || true
   if [ -e "$dest" ] || [ -L "$dest" ]; then rm -rf "$dest" 2>/dev/null || true; fi
   if [ -d "$src" ]; then cp -R "$src" "$dest"; else cp "$src" "$dest"; fi
+}
+
+# kit_copy_current SRC TARGET REL → 0 when both the installed copy and its merge
+# base already equal the kit source byte for byte, so there is nothing to write.
+# Two processes where hashing the copy and rewriting its base took about ten:
+# most of an update is this case, and on Git Bash each fork is slow and may fail
+# outright (#141).
+kit_copy_current() {
+  diff -rq "$1" "$2" >/dev/null 2>&1 && diff -rq "$1" "$KIT_BASE_DIR/$3" >/dev/null 2>&1
+}
+
+# kit_replace_tree SRC TARGET — put a copy of the SRC directory at TARGET. The
+# copy is finished beside the merge bases first and then renamed into place: an
+# update killed halfway through a plain rm + cp leaves a skill with files
+# missing, which the next merge reads as files the user deleted.
+kit_replace_tree() {
+  local src="$1" target="$2" stage="$KIT_BASE_DIR/.staging"
+  rm -rf "$stage"; mkdir -p "$KIT_BASE_DIR"
+  cp -R "$src" "$stage" || return 1
+  if [ -e "$target" ] || [ -L "$target" ]; then rm -rf "$target"; fi
+  # Windows refuses to rename a folder something holds open: copy then.
+  mv "$stage" "$target" 2>/dev/null || { cp -R "$src" "$target" && rm -rf "$stage"; }
 }
 
 # Copy a file with all CR bytes stripped into a tracked temp; echo the temp path.
