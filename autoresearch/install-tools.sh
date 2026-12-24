@@ -30,6 +30,7 @@
 #   fetch-pricing.sh    refreshes pricing.json from the published price list
 #   estimate.sh         estimates a feature from the measured cost of similar past ones
 #   model-trial.sh      opt-in model trials: a coin picks the model per feature and worker
+#   model-ladder.sh     opt-in model ladder: a cheap model first, a dearer one after a failure
 #
 # A copy the project has edited is never overwritten. A copy nobody touched
 # is refreshed: "never overwrite" used to mean a project installed before a
@@ -56,7 +57,7 @@ kit_join_artefacts "$PROJECT_ROOT" "${ARTEFACTS_DIR:-.tlk}"; ARTEFACTS=$REPLY
 TOOLS_DIR="$ARTEFACTS/autoresearch/tools"
 PROGRAM="$ARTEFACTS/autoresearch/program.md"
 CFG="$ARTEFACTS/.${KIT_SLUG:-talaka}.cfg"
-TOOLS="record-metrics.sh collect-usage.sh analyze-metrics.sh fetch-pricing.sh estimate.sh model-trial.sh price.sh price.jq pricing.json"
+TOOLS="record-metrics.sh collect-usage.sh analyze-metrics.sh fetch-pricing.sh estimate.sh model-trial.sh model-ladder.sh price.sh price.jq pricing.json"
 
 mode=install
 case "${1:-}" in

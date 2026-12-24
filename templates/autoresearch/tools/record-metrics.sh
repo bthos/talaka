@@ -79,7 +79,8 @@
 #
 # MODEL TRIALS. When <feature>/trials.json (model-trial.sh) holds a roll for this
 # agent and --variant was not given, the row's variant is model:<model> (trial
-# arm) or trial-control (control arm).
+# arm) or trial-control (control arm). Likewise <feature>/ladder.json
+# (model-ladder.sh): the variant is ladder:<rung>/<of>.
 #
 # ANOTHER HARNESS. collect-usage.sh finds Claude Code and omp transcripts on its
 # own. For any other, set TLK_TRANSCRIPT=<transcript file> in the agent's
@@ -151,7 +152,7 @@ while [ $# -gt 0 ]; do
     --cost-per-token) cost_per_tok="$2"; shift 2 ;;
     --log-file=*) LOG_FILE="${1#--log-file=}"; shift ;;
     --log-file) LOG_FILE="${2:-}"; shift 2 ;;
-    -h|--help)        sed -n '2,85p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)        sed -n '2,87p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -409,6 +410,12 @@ if [ "$variant" = baseline ] && [ -f "$feature/trials.json" ]; then
     *'"arm":"trial"'*)   variant="model:$(printf '%s' "$trial_line" | sed -n 's/.*"model":"\([^"]*\)".*/\1/p')" ;;
     *'"arm":"control"'*) variant="trial-control" ;;
   esac
+fi
+
+# Model ladder (model-ladder.sh): the rung this run was on.
+if [ "$variant" = baseline ] && [ -f "$feature/ladder.json" ]; then
+  rung=$(sed -n "s/^[[:space:]]*\"$agent\": {\"rung\":\([0-9]*\),.*\"of\":\([0-9]*\),.*/\1\/\2/p" "$feature/ladder.json" 2>/dev/null | head -n1 || true)
+  [ -z "$rung" ] || variant="ladder:$rung"
 fi
 
 json_line=$(printf '{"ts":"%s","run_id":"%s","feature":"%s","agent":"%s","variant":"%s","tokens":%s,"wall_ms":%s,"cost_usd":%s,"accuracy":%s,"source":"%s","models":%s,"limits":%s}' \

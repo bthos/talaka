@@ -1560,7 +1560,7 @@ function dItem(it,head,B,tab){const e=it.entries;const idx=it.archived?STAGES.le
 
 /* UAT rounds (uat.sh) and what changed since the last verdict (#105): the user reviews
    the delta before the next one. "Show all" keeps the whole document one click away. */
-const UAT_SKIP=/^(handoff-log\.md|LESSONS\.md|deferred\.md|outcome\.md|receipt\.md|estimate\.json|trials\.json|[^/]*\.jsonl|uat\/.*|\..*)$/;
+const UAT_SKIP=/^(handoff-log\.md|LESSONS\.md|deferred\.md|outcome\.md|receipt\.md|estimate\.json|trials\.json|ladder\.json|[^/]*\.jsonl|uat\/.*|\..*)$/;
 function uatRounds(it){const f=it.files.get("uat.jsonl");const t=f?txt(f.path):null;return t?parseJsonl(t).filter(r=>r&&r.round):[]}
 function lineDiff(a,b){const A=a.split(/\r?\n/),B=b.split(/\r?\n/),n=A.length,m=B.length,w=m+1;if(n*m>4e6)return null;
   const L=new Uint32Array((n+1)*w);for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i*w+j]=A[i]===B[j]?L[(i+1)*w+j+1]+1:Math.max(L[(i+1)*w+j],L[i*w+j+1]);

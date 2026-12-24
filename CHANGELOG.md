@@ -10,6 +10,18 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — the pipeline state as JSON, for kit tools (#109)
+
+- `feature-status.sh --json` prints what `tlk watch` shows, for every item in flight, plus today's
+  measured spend. `--watch` reads the same functions. It is internal: its shape may change in any update.
+
+### Added — a model ladder (#91)
+
+- `Model ladder` in `PROJECT.md` (e.g. `cmok=haiku>sonnet>opus`) starts a worker on a cheap model and
+  moves it one rung up after each Bagnik failure. Off by default. The rung is read from the handoff
+  log and written into each metrics row. `model-ladder.sh --suggest` proposes a lower or higher start
+  once your last five features agree.
+
 ### Added — a second judge for Veles (#93)
 
 - `Second judge command` in `PROJECT.md` names a judge from another model family. A prompt change is
