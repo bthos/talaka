@@ -239,6 +239,22 @@ Set this to any CLI that accepts the prompt on stdin and emits a single `0` or `
 
 N lives in `PROJECT.md` next to the judge command rather than in `settings.json` `"env"`: that env reaches only Claude's own tool calls, so a ratchet run from a terminal would score with a different N than the same run from an agent.
 
+**A second judge, from another model family.** One judge has one set of blind spots, and it is often the same model family that wrote the change. Name a second one, and Veles accepts a change only when both agree:
+
+```markdown
+- **Second judge command:** `gemini -p`   # any CLI: prompt on stdin, 0 or 1 on stdout
+```
+
+It is asked only about changes the first judge would accept, on the same candidates, so rejected rounds cost nothing extra. It needs its own CLI and key, and its provider bills you. Another Claude model works too (`claude -p --model opus --tools ""`), as a weaker check: the family is the same. Check it with `bash talaka/autoresearch/tools/judge.sh --self-test --second`. Under `tlk ratchet` it still runs as a CLI, never as a subagent.
+
+When the judges disagree, the baseline stays and the case goes to `.tlk/autoresearch/disputes/<round>.md`: both judges' numbers, each verdict and the change. You settle it:
+
+```bash
+tlk ratchet disputes                   # list
+tlk ratchet disputes show <round>
+tlk ratchet disputes accept <round>    # or reject <round>
+```
+
 #### Run the ratchet through your coding agent (`tlk ratchet`)
 
 `run.sh` calls a model CLI for every mutation, generation and verdict. **`tlk ratchet`** (`autoresearch/step.sh`) runs the same rounds through the agent in your session instead — Claude Code, omp or any other — so no model CLI or API key is needed:

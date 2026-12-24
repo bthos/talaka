@@ -14,6 +14,7 @@
 #   step.sh start [--rounds=N] [--target=PATH]   begin a run (default 1 round)
 #   step.sh [step]           advance as far as possible; print the tasks to run
 #   step.sh status [--done]  where the run is; --done: exit 0 once it has ended
+#   step.sh disputes …       rounds the two judges disagree about (disputes.sh)
 #   step.sh stop             end the run now (the live prompt is the baseline)
 #
 # Each `step` replays the round from what is on disk: answers found are used,
@@ -43,7 +44,8 @@ STATE="$QUEUE/state"
 KITCMD="$SUBMODULE_DIR/kit.sh"
 
 cmd="step"
-case "${1:-}" in start|step|status|stop) cmd="$1"; shift ;; -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+if [ "${1:-}" = disputes ]; then shift; exec bash "$PKG_DIR/tools/disputes.sh" "$@"; fi
+case "${1:-}" in start|step|status|stop) cmd="$1"; shift ;; -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 ROUNDS=1 TARGET_ARG="" WANT_DONE=false
 for a in "$@"; do
   case "$a" in
@@ -58,21 +60,21 @@ done
 # ---------------------------------------------------------------------------
 # State: key=value lines. finished="" while a run is going.
 # ---------------------------------------------------------------------------
-S_rounds=0 S_completed=0 S_accepted=0 S_rejected=0 S_aborted=0 S_streak=0
+S_rounds=0 S_completed=0 S_accepted=0 S_rejected=0 S_aborted=0 S_disputed=0 S_streak=0
 S_target="" S_round_id="" S_finished="" S_fixed_target=""
 state_load() {
   [ -f "$STATE" ] || return 1
   local k v
   while IFS='=' read -r k v || [ -n "$k" ]; do
     case "$k" in
-      rounds|completed|accepted|rejected|aborted|streak|target|round_id|finished|fixed_target) printf -v "S_$k" '%s' "$v" ;;
+      rounds|completed|accepted|rejected|aborted|disputed|streak|target|round_id|finished|fixed_target) printf -v "S_$k" '%s' "$v" ;;
     esac
   done < "$STATE"
 }
 state_save() {
   mkdir -p "$QUEUE"
   { local k
-    for k in rounds completed accepted rejected aborted streak target round_id finished fixed_target; do
+    for k in rounds completed accepted rejected aborted disputed streak target round_id finished fixed_target; do
       local n="S_$k"; printf '%s=%s\n' "$k" "${!n}"
     done
   } > "$STATE.tmp.$$" && mv -f "$STATE.tmp.$$" "$STATE"
@@ -108,15 +110,17 @@ loop_hint() {
 summary() {
   printf '  Ratchet: round %s of %s done — accepted %s, rejected %s, aborted %s.' \
     "$S_completed" "$S_rounds" "$S_accepted" "$S_rejected" "$S_aborted"
+  [ "${S_disputed:-0}" -eq 0 ] || printf ' Disputed %s: %s ratchet disputes.' "$S_disputed" "$KITCMD"
   if [ -n "$S_finished" ]; then printf ' Finished: %s.\n' "$S_finished"
   elif [ -n "$S_target" ]; then printf ' Now: round %s on %s.\n' "$(( S_completed + 1 ))" "$S_target"
   else printf '\n'; fi
 }
 
-finish_round() {   # finish_round accepted|rejected|aborted
+finish_round() {   # finish_round accepted|rejected|disputed|aborted
   case "$1" in
     accepted) S_accepted=$((S_accepted + 1)); S_streak=0 ;;
     rejected) S_rejected=$((S_rejected + 1)); S_streak=$((S_streak + 1)) ;;
+    disputed) S_disputed=$((${S_disputed:-0} + 1)); S_streak=$((S_streak + 1)) ;;
     aborted)  S_aborted=$((S_aborted + 1));   S_streak=$((S_streak + 1)) ;;
   esac
   S_completed=$((S_completed + 1)); S_target=""; S_round_id=""
@@ -220,6 +224,9 @@ run_step() {
     elif [[ "$out" =~ (^|$'\n')REJECT ]]; then
       printf '%s\n' "$out" | grep -E '^REJECT' | sed 's/^/  /'
       finish_round rejected
+    elif [[ "$out" =~ (^|$'\n')DISPUTE ]]; then
+      printf '%s\n' "$out" | grep -E '^DISPUTE' | sed 's/^/  /'
+      finish_round disputed
     else
       echo "  scoring aborted (ratchet.sh exit $rc) — no verdict recorded:"
       printf '%s\n' "$out" | grep -v '^\s*\[' | tail -n 5 | sed 's/^/    /'
@@ -245,7 +252,7 @@ case "$cmd" in
     if [ -n "$TARGET_ARG" ] && [ ! -f "$TARGET_ARG" ]; then
       echo "step.sh: --target $TARGET_ARG: no such file" >&2; exit 2
     fi
-    S_rounds=$ROUNDS S_completed=0 S_accepted=0 S_rejected=0 S_aborted=0 S_streak=0
+    S_rounds=$ROUNDS S_completed=0 S_accepted=0 S_rejected=0 S_aborted=0 S_disputed=0 S_streak=0
     S_target="" S_round_id="" S_finished="" S_fixed_target="$TARGET_ARG"
     clear_queue; state_save
     echo "  Ratchet run started: $ROUNDS round(s)${TARGET_ARG:+ on $TARGET_ARG}."

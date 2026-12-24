@@ -10,6 +10,13 @@ tags yet — entries are dated and grouped by submodule HEAD).
 
 ## [Unreleased]
 
+### Added — a second judge for Veles (#93)
+
+- `Second judge command` in `PROJECT.md` names a judge from another model family. A prompt change is
+  accepted only when both judges agree. Off by default; it needs its own CLI and key.
+- A disagreement keeps the baseline and waits in `.tlk/autoresearch/disputes/` until you settle it with
+  `tlk ratchet disputes`.
+
 ### Added — settle update conflicts in the terminal (#106)
 
 - `tlk update --resolve` shows, for each kit update that met a local edit, what you changed and

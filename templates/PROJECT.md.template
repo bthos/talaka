@@ -14,6 +14,7 @@
 - **Design system directory:** `design-system/`
 - **Judge command:** `<optional: CLI for LLM-as-judge in autoresearch loop. Defaults to `claude -p --tools ""` (no tools). Set to e.g. `gemini -p` to swap providers.>`
 - **Judge samples:** `3`
+- **Second judge command:** `<optional: a judge from another model family, e.g. gemini -p. A prompt change Veles would accept must pass it too; a disagreement waits for you in .tlk/autoresearch/disputes/. Needs that CLI and its own key.>`
 - **Generator command:** `<optional: CLI the ratchet runs each variant with. Defaults to read-only `claude -p --output-format json`; plain-text output leaves the cost term unmeasured.>`
 - **Side-task promotion:** `files=5 areas=2 gaps=3`
 - **Prose audit:** `off`

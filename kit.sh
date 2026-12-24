@@ -247,7 +247,7 @@ register_actions() {
        "$KIT/memory/tools/promote.sh"
   add mem-roll 2 maint "Tidy memory"                      "Clear stale in-flight notes; fold daily logs older than 7 days into weekly ones. Usually runs by itself." \
        "$KIT/memory/tools/rollover.sh"
-  add ratchet  2 maint "Prompt ratchet (agent-driven)"   "Improve agent and skill prompts by measurement, run by your coding agent through subagents — no model CLI needed. tlk ratchet start --rounds=N, then step (or a /loop), status, stop. Needs AutoResearch." \
+  add ratchet  2 maint "Prompt ratchet (agent-driven)"   "Improve agent and skill prompts by measurement, run by your coding agent through subagents — no model CLI needed. tlk ratchet start --rounds=N, then step (or a /loop), status, stop; disputes settles rounds two judges disagree on. Needs AutoResearch." \
        "$KIT/autoresearch/step.sh"
   add patches  2 maint "Review prompt patches"            "Proposed changes to agent prompts, learned from memory: accept or skip each." \
        "$KIT/shared/learning/tools/apply-patches.sh"

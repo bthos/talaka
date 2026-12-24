@@ -59,6 +59,7 @@ Note start time on entry: `bash .tlk/autoresearch/tools/record-metrics.sh --mark
 6. **Ratchet:**
    - If `composite_proposal ≥ composite_baseline` AND every invariant in `program.md` still holds → **accept**: keep the proposal in Явь, refresh the manifest hash in `.tlk/.talaka.files`, append a row to `.tlk/autoresearch/runs/ratchet.jsonl`.
    - Otherwise → **reject**: revert Явь from baseline, log to `.tlk/autoresearch/runs/rejected.jsonl`.
+   - `DISPUTE` (only with `Second judge command` set) → the two judges disagree: the baseline is live again and the case waits in `.tlk/autoresearch/disputes/`. Report it and leave it: only the user settles a dispute (`tlk ratchet disputes`).
    - Either way, the Навь (`variants/<round-id>/`) is preserved.
 7. **Stop conditions** — N rounds reached, user interrupt, or three consecutive rejections (signals diminishing returns; report and exit).
 
