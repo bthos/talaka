@@ -162,8 +162,9 @@ When commit completes:
 
 4. **Move feature folder to `.tlk/archive/features/`** immediately. Feature is closed after commit. The complete `metrics.jsonl` — all agents' rows plus the zlydni row recorded in step 3 — moves with the folder intact.
    ```bash
-   mkdir -p .tlk/archive/features && mv "$feature_path" .tlk/archive/features/
+   bash talaka/shared/project/tools/archive-move.sh "$feature_path" ".tlk/archive/features/$(basename "$feature_path")"
    ```
+   Use the script, not `mv`: on Windows a rename fails while anything holds the folder open, and the script retries, then copies, compares and deletes. If it exits non-zero, the feature is not archived: say so in your return.
    The archive holds one folder per kind — `features/` here, `debug/` for Yaga's investigations — never a feature directly under `.tlk/archive/`. Older features archived that way are moved into `features/` by `init.sh` on the next kit update; do not move them yourself as a side effect of a commit.
 
 5. **Promote memory.** Mirror the LESSONS.md entries into today's L2 daily file and run the promotion state machine so the 2-strike rule, supersedes resolver, and L4 root index stay current:

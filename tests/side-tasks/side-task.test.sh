@@ -188,4 +188,41 @@ test_scope_amends_the_brief_and_logs_it() {
   assert_file_contains "$dir/handoff-log.md" "Scope amended after the fact: src/a.ts src/b.ts" "and leaves a log line"
 }
 
+# A folder something holds open on Windows: the rename into the archive fails (#136).
+# _shim DIR CMD — CMD fails whenever its last argument is in the archive.
+_shim() {
+  mkdir -p "$1"
+  printf '#!%s\nfor a; do :; done\ncase "$a" in */archive/*) echo "%s: Access is denied. (os error 5)" >&2; exit 1 ;; esac\nexec %q "$@"\n' \
+    "$BASH" "$2" "$(command -v "$2")" > "$1/$2"
+  chmod +x "$1/$2"
+}
+
+test_close_copies_when_the_rename_is_denied() {
+  local proj rc=0; proj=$(_proj)
+  _st "$proj" new held >/dev/null 2>&1; _fill "$proj" ST-001
+  _shim "$proj/bin" mv
+  PATH="$proj/bin:$PATH" _st "$proj" close ST-001 --no-commit >/dev/null 2>&1 || rc=$?
+  assert_eq "0" "$rc"
+  local dir; dir=$(_st "$proj" path ST-001)
+  assert_contains "$dir" ".tlk/archive/side-tasks/"
+  assert_file_contains "$proj/$dir/brief.md" "- **Status:** closed"
+  assert_file_contains "$proj/$dir/outcome.md" "The fixture used local time."
+  assert_file_absent "$proj/.tlk/side-tasks/${dir##*/}/brief.md" "original removed"
+}
+
+test_close_that_cannot_archive_changes_nothing_and_can_be_retried() {
+  local proj rc=0 out; proj=$(_proj)
+  _st "$proj" new held >/dev/null 2>&1; _fill "$proj" ST-001
+  local dir; dir="$proj/$(_st "$proj" path ST-001)"
+  local log; log=$(cat "$dir/handoff-log.md")
+  _shim "$proj/bin" mv; _shim "$proj/bin" cp
+  out=$(PATH="$proj/bin:$PATH" _st "$proj" close ST-001 --no-commit 2>&1) || rc=$?
+  assert_eq "1" "$rc"
+  assert_contains "$out" "is not closed"
+  assert_file_contains "$dir/brief.md" "- **Status:** open" "status unchanged"
+  assert_eq "$log" "$(cat "$dir/handoff-log.md")" "log unchanged"
+  rc=0; _st "$proj" close ST-001 --no-commit >/dev/null 2>&1 || rc=$?
+  assert_eq "0" "$rc" "the second close works"
+}
+
 run_tests "$@"

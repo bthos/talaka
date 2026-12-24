@@ -64,6 +64,7 @@ source "$(cd "$(dirname "$0")/../../lifecycle/tools" && pwd)/lib.sh"
 ST_DIR="$ARTEFACTS/side-tasks"
 ST_ARCHIVE="$ARTEFACTS/archive/side-tasks"
 ST_INDEX="$ST_DIR/INDEX.md"
+ARCHIVE_MOVE="$SCRIPT_DIR/shared/project/tools/archive-move.sh"
 KINDS="bug chore test investigation ops"
 SETTABLE="open in-progress verified committed blocked"
 TODO="_TODO_"
@@ -471,10 +472,10 @@ cmd_close() {
 
   local dest="$ST_ARCHIVE/${dir##*/}"
   [ -e "$dest" ] && die "close: ${dest#"$PROJECT_ROOT"/} already exists — not overwriting it" 3
-  _set_field "$dir/brief.md" Status closed
-  _log_entry "$dir" "$id closed$($no_commit && printf ' (no commit)'); archived to ${dest#"$PROJECT_ROOT"/}."
-  mkdir -p "$ST_ARCHIVE"
-  mv "$dir" "$dest"
+  # Move first, record second: a failed move leaves a task that can still be closed (#136).
+  bash "$ARCHIVE_MOVE" "$dir" "$dest" || die "close: $id is not closed — its folder could not be archived. Run close again." 1
+  _set_field "$dest/brief.md" Status closed
+  _log_entry "$dest" "$id closed$($no_commit && printf ' (no commit)'); archived to ${dest#"$PROJECT_ROOT"/}."
   _write_index
   success "$id closed → ${dest#"$PROJECT_ROOT"/}"
 }
@@ -510,8 +511,9 @@ cmd_promote() {
   _set_field "$dir/brief.md" Status promoted
   _set_field "$dir/brief.md" "Promoted to" "$feat_rel"
   _log_entry "$dir" "$id promoted to feature $feat_rel; archived to ${dest#"$PROJECT_ROOT"/}."
-  mkdir -p "$ST_ARCHIVE"
-  mv "$dir" "$dest"
+  # The feature exists by now, so a second promote would make another one: say how to finish this one.
+  bash "$ARCHIVE_MOVE" "$dir" "$dest" \
+    || die "promote: $feat_rel is ready, but $id could not be archived. Finish with: bash $SUBMODULE_DIR/shared/project/tools/archive-move.sh ${dir#"$PROJECT_ROOT"/} ${dest#"$PROJECT_ROOT"/}" 1
   _write_index
   success "$id promoted → $feat_rel (brief and log seeded; next: /requirements-eliciting)"
   echo "FEATURE_PATH=$feat_rel"
