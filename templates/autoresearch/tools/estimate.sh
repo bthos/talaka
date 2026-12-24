@@ -438,19 +438,38 @@ if [ "$ACTION" = receipt ]; then
             else ((. / 1000 | round) | tostring) + "k" end;
     def dur: if . == null then "?" else (. / 60 | floor) as $m | ($m / 1440 | floor) as $d | (($m % 1440) / 60 | floor) as $h
       | if $d > 0 then "\($d) d \($h) h" elif $h > 0 then "\($h) h \($m % 60) min" else "\($m) min" end end;
-    "Receipt — \(.feature) (\(.kind))",
-    "  cost       \(.cost_usd | money) measured, \(.tokens | kt) tokens"
-      + (if (.by_agent | length) == 0 then "" else " — " + (.by_agent | map("\(.agent) \(.cost_usd | money)") | join(" · ")) end),
-    (if .started == null then "  time       not dated in the log"
-     else "  time       \(.started) → \(.finished) (\(.wall_seconds | dur))" end),
-    "  fix loops  \(.fix_loops) (Bagnik FAILs)" + (if .uat.rounds == 0 then "" else " · UAT rounds \(.uat.rounds), \(.uat.rejected) rejected" end),
-    (if .limit_points == null then empty else "  limits     " + (.limit_points | to_entries | map("\(.key) \(.value) pts") | join(" · ")) end),
-    (if .estimate == null then empty else
-      "  estimate   \(.estimate.size // "?"): typical \(.estimate.typical_usd | money), bad case \(.estimate.bad_case_usd | money)"
-      + (if .estimate.ratio == null then "" else " — actual ×\(.estimate.ratio) of typical tokens" end) end),
-    "  counted    \(.rows.measured) measured row(s)"
-      + (if (.rows.estimated + .rows.unmeasured) == 0 then ""
-         else "; not priced: \(.rows.estimated) estimated, \(.rows.unmeasured) unmeasured" end)')
+    # One narrow column, one label and value per line, a rule between blocks (#140).
+    # A pair that does not fit puts its value on the next line.
+    def width: 44;
+    def rule(c): [range(width) | c] | add;
+    def gap(n): if n > 0 then [range(n) | " "] | add else "" end;
+    def row(l; v): (v | tostring) as $v | (width - 1 - (l | length) - ($v | length)) as $n
+      | if $n >= 2 then " " + l + gap($n) + $v else " " + l, gap(width - ($v | length)) + $v end;
+    "RECEIPT",
+    (if (.feature + .kind | length) + 4 <= width then "\(.feature)  (\(.kind))" else .feature, "(\(.kind))" end),
+    rule("═"),
+    (if (.by_agent | length) == 0 then empty
+     else (.by_agent[] | row(.agent; .cost_usd | money)), rule("─") end),
+    row("TOTAL"; .cost_usd | money),
+    row("tokens"; .tokens | kt),
+    (if .estimate == null then empty else .estimate | rule("─"),
+      row("estimate size"; .size // "?"),
+      row("typical"; .typical_usd | money),
+      row("bad case"; .bad_case_usd | money),
+      (if .ratio == null then empty else row("actual vs typical tokens"; "×\(.ratio)") end) end),
+    rule("─"),
+    (if .started == null then row("time"; "not dated in the log")
+     else row("started"; .started), row("finished"; .finished), row("duration"; .wall_seconds | dur) end),
+    rule("─"),
+    row("fix loops (Bagnik FAILs)"; .fix_loops),
+    (if .uat.rounds == 0 then empty else row("UAT rounds"; .uat.rounds), row("UAT rejected"; .uat.rejected) end),
+    (if .limit_points == null then empty else rule("─"),
+      (.limit_points | to_entries[] | row("limit used, \(.key)"; "\(.value) pts")) end),
+    rule("─"),
+    row("rows measured"; .rows.measured),
+    row("rows estimated, not priced"; .rows.estimated),
+    row("rows unmeasured, not priced"; .rows.unmeasured),
+    rule("═")')
   if $WRITE; then
     { printf '# Receipt — %s\n\n```\n%s\n```\n\n<!-- estimate.sh --receipt; data: -->\n<!-- %s -->\n' "${dir##*/}" "$text" "$receipt"; } > "$dir/receipt.md"
     echo "estimate: wrote $dir/receipt.md" >&2

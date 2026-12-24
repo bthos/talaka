@@ -22,6 +22,11 @@ tags yet — entries are dated and grouped by submodule HEAD).
 - **`collect-deferred.sh` also reads archived features (#132)** and files with CRLF endings.
   The first run after this update may list decisions deferred long ago.
 
+### Changed — the receipt reads like a receipt (#140)
+
+- `estimate.sh --receipt` prints one label and value per line in a 44-character column, with
+  rules between cost, estimate, time, quality, limits and row counts. `--json` is unchanged.
+
 ### Added — `log.sh --supersedes mem_<id>` (#131)
 
 - Replaces a decision without editing `decisions.md` by hand: the id is carried into L3 and the

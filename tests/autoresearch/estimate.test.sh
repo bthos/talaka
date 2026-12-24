@@ -262,7 +262,7 @@ LOG
   assert_eq "102600" "$(printf '%s' "$out" | jq -r '.wall_seconds')" "first to last dated entry: 28 h 30 min"
   local txt; txt=$(_est "$proj" --receipt .tlk/features/2026-11-01-export --write 2>/dev/null)
   assert_contains "$txt" "1 d 4 h" "wall time in words"
-  assert_contains "$txt" "not priced: 1 estimated, 1 unmeasured" "names what it left out"
+  assert_eq "1 1" "$(printf '%s\n' "$txt" | awk '/^ rows (estimated|unmeasured), not priced/ { printf "%s%s", s, $NF; s = " " }')" "names what it left out"
   assert_contains "$(cat "$d/receipt.md")" "Receipt — 2026-11-01-export" "--write saves receipt.md"
 }
 
@@ -271,8 +271,30 @@ test_receipt_of_an_empty_feature_still_prints() {
   local proj; proj=$(make_tmp_project)
   mkdir -p "$proj/.tlk/features/2026-11-01-empty"
   local out; out=$(_est "$proj" --receipt .tlk/features/2026-11-01-empty 2>/dev/null)
-  assert_contains "$out" '$0.00 measured' "zero, not an error"
+  assert_eq '$0.00' "$(printf '%s\n' "$out" | awk '$1 == "TOTAL" { print $2 }')" "zero, not an error"
   assert_contains "$out" "not dated" "and says the log has no dates"
+}
+
+test_receipt_is_one_narrow_column() {
+  # Issue #140: per-agent costs were one long line that wrapped.
+  _need_jq || return
+  local proj; proj=$(make_tmp_project)
+  local d="$proj/.tlk/features/2026-11-01-export"
+  mkdir -p "$d"
+  { _row requirements-eliciting 100000 claude-opus-5 '{"5h":[10,14],"7d":[30,31]}'; _row cmok 20000
+    _row a-worker-with-a-name-as-wide-as-the-column 1000; } > "$d/metrics.jsonl"
+  printf '## 2026-11-01 09:00 [Cmok] x\n## 2026-11-01 11:00 [User] → Coordinator [UAT] fail\nResult: no\n' > "$d/handoff-log.md"
+  printf '{"size":"L","cost_usd":{"p50":17.34,"p90":40.38},"actual":{"ratio":0.68}}\n' > "$d/estimate.json"
+  local txt wide; txt=$(_est "$proj" --receipt "$d" 2>/dev/null); txt=${txt//$'\r'/}
+  wide=$(printf '%s' "$txt" | jq -R -r 'select(length > 44)')   # jq counts characters, not bytes
+  assert_eq "" "$wide" "no line is wider than the receipt"
+  assert_not_contains "$txt" " · " "no chains"
+  # Every value ends in the last column.
+  assert_eq "" "$(printf '%s' "$txt" | jq -R -r 'select(test("^ .*(\\$|TOTAL|tokens|rounds|pts|rows|duration)")) | select(length != 44)')" "values are right-aligned"
+  local flat; flat=$(printf '%s' "$txt" | tr -s ' ')
+  assert_contains "$flat" ' cmok $0.50'
+  assert_contains "$flat" ' actual vs typical tokens ×0.68'
+  assert_contains "$flat" ' limit used, 5h 4 pts'
 }
 
 run_tests "$@"
