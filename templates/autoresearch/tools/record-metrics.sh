@@ -35,7 +35,12 @@
 # is empty, not an epoch, in the future or older than TALAKA_METRICS_MAX_RUN
 # (seconds, default 86400), and a --wall-ms that is not a whole number, exceeds that cap, or
 # exceeds the time elapsed since --since, is dropped with a warning and recorded
-# as null — never written as if it were measured.
+# as null — never written as if it were measured. A --wall-ms shorter than the
+# time since the start is replaced by that time (#142).
+#
+# One mark per agent name: when two runs of the same agent overlap, the later
+# --mark-start replaces the earlier one. The earlier run then passes the number
+# its own --mark-start printed as --since.
 #
 # TOKENS AND COST ARE MEASURED, NOT GUESSED.
 #
@@ -242,6 +247,11 @@ elif [ "$wall_ms" != "null" ]; then
   elif [ -n "$since" ] && [ "$wall_ms" -gt $(( (now - since + 60) * 1000 )) ]; then
     echo "record-metrics: --wall-ms $wall_ms is longer than the time since --since $since — recording wall_ms as null." >&2
     wall_ms="null"
+  elif [ -n "$since" ] && [ "$wall_ms" -lt $(( (now - since - 1) * 1000 )) ]; then
+    # The run is at least as long as the time since its start (#142); the one
+    # second is for a caller that measured in ms.
+    echo "record-metrics: --wall-ms $wall_ms is shorter than the time since the run's start ($since) — recording the $(( now - since ))s since then." >&2
+    wall_ms=$(( (now - since) * 1000 ))
   fi
 fi
 

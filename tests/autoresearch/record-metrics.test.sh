@@ -230,6 +230,18 @@ test_wall_ms_longer_than_since_is_null() {
   assert_contains "$(_row "$proj")" '"wall_ms":null' "wall_ms beyond the elapsed time is null"
 }
 
+test_wall_ms_shorter_than_the_mark_is_the_time_since_the_mark() {
+  # #142: a 151 s run was recorded as 35 s.
+  local proj; proj=$(_proj_with_feature)
+  mkdir -p "$proj/.tlk/autoresearch/runs"
+  echo $(( $(date +%s) - 151 )) > "$proj/.tlk/autoresearch/runs/.start-bagnik"
+  local err wall
+  err=$(_run "$proj" --feature 2026-08-10-club-invite-link --agent bagnik --wall-ms 35000 2>&1 >/dev/null)
+  wall=$(_row "$proj" | sed -n 's/.*"wall_ms":\([0-9]*\).*/\1/p')
+  if [ "${wall:-0}" -lt 151000 ]; then fail "wall_ms is the time since the mark, got '$wall'"; fi
+  assert_contains "$err" "shorter than" "the replaced value is reported"
+}
+
 test_stale_or_future_since_is_ignored() {
   local proj; proj=$(_proj_with_feature)
   _run "$proj" --feature 2026-08-10-club-invite-link --agent cmok --since 0 >/dev/null 2>&1

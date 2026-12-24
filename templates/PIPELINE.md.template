@@ -589,7 +589,7 @@ having marked the start on entry, before anything else:
 bash .tlk/autoresearch/tools/record-metrics.sh --mark-start --agent <name> 2>/dev/null || true
 ```
 
-The mark is a file (`.tlk/autoresearch/runs/.start-<name>`), not a shell variable: shell state does not survive between tool calls, so a start time captured into a variable in one call is empty in the next. The recording call reads the mark as `--since` and derives `--wall-ms` from it; an implausible `--since` or `--wall-ms` is recorded as null with a warning, never as a number.
+The mark is a file (`.tlk/autoresearch/runs/.start-<name>`), not a shell variable: shell state does not survive between tool calls, so a start time captured into a variable in one call is empty in the next. The recording call reads the mark as `--since` and derives `--wall-ms` from it; an implausible `--since` or `--wall-ms` is recorded as null with a warning, never as a number. Leave `--wall-ms` out: a value shorter than the time since the mark is replaced by that time. There is one mark per name, so when two runs of the same worker overlap, each passes the number its own `--mark-start` printed as `--since <number>`.
 
 The start mark is what makes the row real: `collect-usage.sh` reads the actual per-message token counts out of the session transcript (Claude Code or omp) and prices them per model and per token kind from `pricing.json`. The row is tagged `"source":"measured"`. Under another harness, set `TLK_TRANSCRIPT=<transcript file>` in its environment; without it the row is `null`, which is the honest value. A worker that records two rows in one run (two features) needs no second mark: the second row measures from the end of the first.
 
