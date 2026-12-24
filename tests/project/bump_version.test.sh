@@ -38,4 +38,16 @@ test_missing_file_and_missing_version_are_skipped() {
   assert_file_contains "$proj/package.json" '"version": "1.2.10"' "the rest still gets bumped"
 }
 
+test_validate_warns_about_a_version_file_without_a_version() {
+  # Issue #138: the setting looked fine and nothing was ever bumped.
+  local proj out; proj=$(_project "bare.json, nope.json, package.json, Cargo.toml")
+  echo '{}' > "$proj/bare.json"
+  printf -- '- **Test command:** `true`\n- **Build command:** `true`\n' >> "$proj/.tlk/PROJECT.md"
+  out=$( cd "$proj" && bash "$KIT_ROOT/shared/project/tools/validate-config.sh" 2>&1 ) || fail "a warning must not fail validation: $out"
+  assert_contains "$out" "Version files: bare.json holds no version"
+  assert_contains "$out" "Version files: nope.json not found"
+  assert_not_contains "$out" "Version files: package.json"
+  assert_not_contains "$out" "Version files: Cargo.toml"
+}
+
 run_tests "$@"

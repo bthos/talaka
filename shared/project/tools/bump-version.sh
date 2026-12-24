@@ -42,24 +42,24 @@ if [[ "$VERSION_LINE" == "none" ]]; then
   exit 0
 fi
 
-# bump_file FILE — one version per file: "version": "X.Y.Z" in JSON, the
-# top-level version = "X.Y.Z" in TOML (pyproject.toml, Cargo.toml).
+# bump_file FILE — one version per file (version_in says which).
 bump_file() {
-  local file="${1// /}" find sub current major minor patch new_version new_key
+  local file="${1// /}" sub current major minor patch new_version new_key
   case "$file" in
-    *.toml) find='^version[[:space:]]*=' sub='^version[[:space:]]*=[[:space:]]*' new_key='version = ' ;;
-    *)      find='"version"'             sub='"version": '                       new_key='"version": ' ;;
+    *.toml) sub='^version[[:space:]]*=[[:space:]]*' new_key='version = ' ;;
+    *)      sub='"version": '                       new_key='"version": ' ;;
   esac
 
   if [ ! -f "$file" ]; then
     echo "  SKIP $file — file not found"
     return
   fi
-  current=$(grep -m1 "$find" "$file" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
-  if [ -z "$current" ]; then
-    echo "  SKIP $file — no version (X.Y.Z) found"
+  if ! version_in "$file"; then
+    echo "  SKIP $file — no version (X.Y.Z) found. Add one, or take the file out of"
+    echo "       'Version files' in $PROJECT_MD (\`none\` when no file holds a version)."
     return
   fi
+  current=$REPLY
 
   IFS='.' read -r major minor patch <<< "$current"
   if [ "$TYPE" = patch ]; then new_version="$major.$minor.$((patch + 1))"

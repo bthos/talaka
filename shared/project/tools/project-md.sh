@@ -11,6 +11,8 @@
 #                         still the template's <placeholder>
 #   md_field LABEL FILE   print the text after LABEL on the first line that has
 #                         it, wherever it stands ("Test command:")
+#   version_in FILE       REPLY = the version bump-version.sh would bump in FILE;
+#                         status 1 (REPLY empty) when it holds none
 #
 # pm_* answer in REPLY rather than on stdout: a $(…) is a fork, and the
 # statusline reads a setting on every render (issue #8).
@@ -47,4 +49,13 @@ md_field() {
   v="${v#"${v%%[![:space:]]*}"}"; v=${v#\*\*}
   v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
   printf '%s' "$v"
+}
+
+# version_in FILE — "version": "X.Y.Z" in JSON, the top-level version = "X.Y.Z"
+# in TOML (pyproject.toml, Cargo.toml).
+version_in() {
+  local find='"version"'
+  case "$1" in *.toml) find='^version[[:space:]]*=' ;; esac
+  REPLY=$(grep -m1 "$find" "$1" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1) || REPLY=""
+  [ -n "$REPLY" ]
 }
