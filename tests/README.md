@@ -10,10 +10,13 @@ discovers every `*.test.sh`.
 tests/run.sh                 # everything
 tests/run.sh memory          # only files whose path matches "memory"
 tests/run.sh promote ratchet # multiple filters
-tests/run.sh -j              # one file per CPU core at a time; same output, in order
+tests/run.sh -j 1            # one file at a time, output as it happens (for a hanging test)
 tests/run.sh -j 4 memory     # four at a time
 bash tests/memory/promote.test.sh   # a single file directly
 ```
+
+Files run in parallel, one per CPU core, unless `-j N` says otherwise. Each
+file's output is printed whole and in the same order as a serial run.
 
 Exit status is non-zero if any file fails. Requires **bash ≥ 4** (macOS ships
 3.2 — use Homebrew bash; see `.github/workflows/tests.yml`).

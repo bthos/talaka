@@ -19,10 +19,10 @@ tags yet — entries are dated and grouped by submodule HEAD).
   calling it stale, and `analyze-metrics.sh` shows that age.
 - **`lean-claude.sh`** no longer needs `grep -P`, and no longer divides by zero without logs.
 
-### Added — parallel test runs
+### Changed — tests run in parallel
 
-- **`tests/run.sh -j [N]`** runs N test files at once (default: one per CPU core). Output
-  keeps its order. Without `-j` nothing changes.
+- **`tests/run.sh`** runs one test file per CPU core at a time. Output keeps its order.
+  `-j N` sets the number; `-j 1` runs them one after another, as before.
 
 ### Changed — one reader per thing (no change in use)
 

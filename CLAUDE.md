@@ -82,7 +82,7 @@ its values as `a|b|c`, which is what `tlk config set` checks against.
 ## Tests
 
 - `bash tests/run.sh` runs everything; `bash tests/run.sh <pattern>` filters,
-  `-j` runs files in parallel (much faster). Requires bash ≥ 4. See `tests/README.md`.
+  Files run in parallel; `-j 1` runs them one at a time. Requires bash ≥ 4. See `tests/README.md`.
 - CI runs ubuntu, macOS (Homebrew bash, BSD userland), Windows (Git Bash) and a
   debian-slim image with no python and no jq. Local green on Windows is not
   enough — keep these in mind:

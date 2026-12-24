@@ -7,8 +7,11 @@
 #   tests/run.sh                 # run everything
 #   tests/run.sh memory          # only files whose path matches "memory"
 #   tests/run.sh promote rollover
-#   tests/run.sh -j              # one file per CPU core at a time
+#   tests/run.sh -j 1            # one file at a time, output as it happens
 #   tests/run.sh -j 4 memory     # four at a time
+#
+# By default one file per CPU core runs at a time; each file's output is printed
+# whole, in the same order as a serial run.
 #
 # Exit status is non-zero if any test file fails.
 
@@ -23,19 +26,21 @@ else
   C_GREEN=''; C_RED=''; C_BOLD=''; C_DIM=''; C_RESET=''
 fi
 
-# -j [N], -jN: how many files run at once. Anything else is a filter.
-jobs=1
+# -j N, -jN: how many files run at once (default, and a bare -j: one per CPU
+# core). Anything else is a filter.
+jobs=""
 filters=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -j)  if [[ "${2:-}" =~ ^[0-9]+$ ]]; then jobs=$2; shift
-         else jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 4); fi ;;
+         else jobs=""; fi ;;
     -j*) jobs=${1#-j} ;;
     -*)  echo "run.sh: unknown option: $1" >&2; exit 2 ;;
     *)   filters+=( "$1" ) ;;
   esac
   shift
 done
+[ -n "$jobs" ] || jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 4)
 if ! [[ "$jobs" =~ ^[1-9][0-9]*$ ]]; then
   echo "run.sh: -j takes a number from 1 up (got: $jobs)" >&2; exit 2
 fi
@@ -63,6 +68,8 @@ if [ "${#files[@]}" -eq 0 ]; then
   echo "No test files matched." >&2
   exit 1
 fi
+
+[ "${#files[@]}" -gt 1 ] || jobs=1   # nothing to run beside it: show its output live
 
 files_passed=0
 files_failed=0
