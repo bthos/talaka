@@ -129,11 +129,11 @@ test_kit_refresh_leaves_no_staging_copy() {
   if [ -e "$proj/.claude/skills/requirements-eliciting/junk" ]; then fail "stale staging content installed"; fi
 }
 
-# _stick PROJ — the output-style installer never returns, like a child of a
+# _stick PROJ — the installer of the tlk command (it runs without jq) never returns, like a child of a
 # failed Git Bash fork (#141, #143). It ignores SIGTERM
 # and writes a line to stuck.beat each second it lives.
 _stick() {
-  cat > "$1/talaka/shared/lifecycle/tools/install-output-style.sh" <<'EOF'
+  cat > "$1/talaka/shared/lifecycle/tools/install-cli.sh" <<'EOF'
 #!/usr/bin/env bash
 trap '' TERM
 while :; do echo . >> stuck.beat; sleep 1; done
@@ -149,7 +149,7 @@ _assert_no_beat() {
 test_stuck_update_stops_and_can_be_run_again() {
   local proj rc=0 out start=$SECONDS; proj=$(_project)
   _init "$proj" --non-interactive || fail "init failed"
-  cp "$proj/talaka/shared/lifecycle/tools/install-output-style.sh" "$proj/style.bak"
+  cp "$proj/talaka/shared/lifecycle/tools/install-cli.sh" "$proj/cli.bak"
   _stick "$proj"
   _append "$proj/talaka/skills/requirements-eliciting/SKILL.md" "KIT_NEW_LINE"
   out=$( cd "$proj" && TALAKA_UPDATE_TIMEOUT=5 bash talaka/shared/lifecycle/tools/update.sh --no-pull </dev/null 2>&1 ) || rc=$?
@@ -160,7 +160,7 @@ test_stuck_update_stops_and_can_be_run_again() {
   assert_file_exists "$proj/stuck.beat" "it reached the stuck installer"
   _assert_no_beat "$proj" "the stuck process was stopped"
 
-  cp "$proj/style.bak" "$proj/talaka/shared/lifecycle/tools/install-output-style.sh"
+  cp "$proj/cli.bak" "$proj/talaka/shared/lifecycle/tools/install-cli.sh"
   rc=0
   out=$( cd "$proj" && bash talaka/shared/lifecycle/tools/update.sh --no-pull </dev/null 2>&1 ) || rc=$?
   assert_eq "0" "$rc" "the next run finishes"
@@ -176,6 +176,7 @@ test_stopping_the_update_stops_what_it_started() {
   ( cd "$proj" && exec bash talaka/shared/lifecycle/tools/update.sh --no-pull </dev/null >out.log 2>&1 ) &
   pid=$!
   while [ ! -s "$proj/stuck.beat" ] && [ "$n" -lt 60 ]; do sleep 1; n=$((n + 1)); done
+  assert_file_exists "$proj/stuck.beat" "it reached the stuck installer"
   kill -TERM "$pid"; wait "$pid" 2>/dev/null
   _assert_no_beat "$proj" "init's child was stopped with the update"
 }
