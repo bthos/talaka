@@ -952,19 +952,19 @@ if [ "$ARTEFACTS_NAME" != "$KIT_ARTEFACTS_DEFAULT" ]; then
 fi
 
 # Optional components: what this run left in place, so the caller can report it.
-_on()  { printf "${GREEN}on${RESET}   %s" "$1"; }
-_off() { printf "${DIM}off${RESET}  %s" "$1"; }
+# Helpers answer in REPLY and call each other directly: a $(…) is a fork, and on
+# Git Bash an update hung on one right here (#143).
 printf "\n  ${BOLD}Optional components${RESET}  ${DIM}(change any time: ${SUBMODULE_DIR}/kit.sh components)${RESET}\n"
 _comp() { printf "  ${DIM}%-38s${RESET} %s\n" "$1" "$2"; }
-# _off_why KEY HINT [opted-out] → why a component is off: the user's own flag
-# first, then missing tools, else how to enable it.
-_off_why() {
-  local missing
-  if [ "${3:-}" != opted-out ] && ! missing=$(kit_feature_missing "$1"); then
-    printf "${YELLOW}needs %s${RESET} — install: %s/shared/lifecycle/tools/doctor.sh --install %s" \
-      "$missing" "$SUBMODULE_DIR" "$missing"
+_comp_on()  { _comp "$1" "${GREEN}on${RESET}   $2"; }
+_comp_off() { _comp "$1" "${DIM}off${RESET}  $2"; }
+# _comp_why LABEL KEY HINT [opted-out] → the "off" line with its reason: the
+# user's own flag first, then missing tools, else how to enable it.
+_comp_why() {
+  if [ "${4:-}" != opted-out ] && ! kit_feature_check "$2"; then
+    _comp_off "$1" "${YELLOW}needs $REPLY${RESET} — install: $SUBMODULE_DIR/shared/lifecycle/tools/doctor.sh --install $REPLY"
   else
-    printf '(%s)' "$2"
+    _comp_off "$1" "($3)"
   fi
 }
 # _comp_failed KEY LABEL → 0, with its line printed, when KEY's installer failed.
@@ -972,29 +972,30 @@ _comp_failed() {
   case "$_failed" in *" $1 "*) ;; *) return 1 ;; esac
   _comp "$2" "${YELLOW}failed${RESET}  (its installer stopped with an error — see the warning above)"
 }
-_optout() { $1 && echo "" || echo opted-out; }
+# _optout true|false|yes|no… → REPLY = opted-out when the user turned it off.
+_optout() { case "$1" in false|no) REPLY=opted-out ;; *) REPLY="" ;; esac; }
 if _comp_failed statusline "Statusline:"; then :
-elif grep -qs 'tools/statusline\.' "$KIT_SETTINGS_FILE"; then _comp "Statusline:" "$(_on '.claude/settings.local.json (statusLine)')"
-else _comp "Statusline:" "$(_off "$(_off_why statusline '--no-statusline, or a statusLine of your own' "$(_optout $WITH_STATUSLINE)")")"; fi
+elif grep -qs 'tools/statusline\.' "$KIT_SETTINGS_FILE"; then _comp_on "Statusline:" '.claude/settings.local.json (statusLine)'
+else _optout "$WITH_STATUSLINE"; _comp_why "Statusline:" statusline '--no-statusline, or a statusLine of your own' "$REPLY"; fi
 if _comp_failed concise "Concise output style:"; then :
-elif grep -qs '"outputStyle"[[:space:]]*:[[:space:]]*"Concise"' "$KIT_SETTINGS_FILE" "$KIT_SETTINGS_SHARED"; then _comp "Concise output style:" "$(_on 'outputStyle: Concise')"
-else _comp "Concise output style:" "$(_off "$(_off_why concise '--no-output-style, or a style of your own' "$(_optout $WITH_OUTPUT_STYLE)")")"; fi
+elif grep -qs '"outputStyle"[[:space:]]*:[[:space:]]*"Concise"' "$KIT_SETTINGS_FILE" "$KIT_SETTINGS_SHARED"; then _comp_on "Concise output style:" 'outputStyle: Concise'
+else _optout "$WITH_OUTPUT_STYLE"; _comp_why "Concise output style:" concise '--no-output-style, or a style of your own' "$REPLY"; fi
 if _comp_failed kitenv "Kit settings (env):"; then :
-elif grep -qs '"TALAKA_[A-Z_]*"[[:space:]]*:' "$KIT_SETTINGS_FILE"; then _comp "Kit settings (env):" "$(_on 'TALAKA_* in env')"
-else _comp "Kit settings (env):" "$(_off "$(_off_why kitenv '--no-env' "$(_optout $WITH_ENV)")")"; fi
-if grep -qs 'memory/tools/tick.sh' "$KIT_SETTINGS_FILE" "$KIT_SETTINGS_SHARED"; then _comp "Memory Stop hook:" "$(_on 'promote + rollover after each session')"
-else _comp "Memory Stop hook:" "$(_off "$(_off_why memhook 'enable: --with-hook' "$([ "$MEMORY_HOOK" = no ] && echo opted-out)")")"; fi
-if [ -f "$ARTEFACTS/autoresearch/tools/estimate.sh" ]; then _comp "Metrics & estimates:" "$(_on "$ARTEFACTS_NAME/autoresearch/tools/")"
-else _comp "Metrics & estimates:" "$(_off "$(_off_why metrics '--with-metrics' "$([ "$METRICS" = no ] && echo opted-out)")")"; fi
-if [ -f "$ARTEFACTS/autoresearch/program.md" ]; then _comp "AutoResearch:" "$(_on "$ARTEFACTS_NAME/autoresearch/")"
-else _comp "AutoResearch:" "$(_off "$(_off_why autoresearch 'enable: --with-autoresearch' "$([ "$AUTORESEARCH" = no ] && echo opted-out)")")"; fi
+elif grep -qs '"TALAKA_[A-Z_]*"[[:space:]]*:' "$KIT_SETTINGS_FILE"; then _comp_on "Kit settings (env):" 'TALAKA_* in env'
+else _optout "$WITH_ENV"; _comp_why "Kit settings (env):" kitenv '--no-env' "$REPLY"; fi
+if grep -qs 'memory/tools/tick.sh' "$KIT_SETTINGS_FILE" "$KIT_SETTINGS_SHARED"; then _comp_on "Memory Stop hook:" 'promote + rollover after each session'
+else _optout "$MEMORY_HOOK"; _comp_why "Memory Stop hook:" memhook 'enable: --with-hook' "$REPLY"; fi
+if [ -f "$ARTEFACTS/autoresearch/tools/estimate.sh" ]; then _comp_on "Metrics & estimates:" "$ARTEFACTS_NAME/autoresearch/tools/"
+else _optout "$METRICS"; _comp_why "Metrics & estimates:" metrics '--with-metrics' "$REPLY"; fi
+if [ -f "$ARTEFACTS/autoresearch/program.md" ]; then _comp_on "AutoResearch:" "$ARTEFACTS_NAME/autoresearch/"
+else _optout "$AUTORESEARCH"; _comp_why "AutoResearch:" autoresearch 'enable: --with-autoresearch' "$REPLY"; fi
 if [ -d "$ARTEFACTS/.git" ] && _sync_url=$(git -C "$ARTEFACTS" config --get remote.origin.url 2>/dev/null); then
-  _comp "Artefact sync:" "$(_on "$_sync_url ($(git -C "$ARTEFACTS" symbolic-ref --short -q HEAD 2>/dev/null))")"
-else _comp "Artefact sync:" "$(_off '(between your devices: tlk sync)')"; fi
-if _cli_at=$(bash "$_cli_install" --status 2>/dev/null); then _comp "tlk command:" "$(_on "$_cli_at")"
-else _comp "tlk command:" "$(_off "$(_off_why cli '--no-cli' "$(_optout $WITH_CLI)")")"; fi
-if [ -f "$ARTEFACTS/PROJECT_PROFILE.md" ]; then _comp "Project profile:" "$(_on "$ARTEFACTS_NAME/PROJECT_PROFILE.md")"
-else _comp "Project profile:" "$(_off '(enable: --tune)')"; fi
+  _comp_on "Artefact sync:" "$_sync_url ($(git -C "$ARTEFACTS" symbolic-ref --short -q HEAD 2>/dev/null))"
+else _comp_off "Artefact sync:" '(between your devices: tlk sync)'; fi
+if _cli_at=$(bash "$_cli_install" --status 2>/dev/null); then _comp_on "tlk command:" "$_cli_at"
+else _optout "$WITH_CLI"; _comp_why "tlk command:" cli '--no-cli' "$REPLY"; fi
+if [ -f "$ARTEFACTS/PROJECT_PROFILE.md" ]; then _comp_on "Project profile:" "$ARTEFACTS_NAME/PROJECT_PROFILE.md"
+else _comp_off "Project profile:" '(enable: --tune)'; fi
 
 printf "\n  ${BOLD}Next steps${RESET}\n"
 printf "  ${DIM}%-38s${RESET} %s\n" "Start a feature:"       "${CYAN}/requirements-eliciting${RESET}"

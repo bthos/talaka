@@ -20,25 +20,37 @@
 #
 #   kit_feature_needs KEY     print the tools KEY needs (space-separated)
 #   kit_feature_missing KEY   print the needed tools not on PATH; status 1 if any
+#   kit_feature_check KEY     the same in REPLY, without a $(…) fork
 
 kit_feature_needs() {
+  _kit_feature_needs "$1"; printf '%s\n' "$REPLY"
+}
+_kit_feature_needs() {
   case "$1" in
-    statusline|concise|kitenv|memhook|metrics|artefacts-dir|synchooks) echo "jq" ;;
-    autoresearch) echo "jq claude" ;;
-    *) echo "" ;;
+    statusline|concise|kitenv|memhook|metrics|artefacts-dir|synchooks) REPLY="jq" ;;
+    autoresearch) REPLY="jq claude" ;;
+    *) REPLY="" ;;
   esac
 }
 
-kit_feature_missing() {
+kit_feature_check() {
   local t out=""
-  for t in $(kit_feature_needs "$1"); do
+  _kit_feature_needs "$1"
+  for t in $REPLY; do
     # _KIT_ASSUME_MISSING (tests only): treat these tools as absent, so the
     # gating can be tested on machines that have them.
     case " ${_KIT_ASSUME_MISSING:-} " in *" $t "*) out+="${out:+ }$t"; continue ;; esac
     command -v "$t" >/dev/null 2>&1 || out+="${out:+ }$t"
   done
-  printf '%s' "$out"
+  REPLY="$out"
   [ -z "$out" ]
+}
+
+kit_feature_missing() {
+  local rc=0
+  kit_feature_check "$1" || rc=1
+  printf '%s' "$REPLY"
+  return "$rc"
 }
 
 # Every feature key, for listings.

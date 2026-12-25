@@ -192,6 +192,7 @@ Names carry no unit suffix: **every duration is in seconds**, and each value's u
 | `TALAKA_WIKI_DIR` | `wiki` | `knowledge-curating/new-wiki.sh` | Where the committed knowledge wiki lives, relative to the project root. |
 | `TALAKA_ISSUES_REPO` | `bthos/talaka` | `shared/feedback/tools/kit-issue.sh` | Repository field reports are filed on — point it at your fork. |
 | `TALAKA_PROMPT_TIMEOUT` | `15` s | `shared/lifecycle/tools/init.sh` | Seconds `init.sh` waits for an answer at its interactive prompts. Set it in your terminal, not `settings.json`. |
+| `TALAKA_UPDATE_TIMEOUT` | `120` s | `shared/lifecycle/tools/update.sh` | Without a terminal (agent, CI), `tlk update` stops with exit code 124 when it prints nothing for this long. `0` = no limit. |
 | `TALAKA_BIN_DIR` | `~/.local/bin` (`~/bin` on Windows) | `doctor.sh`, `install-cli.sh` | Where `doctor.sh --install --allow-download` puts the downloaded jq binary, and where `init.sh` installs `tlk`. By default it uses the first of `~/.local/bin` and `~/bin` that is already on `PATH`. |
 | `TALAKA_CLI_NAME` | `tlk` | `shared/lifecycle/tools/install-cli.sh` | Name the launcher is installed under. |
 | `TALAKA_KIT` | unset | the `tlk` launcher | Kit directory to use instead of looking for one from the current folder upwards. |
